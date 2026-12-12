@@ -9,6 +9,8 @@ import type { LocalCopy } from './findLocalCopy';
 import { findLocalCopy, matchesShare } from './findLocalCopy';
 import { useLocalSync } from './localSync';
 import type { ShareController } from './shareController';
+import type { LinkStatus } from '../room/linkStatus';
+import { getLinkStatus, linkStatusVersion, subscribeLinkStatus } from '../room/linkStatus';
 
 /**
  * Someone else's shared tab, as I watch it (Q2: stream OR my own copy).
@@ -38,6 +40,18 @@ type ShareTabProps = {
   onRequestSubtitles?(): void;
 };
 
+/** Why the Stream button is off, in plain words (null = it isn't). */
+function streamBlockedReason(name: string, streamable: boolean, canStream: boolean, link: LinkStatus | null): string | null {
+  if (canStream) return null;
+  if (!streamable) return `${name}'s browser can't stream. Play your own copy; it stays in sync.`;
+  const copy = 'Meanwhile, play your own copy; it stays in sync.';
+  if (!link || link.state === 'waiting') return `No direct connection to ${name} yet (common on mobile data and public wifi). Looking for one… ${copy}`;
+  if (link.state === 'trying') return `Trying to make a direct connection to ${name}${link.plan ? ` (${link.plan})` : ''}… ${copy}`;
+  if (link.state === 'failed' && link.feasible === false) return `${link.reason ?? `Your network and ${name}'s can't connect directly.`} Play your own copy; it stays in sync.`;
+  if (link.state === 'failed') return `Couldn't make a direct connection to ${name} yet; it will try again. ${copy}`;
+  return null;
+}
+
 const BAR_BUTTON =
   'cursor-pointer rounded px-3 py-1.5 text-[13px] hover:bg-white/10 disabled:cursor-default disabled:opacity-40 pointer-coarse:py-2.5 pointer-coarse:text-[15px]';
 
@@ -57,6 +71,8 @@ function ShareTab(props: ShareTabProps) {
   // "My copy" works. `tick` re-reads it as the connection settles.
   const canStream = shares.canStreamFrom(shareId);
   void tick;
+  useSyncExternalStore(subscribeLinkStatus, linkStatusVersion);
+  const blocked = view ? streamBlockedReason(view.sharerName, view.streamable, canStream, getLinkStatus(view.sharer)) : null;
 
   // Default mode: stream when we actually can; otherwise ask for a copy.
   useEffect(() => {
@@ -184,13 +200,7 @@ function ShareTab(props: ShareTabProps) {
           role='radio'
           aria-checked={mode === 'stream'}
           disabled={!canStream}
-          title={
-            canStream
-              ? 'Watch the sharer’s live stream'
-              : view.streamable
-                ? 'No direct connection to the sharer (e.g. mobile data) — use your own copy, or add a relay in Connection settings'
-                : 'This sharer’s browser cannot stream — use your own copy'
-          }
+          title={blocked ?? 'Watch the sharer’s live stream'}
           className={`${BAR_BUTTON} ${mode === 'stream' ? 'bg-primary-dark-gray text-primary-white' : 'text-primary-light-gray'}`}
           onClick={() => setMode('stream')}
         >
@@ -289,6 +299,7 @@ function ShareTab(props: ShareTabProps) {
             icon='🎞'
             title={`${view.sharerName} is sharing “${view.title}”`}
             rows={[
+              ...(blocked ? [{ label: blocked }] : []),
               {
                 label: 'Play your own copy of this video',
                 hint: suggestion ? 'found it on your device' : 'pick the file',

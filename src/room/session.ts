@@ -39,7 +39,8 @@ import type { MemberId, RoomAction, RoomState, ShareRule } from './roomModel';
 import { canApprove, createRoom, isMember, isNewer, roomReducer, successorOf } from './roomModel';
 import type { Signed } from './signed';
 import { openSigned, seal } from './signed';
-import type { HandshakeReceive, HandshakeSend, JoinTransport, RelayServer, TransportRoom } from './transport';
+import type { HandshakeReceive, HandshakeSend, JoinTransport, RelayServer, TransportCallbacks, TransportRoom } from './transport';
+import { mergeTransports } from './mergeTransports';
 
 const PRESENCE_MS = 8_000;
 const BUS_PEER_TIMEOUT_MS = 30_000;
@@ -76,6 +77,27 @@ type RoomSnapshot = {
 
 type StoredRoom = { code: string; envelope: Signed<RoomStatePayload> | null };
 
+/**
+ * An optional DIRECT-LINK RESCUE for members reachable only over the bus
+ * (2026-12-12; the app passes src/room/linkRescue.ts). The session only knows
+ * this shape: it gives the rescue a bus signal path + the handshake, merges
+ * the rescue's transport beside WebRTC, and reports presence.
+ */
+type RescueDeps = {
+  selfId: string;
+  myMemberId: string;
+  callbacks: TransportCallbacks;
+  handshakeTimeoutMs: number;
+  sendSignal(memberId: string, data: JsonValue): void;
+};
+type Rescue = {
+  room: TransportRoom;
+  onSignal(memberId: string, data: unknown): void;
+  notePresence(memberId: string, direct: boolean): void;
+  stop(): Promise<void>;
+};
+type MakeRescue = (deps: RescueDeps) => Rescue;
+
 type SessionOptions = {
   identity: Identity;
   join: JoinTransport;
@@ -92,6 +114,8 @@ type SessionOptions = {
   /** A Nostr-relay message bus (feature D) — the fallback for peers with no
    *  direct WebRTC path. Omitted in unit tests that use only the memory net. */
   joinBus?: JoinBus;
+  /** Direct-link rescue over the bus (needs `joinBus`). */
+  rescue?: MakeRescue;
 };
 
 type PeerInfo = { memberId: string; pub: string; name: string; avatar?: number };
@@ -117,6 +141,8 @@ class RoomSession {
   private readonly handshakeTimeoutMs: number;
   private readonly relays: () => RelayServer[];
   private readonly joinBus?: JoinBus;
+  private readonly makeRescue?: MakeRescue;
+  private rescue: Rescue | null = null;
   private name: string;
   private avatar: number | undefined;
 
@@ -168,6 +194,7 @@ class RoomSession {
     this.handshakeTimeoutMs = options.handshakeTimeoutMs ?? HANDSHAKE_TIMEOUT_MS;
     this.relays = options.relays ?? (() => []);
     this.joinBus = options.joinBus;
+    this.makeRescue = options.rescue;
     this.name = options.name;
     this.avatar = options.avatar;
     this.snapshot = this.build();
@@ -344,7 +371,25 @@ class RoomSession {
         return;
       }
     }
-    const transport = this.makeComposite(webrtc);
+    let direct: TransportRoom = webrtc;
+    if (this.bus && this.makeRescue) {
+      const rescue = this.makeRescue({
+        selfId: webrtc.selfId,
+        myMemberId: this.me,
+        callbacks: {
+          onPeerHandshake: (peerId, send, receive, _initiator, selfIdAsSeen) => this.handshake(peerId, send, receive, selfIdAsSeen),
+          onJoinError: ({ peerId, error }) => {
+            console.warn('[watch-together] direct link handshake failed:', peerId, error);
+            this.onHandshakeFailed(peerId);
+          },
+        },
+        handshakeTimeoutMs: this.handshakeTimeoutMs,
+        sendSignal: (memberId, data) => void this.sendBus('link', data, [memberId]),
+      });
+      this.rescue = rescue;
+      direct = mergeTransports(webrtc, rescue.room);
+    }
+    const transport = this.makeComposite(direct);
     this.transport = transport;
     for (const events of this.roomEvents) events.transport?.(transport);
     transport.onPeerJoin((peerId) => this.onPeerJoin(peerId));
@@ -382,8 +427,8 @@ class RoomSession {
     return utf8(`wt-proof\n${canonicalJson({ room: this.roomId, from, to, fromNonce, toNonce })}`);
   }
 
-  private async handshake(peerId: string, send: HandshakeSend, receive: HandshakeReceive): Promise<void> {
-    const selfId = this.transport?.selfId ?? (await this.selfIdSoon());
+  private async handshake(peerId: string, send: HandshakeSend, receive: HandshakeReceive, selfIdAsSeen?: string): Promise<void> {
+    const selfId = selfIdAsSeen ?? this.transport?.selfId ?? (await this.selfIdSoon());
     const nonce = randomToken(16);
     await send({
       t: 'hello',
@@ -567,6 +612,11 @@ class RoomSession {
     };
   }
 
+  private async sendBus(action: string, data: JsonValue, to?: string[]) {
+    const bus = this.bus;
+    if (bus) bus.send(await this.wrapBus(action, data, to));
+  }
+
   /** Sign + tag an outgoing bus message (authenticity is the identity key's;
    *  the bus itself only encrypts). `to` restricts it to named members. */
   private async wrapBus(action: string, data: JsonValue, to?: string[]): Promise<string> {
@@ -610,6 +660,11 @@ class RoomSession {
       this.onBusBye('bus:' + msg.by);
       return;
     }
+    // Direct-link rescue signalling (its own protocol, never a room action).
+    if (msg.action === 'link') {
+      this.rescue?.onSignal(msg.by, msg.data);
+      return;
+    }
     // Prefer the direct path: a member we have a live WebRTC peer with already
     // gets everything over it, so the bus copy would double-handle.
     if (this.hasDirectPeer(msg.by)) return;
@@ -641,6 +696,7 @@ class RoomSession {
         if (this.isOwner) void this.publish();
       }
     }
+    if (this.inRoom && this.state && isMember(this.state, by)) this.rescue?.notePresence(by, this.hasDirectPeer(by));
     // A new (non-reply) presence: echo ours back once, throttled, so both
     // sides learn about each other without waiting for the next interval.
     if (!info.reply && this.now() - this.lastPresenceReplyAt > 800) {
@@ -978,6 +1034,9 @@ class RoomSession {
     clearInterval(this.busPruneTimer);
     this.presenceTimer = undefined;
     this.busPruneTimer = undefined;
+    const rescue = this.rescue;
+    this.rescue = null;
+    await rescue?.stop();
     const transport = this.transport;
     const bus = this.bus;
     this.transport = null;
@@ -1011,4 +1070,4 @@ class RoomSession {
 }
 
 export { HANDSHAKE_TIMEOUT_MS, RoomSession };
-export type { JoinRequest, RoomEvents, RoomSnapshot, RoomStatus, StoredRoom };
+export type { JoinRequest, MakeRescue, Rescue, RescueDeps, RoomEvents, RoomSnapshot, RoomStatus, StoredRoom };
