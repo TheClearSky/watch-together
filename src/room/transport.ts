@@ -11,8 +11,10 @@ type HandshakeSend = (data: JsonValue) => Promise<void>;
 type HandshakeReceive = () => Promise<{ data: unknown }>;
 
 type TransportCallbacks = {
-  /** Resolve to admit the peer, throw to deny it. Runs on BOTH sides. */
-  onPeerHandshake(peerId: string, send: HandshakeSend, receive: HandshakeReceive, isInitiator: boolean): Promise<void>;
+  /** Resolve to admit the peer, throw to deny it. Runs on BOTH sides.
+   *  `selfIdAsSeen`: my id as THIS peer knows it, when it is not the room's
+   *  `selfId` (rescued links use `link:<selfId>`), so signed proofs match. */
+  onPeerHandshake(peerId: string, send: HandshakeSend, receive: HandshakeReceive, isInitiator: boolean, selfIdAsSeen?: string): Promise<void>;
   onJoinError?(details: { peerId: string; error: string }): void;
 };
 
@@ -54,8 +56,49 @@ type JoinTransport = (
  * their IPv6 addresses time out — measured; Twilio's completes in ~0.1 s).
  */
 const FAST_STUN = [{ urls: 'stun:global.stun.twilio.com:3478' }];
+/**
+ * `?net=bus` (tests): Trystero gets a peer connection that never connects, so
+ * members reach each other only over the relay bus — and the direct-link
+ * rescue (src/room/linkRescue.ts, real RTCPeerConnections) is the only way
+ * to a direct path.
+ */
+class NeverConnects {
+  iceGatheringState = 'complete';
+  connectionState = 'new';
+  iceConnectionState = 'new';
+  signalingState = 'stable';
+  localDescription = null;
+  remoteDescription = null;
+  createDataChannel() {
+    return { addEventListener() {}, removeEventListener() {}, send() {}, close() {}, readyState: 'connecting' };
+  }
+  addEventListener() {}
+  removeEventListener() {}
+  async createOffer() {
+    return { type: 'offer', sdp: 'v=0\r\n' };
+  }
+  async createAnswer() {
+    return { type: 'answer', sdp: 'v=0\r\n' };
+  }
+  async setLocalDescription() {}
+  async setRemoteDescription() {}
+  async addIceCandidate() {}
+  getSenders() {
+    return [];
+  }
+  getTransceivers() {
+    return [];
+  }
+  addTrack() {}
+  removeTrack() {}
+  restartIce() {}
+  close() {}
+}
+
 function connectionMode(turnConfig: RelayServer[] | undefined): Record<string, unknown> {
-  const full = typeof location !== 'undefined' && new URLSearchParams(location.search).get('net') === 'full';
+  const net = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('net');
+  if (net === 'bus') return { rtcPolyfill: NeverConnects as unknown as typeof RTCPeerConnection };
+  const full = net === 'full';
   if (!full) return turnConfig ? { turnConfig } : {};
   return { trickleIce: false, rtcConfig: { iceServers: [...FAST_STUN, ...(turnConfig ?? [])] } };
 }

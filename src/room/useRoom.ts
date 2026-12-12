@@ -10,6 +10,7 @@ import { isString, readPreference, writePreference } from '../storage';
 import { loadIdentity } from './identity';
 import { relayServers } from './relaySettings';
 import { createNostrBus } from './relayBus';
+import { createRescueFactory } from './linkRescue';
 import { RoomSession } from './session';
 import type { RoomSnapshot, StoredRoom } from './session';
 import { trysteroTransport } from './transport';
@@ -78,6 +79,9 @@ function getRoomSession(): Promise<RoomSession> {
       // Feature D: the Nostr-relay message fallback for peers with no direct
       // WebRTC path (join/approve, chat, presence, "My copy" sync).
       joinBus: createNostrBus(),
+      // 2026-12-12: build a DIRECT link for members reachable only over the
+      // bus (IPv6, port prediction, the birthday trick) — src/directlink.
+      rescue: createRescueFactory(),
     });
     void session.resume();
     return session;
