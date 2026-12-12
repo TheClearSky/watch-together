@@ -127,10 +127,36 @@ async function createEphemeralIdentity(): Promise<Identity> {
  * first use. Asks the browser to keep the storage (so the key — and with it
  * every per-person rule that names you — is not evicted).
  */
-async function loadIdentity(store: KeyValueStore = createIndexedDbStore('watch-together.identity')): Promise<Identity> {
-  const stored = await store
-    .get<{ alg: Algorithm; pair: CryptoKeyPair; publicKey: string }>('identity')
-    .catch(() => undefined);
+async function loadIdentity(
+  store: KeyValueStore = createIndexedDbStore('watch-together.identity'),
+  options: { timeoutMs?: number } = {},
+): Promise<Identity> {
+  type Stored = { alg: Algorithm; pair: CryptoKeyPair; publicKey: string };
+  // A READ FAILURE is not "no identity yet": writing a fresh key then would
+  // overwrite the real one, and with it every rule that names this person
+  // (the review's UI-2). Read twice; if storage still fails or hangs, use a
+  // key for this page only and leave the stored one alone.
+  const read = () =>
+    new Promise<Stored | undefined>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('identity storage did not answer')), options.timeoutMs ?? 4000);
+      store.get<Stored>('identity').then(
+        (value) => {
+          clearTimeout(timer);
+          resolve(value);
+        },
+        (error: unknown) => {
+          clearTimeout(timer);
+          reject(error instanceof Error ? error : new Error(String(error)));
+        },
+      );
+    });
+  let stored: Stored | undefined;
+  try {
+    stored = await read().catch(() => read());
+  } catch (error) {
+    console.warn('[watch-together] could not read the saved identity; using one for this page only:', error);
+    return createEphemeralIdentity();
+  }
   if (stored?.pair?.privateKey && stored.publicKey) {
     return identityFrom(stored.alg, stored.pair, stored.publicKey, await memberIdOf(stored.publicKey));
   }

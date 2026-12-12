@@ -7,7 +7,9 @@ import { chatMessageSchema } from '../share/protocol';
 import type { RoomSession } from './session';
 import type { TransportRoom } from './transport';
 
-type ChatLine = { id: string; from: string; name: string; text: string; at: number; mine: boolean };
+/** `unsent`: mine, and nobody in the room was reachable when it was sent; it
+ *  goes out again as soon as someone is (the review's UI-8). */
+type ChatLine = { id: string; from: string; name: string; text: string; at: number; mine: boolean; unsent?: boolean };
 
 const MAX_LINES = 300;
 
@@ -33,6 +35,9 @@ class RoomChat {
         }
         room.on('chat', (data, peerId) => this.receive(data, peerId));
       },
+      // Someone reachable again: send what could not go out (receivers drop
+      // repeats by id).
+      peerActive: () => this.resendUnsent(),
     });
   }
 
@@ -61,13 +66,35 @@ class RoomChat {
     this.push({ id: parsed.data.id, from, name: this.session.nameOf(from), text: parsed.data.text, at: parsed.data.at, mine: false });
   }
 
-  send(text: string) {
+  /** False when not connected at all (the caller keeps the text). */
+  send(text: string): boolean {
     const clean = text.trim().slice(0, 2000);
-    if (!clean || !this.transport) return;
+    if (!clean) return true;
+    if (!this.transport) return false;
     const message = { id: Math.random().toString(36).slice(2, 12), text: clean, at: Date.now() };
-    void this.transport.send('chat', message);
+    const unsent = !this.anyoneReachable();
+    void Promise.resolve(this.transport.send('chat', message)).catch(() => {});
     const me = this.session.getSnapshot().me;
-    this.push({ ...message, from: me.memberId, name: me.name, mine: true });
+    this.push({ ...message, from: me.memberId, name: me.name, mine: true, ...(unsent ? { unsent: true } : {}) });
+    return true;
+  }
+
+  /** Is any other member of the room reachable (directly or over the bus)?
+   *  Alone in the room counts as reachable: there is nobody to miss it. */
+  private anyoneReachable(): boolean {
+    const snapshot = this.session.getSnapshot();
+    const others = Object.keys(snapshot.room?.members ?? {}).filter((id) => id !== snapshot.me.memberId && snapshot.online.has(id));
+    return others.length === 0 || others.some((id) => this.session.routeTo(id).length > 0);
+  }
+
+  private resendUnsent() {
+    if (!this.transport || !this.lines.some((line) => line.unsent)) return;
+    for (const line of this.lines) {
+      if (!line.unsent) continue;
+      void Promise.resolve(this.transport.send('chat', { id: line.id, text: line.text, at: line.at })).catch(() => {});
+    }
+    this.lines = this.lines.map((line) => (line.unsent ? { ...line, unsent: false } : line));
+    this.emit();
   }
 
   markRead() {

@@ -38,7 +38,9 @@ type ConnectOptions = {
   maskIp?: (ip: string) => string;
 };
 
-const SIGNAL_TIMEOUT_MS = 30_000;
+// Generous: the other side measures its network before it answers, and a
+// background tab's timers are slowed down a lot by the browser.
+const SIGNAL_TIMEOUT_MS = 60_000;
 const CHANNEL_LABEL = 'wt-link';
 
 const defaultMask = (ip: string) => (ip.includes(':') ? `*:${ip.split(':').pop()}` : `*.*.*.${ip.split('.').pop()}`);

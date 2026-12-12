@@ -52,6 +52,9 @@ function streamBlockedReason(name: string, streamable: boolean, canStream: boole
   return null;
 }
 
+/** How long stream mode waits for a stream before offering to retry. */
+const STREAM_PATIENCE_MS = 8_000;
+
 const BAR_BUTTON =
   'cursor-pointer rounded px-3 py-1.5 text-[13px] hover:bg-white/10 disabled:cursor-default disabled:opacity-40 pointer-coarse:py-2.5 pointer-coarse:text-[15px]';
 
@@ -63,8 +66,12 @@ function ShareTab(props: ShareTabProps) {
   const [localFile, setLocalFile] = useState<File | null>(null);
   const [suggestion, setSuggestion] = useState<LocalCopy | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  // Reading a picked file to compare it (the review's UI-10): one at a time.
+  const [checking, setChecking] = useState(false);
   const [element, setElement] = useState<HTMLVideoElement | null>(null);
   const [tick, setTick] = useState(0);
+  /** Since when stream mode has had no stream (null: it has one). */
+  const [missingSince, setMissingSince] = useState<number | null>(null);
   const clock = shares.clock(shareId);
   const hasControl = shares.hasControl(shareId);
   // Streaming needs a DIRECT connection to the sharer; over the relay bus only
@@ -129,6 +136,11 @@ function ShareTab(props: ShareTabProps) {
 
   useLocalSync({ element, state: view?.state ?? null, clock, enabled: mode === 'local' && !!localFile });
 
+  const hasStream = snapshot.streams.has(shareId);
+  useEffect(() => {
+    setMissingSince(mode === 'stream' && !hasStream ? Date.now() : null);
+  }, [mode, hasStream]);
+
   // A ticking clock for the live time shown over a stream.
   useEffect(() => {
     if (mode !== 'stream') return;
@@ -170,20 +182,30 @@ function ShareTab(props: ShareTabProps) {
   }
 
   const useCopy = async (file: File) => {
+    if (checking) return;
     if (!view.fingerprint) {
       setMessage('Still checking the shared file — try again in a moment.');
       return;
     }
-    if (!(await matchesShare(file, view.fingerprint))) {
-      setMessage(`“${file.name}” is not the same file as “${view.title}” (different size or contents).`);
-      return;
+    setChecking(true);
+    setMessage(`Checking “${file.name}”…`);
+    try {
+      if (!(await matchesShare(file, view.fingerprint))) {
+        setMessage(`“${file.name}” is not the same file as “${view.title}” (different size or contents).`);
+        return;
+      }
+      setLocalFile(file);
+      setMode('local');
+      setMessage(null);
+    } catch (error) {
+      setMessage(`Couldn’t read “${file.name}”: ${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      setChecking(false);
     }
-    setLocalFile(file);
-    setMode('local');
-    setMessage(null);
   };
 
   const stream = snapshot.streams.get(shareId) ?? null;
+  const waitedLong = mode === 'stream' && !stream && missingSince !== null && Date.now() - missingSince > STREAM_PATIENCE_MS;
   const controls = hasControl ? 'remote' : 'locked';
   const onCommand = hasControl ? (command: Parameters<ShareController['sendControl']>[1]) => shares.sendControl(shareId, command) : undefined;
 
@@ -202,7 +224,7 @@ function ShareTab(props: ShareTabProps) {
           disabled={!canStream}
           title={blocked ?? 'Watch the sharer’s live stream'}
           className={`${BAR_BUTTON} ${mode === 'stream' ? 'bg-primary-dark-gray text-primary-white' : 'text-primary-light-gray'}`}
-          onClick={() => setMode('stream')}
+          onClick={() => (mode === 'stream' ? shares.reconnectStream(shareId) : setMode('stream'))}
         >
           Stream
         </button>
@@ -220,17 +242,39 @@ function ShareTab(props: ShareTabProps) {
           My copy
         </button>
       </span>
-      {!hasControl && (
+      {!hasControl && !snapshot.controlPending.has(shareId) && (
         <button
           type='button'
           className={BAR_BUTTON}
-          disabled={snapshot.controlPending.has(shareId) || (view.controller !== null && view.controller !== shares.myId)}
+          disabled={view.controller !== null && view.controller !== shares.myId}
+          title={view.controller !== null && view.controller !== shares.myId ? 'Someone else has control' : undefined}
           onClick={() => shares.requestControl(shareId)}
         >
-          {snapshot.controlPending.has(shareId) ? 'Asked for control…' : '✋ Ask for control'}
+          ✋ Ask for control
         </button>
       )}
+      {!hasControl && snapshot.controlPending.has(shareId) && (
+        <span className='flex items-center gap-1 px-2 text-primary-light-gray'>
+          Asked for control…
+          <button type='button' className={BAR_BUTTON} onClick={() => shares.cancelControlRequest(shareId)}>
+            Cancel
+          </button>
+        </span>
+      )}
+      {!hasControl && !snapshot.controlPending.has(shareId) && snapshot.controlNotes.get(shareId) && (
+        <span role='status' className='flex items-center gap-1 px-2 text-status-errored'>
+          {snapshot.controlNotes.get(shareId)}
+          <button type='button' className={BAR_BUTTON} aria-label='Dismiss' onClick={() => shares.clearControlNote(shareId)}>
+            ✕
+          </button>
+        </span>
+      )}
       {hasControl && <span className='px-2 text-status-completed'>You have control</span>}
+      {mode === 'stream' && (
+        <button type='button' className={BAR_BUTTON} title='Ask for a fresh stream' onClick={() => shares.reconnectStream(shareId)}>
+          ↻ Reconnect
+        </button>
+      )}
       {props.extraControls}
     </div>
   );
@@ -290,8 +334,31 @@ function ShareTab(props: ShareTabProps) {
           />
         )}
         {mode === 'stream' && !stream && (
-          <div className='pointer-events-none absolute inset-x-0 top-1/3 text-center text-[14px] text-primary-light-gray'>
-            Connecting to {view.sharerName}’s stream…
+          <div className='absolute inset-x-0 top-1/3 flex flex-col items-center gap-2 px-4 text-center text-[14px] text-primary-light-gray'>
+            <span role='status'>
+              {view.lost
+                ? `Lost the connection to ${view.sharerName} — waiting for them…`
+                : !canStream
+                  ? (blocked ?? `No direct connection to ${view.sharerName} yet — the stream starts when there is one.`)
+                  : `Connecting to ${view.sharerName}’s stream…`}
+            </span>
+            {waitedLong && (
+              <span className='flex flex-wrap justify-center gap-2'>
+                <button type='button' className={`${BAR_BUTTON} bg-accent text-primary-black`} onClick={() => shares.reconnectStream(shareId)}>
+                  ↻ Try again
+                </button>
+                <button
+                  type='button'
+                  className={BAR_BUTTON}
+                  onClick={() => {
+                    if (suggestion) void useCopy(suggestion.file);
+                    else void pickOneVideo().then((file) => file && useCopy(file));
+                  }}
+                >
+                  Play my own copy instead
+                </button>
+              </span>
+            )}
           </div>
         )}
         {mode === null && (

@@ -110,7 +110,7 @@ function planLink(offerer: NatProfile | null, answerer: NatProfile | null): Link
     return make(
       'impossible',
       false,
-      'Both networks are strict with random ports. No direct link is possible between them without a relay.',
+      'Both networks are strict with random ports, and the usual way to connect did not work between them. Only a plain retry is left.',
       plain,
       plain,
     );

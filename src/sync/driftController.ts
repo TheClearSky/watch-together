@@ -65,6 +65,9 @@ function expectedPosition(state: SharerState, remoteNow: number): number {
   return state.t + ((remoteNow - state.at) / 1000) * state.rate;
 }
 
+/** Within this of the end counts as "at the end" (s). */
+const END_MARGIN_S = 0.25;
+
 function decideCorrection(input: {
   sharer: SharerState;
   /** Sharer's clock now (ms), from `ClockEstimate.remoteNow`. */
@@ -97,7 +100,15 @@ function decideCorrection(input: {
   }
 
   if (!input.playing) {
-    return { kind: 'play', to: clamp(expected + tuning.seekLead), playbackRate: sharer.rate };
+    const to = clamp(expected + tuning.seekLead);
+    // My copy already reached its end (durations differ by a few tenths
+    // between devices): stay on the last frame. 'play' here restarted an
+    // ended copy from 0 and flickered between start and end (SYNC-8).
+    if (to >= duration - END_MARGIN_S) {
+      if (input.position >= duration - END_MARGIN_S) return { kind: 'none', drift: input.position - expected, playbackRate: sharer.rate };
+      return { kind: 'pause', to: duration };
+    }
+    return { kind: 'play', to, playbackRate: sharer.rate };
   }
 
   const drift = input.position - expected; // negative = we are behind

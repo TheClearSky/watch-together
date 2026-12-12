@@ -22,6 +22,7 @@ import type { Room as TrysteroRoom } from '@trystero-p2p/core';
 import type { Fingerprint } from '../media/fingerprint';
 import { fingerprintOf } from '../media/fingerprint';
 import { audioRouteFor } from '../player/audioRouting';
+import { debugLog } from '../debuglog/log';
 import type { RoomSession } from '../room/session';
 import { canShare } from '../room/roomModel';
 import type { TransportRoom } from '../room/transport';
@@ -57,9 +58,15 @@ type HostedShare = {
   stream: MediaStream | null;
   videoTrack: MediaStreamTrack | null;
   subscribers: Set<string>;
+  /** The stream object each viewer was sent (its own, holding the share's
+   *  tracks): Trystero caches a remote stream per object, so sending the same
+   *  object again after removing it would hand the viewer its old, empty one. */
+  viewerStreams: Map<string, MediaStream>;
   controller: string | null;
   controlRequests: Map<string, string>;
   seq: number;
+  /** Control changes so far (sent as `cseq`). */
+  controlSeq: number;
   cleanup: (() => void) | null;
 };
 
@@ -81,10 +88,24 @@ type ShareSnapshot = {
   streams: ReadonlyMap<string, MediaStream>;
   /** Shares I asked control for and am waiting on. */
   controlPending: ReadonlySet<string>;
+  /** Why my last control request ended without control ("said no", "no
+   *  answer", "can't reach"), by share id. */
+  controlNotes: ReadonlyMap<string, string>;
 };
 
 const HEARTBEAT_MS = 1000;
 const LOST_GRACE_MS = 30_000;
+/** No state from a sharer for this long: the share shows as lost. */
+const STALE_MS = 6_000;
+/** A stream viewer without a stream asks again this often (direct path only). */
+const RESUBSCRIBE_MS = 4_000;
+/** At most one "tell me about this share" per share this often. */
+const QUERY_MS = 3_000;
+/** A control request with no answer for this long is withdrawn. */
+const CONTROL_WAIT_MS = 45_000;
+/** A controller unreachable for this long loses control (one who left the
+ *  room loses it at once). */
+const CONTROLLER_GRACE_MS = 20_000;
 
 function newShareId(): string {
   return Array.from(crypto.getRandomValues(new Uint8Array(6)), (byte) => (byte % 36).toString(36)).join('');
@@ -114,28 +135,67 @@ class ShareController {
   private readonly views = new Map<string, ShareView>();
   private readonly streams = new Map<string, MediaStream>();
   private readonly subscribed = new Set<string>();
-  private readonly controlPending = new Set<string>();
+  /** Share id → when I asked for control. */
+  private readonly controlPending = new Map<string, number>();
+  private readonly controlNotes = new Map<string, string>();
+  /** Hosted share id + member id → when that member asked for control. */
+  private readonly requestAt = new Map<string, number>();
+  /** Hosted share id → since when its controller has been unreachable. */
+  private readonly controllerGoneSince = new Map<string, number>();
+  /** The newest state seq seen per viewed share (older ones are dropped). */
+  private readonly lastSeq = new Map<string, number>();
+  /** The newest control seq seen per viewed share. */
+  private readonly lastCseq = new Map<string, number>();
   private readonly clocks = new Map<string, ClockEstimate>();
   private readonly lostTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly pingTimers = new Map<string, ReturnType<typeof setInterval>>();
+  /** When each viewed share's last state arrived. */
+  private readonly lastStateAt = new Map<string, number>();
+  /** Views ended because the sharer went quiet (a state brings them back). */
+  private readonly endedByLoss = new Set<string>();
+  private readonly subscribedAt = new Map<string, number>();
+  /** Re-subscribes since the last stream arrived (backs the retry off). */
+  private readonly retries = new Map<string, number>();
+  private readonly queriedAt = new Map<string, number>();
   private heartbeat: ReturnType<typeof setInterval> | undefined;
   private readonly listeners = new Set<() => void>();
-  private snapshot: ShareSnapshot = { shares: [], mine: [], streams: new Map(), controlPending: new Set() };
+  private snapshot: ShareSnapshot = { shares: [], mine: [], streams: new Map(), controlPending: new Set(), controlNotes: new Map() };
   private readonly unlisten: () => void;
   private readonly unsubscribeRoom: () => void;
   /** Called on the sharer when an allowed viewer sends a command. */
   onControlCommand: ((shareId: string, command: ControlCommand) => void) | null = null;
   /** Called when a viewer asks for control (the app shows a toast). */
   onControlRequest: ((shareId: string, memberId: string, name: string) => void) | null = null;
+  /** Called when a request is no longer open (answered, withdrawn, expired,
+   *  or the asker went away): the app takes its toast down. */
+  onControlRequestClosed: ((shareId: string, memberId: string) => void) | null = null;
+
+  private readonly staleMs: number;
+  private readonly resubscribeMs: number;
+  private readonly lostGraceMs: number;
+  private readonly controlWaitMs: number;
+  private readonly controllerGraceMs: number;
 
   constructor(
     private readonly session: RoomSession,
     private readonly now: () => number = Date.now,
+    /** Tests shorten these. */
+    timing: { staleMs?: number; resubscribeMs?: number; lostGraceMs?: number; controlWaitMs?: number; controllerGraceMs?: number } = {},
   ) {
+    this.controlWaitMs = timing.controlWaitMs ?? CONTROL_WAIT_MS;
+    this.controllerGraceMs = timing.controllerGraceMs ?? CONTROLLER_GRACE_MS;
+    this.staleMs = timing.staleMs ?? STALE_MS;
+    this.resubscribeMs = timing.resubscribeMs ?? RESUBSCRIBE_MS;
+    this.lostGraceMs = timing.lostGraceMs ?? LOST_GRACE_MS;
     this.unlisten = session.listen({
       transport: (room) => this.attach(room),
       peerActive: (peerId) => this.onPeerActive(peerId),
       peerGone: (peerId, memberId) => this.onPeerGone(peerId, memberId),
+      // Leaving on purpose: tell viewers my shares ended (the review's
+      // SYNC-11 — without it they waited 30 s on a frozen frame).
+      leaving: () => {
+        for (const share of this.hosted.values()) this.send({ t: 'end', shareId: share.shareId });
+      },
     });
     // Permission changes (Q5) take effect live, both ways.
     this.unsubscribeRoom = session.subscribe(() => this.enforcePermissions());
@@ -160,7 +220,8 @@ class ShareController {
         controlRequests: [...share.controlRequests].map(([memberId, name]) => ({ memberId, name })),
       })),
       streams: new Map(this.streams),
-      controlPending: new Set(this.controlPending),
+      controlPending: new Set(this.controlPending.keys()),
+      controlNotes: new Map(this.controlNotes),
     };
     for (const listener of this.listeners) listener();
   }
@@ -188,6 +249,11 @@ class ShareController {
       this.streams.clear();
       this.subscribed.clear();
       this.controlPending.clear();
+      this.controlNotes.clear();
+      this.requestAt.clear();
+      this.controllerGoneSince.clear();
+      this.lastSeq.clear();
+      this.lastCseq.clear();
       for (const timer of this.pingTimers.values()) clearInterval(timer);
       this.pingTimers.clear();
       this.emit();
@@ -199,13 +265,27 @@ class ShareController {
     if (media) {
       media.onPeerStream = (stream, _peerId, metadata) => {
         const shareId = (metadata as { shareId?: string } | undefined)?.shareId;
+        debugLog('share', 'stream arrived', { shareId, from: _peerId.slice(0, 6), tracks: stream.getTracks().length, wanted: !!shareId && this.subscribed.has(shareId) });
         if (!shareId || !this.subscribed.has(shareId)) return;
         this.streams.set(shareId, stream);
+        this.retries.delete(shareId);
+        // A track that ends (the sharer's connection dropped) leaves no stream,
+        // so the retry in the heartbeat asks again.
+        for (const track of stream.getTracks()) {
+          track.addEventListener('ended', () => {
+            if (this.streams.get(shareId) !== stream) return;
+            debugLog('share', 'stream track ended', { shareId, kind: track.kind });
+            this.streams.delete(shareId);
+            this.emit();
+          });
+        }
         this.emit();
       };
     }
     this.heartbeat ??= setInterval(() => {
       for (const share of this.hosted.values()) this.broadcastState(share);
+      this.checkViews();
+      this.checkControl();
     }, HEARTBEAT_MS);
   }
 
@@ -222,25 +302,133 @@ class ShareController {
   }
 
   private onPeerGone(peerId: string, memberId: string | undefined) {
+    const reachable = !!memberId && this.session.routeTo(memberId).length > 0;
     for (const share of this.hosted.values()) {
-      if (share.subscribers.delete(peerId)) this.emit();
-      if (memberId && share.controlRequests.delete(memberId)) this.emit();
+      if (share.subscribers.delete(peerId)) {
+        this.dropViewerStream(share, peerId);
+        this.emit();
+      }
+      if (memberId && !reachable && share.controlRequests.delete(memberId)) {
+        this.closeRequest(share.shareId, memberId);
+        this.emit();
+      }
     }
-    if (!memberId || this.session.peersOfMember(memberId).length > 0) return;
+    if (!memberId) return;
+    // A stream rides a direct path only: with none left it is dead (the
+    // heartbeat re-subscribes when a direct path is back).
+    if (!this.session.isDirect(memberId)) {
+      for (const view of this.views.values()) {
+        if (view.sharer === memberId && this.streams.delete(view.shareId)) {
+          debugLog('share', 'stream dropped: no direct path to the sharer', { shareId: view.shareId });
+          this.emit();
+        }
+      }
+    }
+    if (reachable) return;
     for (const view of this.views.values()) {
       if (view.sharer !== memberId || view.ended) continue;
-      view.lost = true;
-      this.streams.delete(view.shareId);
-      clearTimeout(this.lostTimers.get(view.shareId));
-      this.lostTimers.set(
-        view.shareId,
-        setTimeout(() => {
-          view.ended = true;
-          this.emit();
-        }, LOST_GRACE_MS),
-      );
+      this.markLost(view);
+      if (this.controlPending.delete(view.shareId)) this.controlNotes.set(view.shareId, `Lost contact with ${view.sharerName} — ask again when they’re back.`);
     }
     this.emit();
+  }
+
+  private markLost(view: ShareView) {
+    if (view.lost) return;
+    view.lost = true;
+    this.streams.delete(view.shareId);
+    clearTimeout(this.lostTimers.get(view.shareId));
+    this.lostTimers.set(
+      view.shareId,
+      setTimeout(() => {
+        view.ended = true;
+        this.endedByLoss.add(view.shareId);
+        this.emit();
+      }, this.lostGraceMs),
+    );
+  }
+
+  /** Viewer upkeep, every heartbeat: quiet sharers show as lost, and a stream
+   *  viewer with no stream asks again once a direct path exists. */
+  private checkViews() {
+    const now = this.now();
+    let changed = false;
+    for (const view of this.views.values()) {
+      if (view.ended) continue;
+      const last = this.lastStateAt.get(view.shareId);
+      if (!view.lost && last !== undefined && now - last > this.staleMs) {
+        this.markLost(view);
+        changed = true;
+      }
+      if (this.subscribed.has(view.shareId) && !this.streams.has(view.shareId) && this.session.isDirect(view.sharer)) {
+        const tries = this.retries.get(view.shareId) ?? 0;
+        if (now - (this.subscribedAt.get(view.shareId) ?? 0) > Math.min(30_000, this.resubscribeMs * 2 ** tries)) {
+          this.subscribedAt.set(view.shareId, now);
+          this.retries.set(view.shareId, tries + 1);
+          debugLog('share', 'asking for the stream again', { shareId: view.shareId, attempt: tries + 1, to: this.session.routeTo(view.sharer).map((p) => p.slice(0, 6)) });
+          this.send({ t: 'subscribe', shareId: view.shareId }, this.session.routeTo(view.sharer));
+        }
+      }
+    }
+    if (changed) this.emit();
+  }
+
+  /** Control housekeeping, every heartbeat (the review's UI-6 / SYNC-10). */
+  private checkControl() {
+    const now = this.now();
+    let changed = false;
+    // Viewer: a request nobody answered is withdrawn.
+    for (const [shareId, at] of this.controlPending) {
+      if (now - at <= this.controlWaitMs) continue;
+      this.controlPending.delete(shareId);
+      this.send({ t: 'control-cancel', shareId }, this.sharerPeers(shareId));
+      this.controlNotes.set(shareId, `No answer from ${this.views.get(shareId)?.sharerName ?? 'the sharer'} — ask again?`);
+      changed = true;
+    }
+    // Sharer: requests expire too, and a controller who left (or stays
+    // unreachable) loses control.
+    const room = this.session.getSnapshot().room;
+    for (const share of this.hosted.values()) {
+      for (const memberId of [...share.controlRequests.keys()]) {
+        if (now - (this.requestAt.get(`${share.shareId}:${memberId}`) ?? now) <= this.controlWaitMs) continue;
+        share.controlRequests.delete(memberId);
+        this.closeRequest(share.shareId, memberId);
+        changed = true;
+      }
+      const controller = share.controller;
+      if (!controller) {
+        this.controllerGoneSince.delete(share.shareId);
+        continue;
+      }
+      const member = !room || controller in room.members;
+      if (member && this.session.routeTo(controller).length > 0) {
+        this.controllerGoneSince.delete(share.shareId);
+        continue;
+      }
+      const since = this.controllerGoneSince.get(share.shareId) ?? now;
+      this.controllerGoneSince.set(share.shareId, since);
+      if (!member || now - since > this.controllerGraceMs) {
+        debugLog('share', 'controller gone: taking control back', { shareId: share.shareId, left: !member });
+        this.controllerGoneSince.delete(share.shareId);
+        this.grantControl(share.shareId, null);
+      }
+    }
+    if (changed) this.emit();
+  }
+
+  /** Is this control info (announce / 'control') at least as new as what I
+   *  have? Records it when it is. */
+  private freshControl(shareId: string, cseq: number | undefined): boolean {
+    if (cseq === undefined) return true;
+    const last = this.lastCseq.get(shareId);
+    if (last !== undefined && cseq < last) return false;
+    this.lastCseq.set(shareId, cseq);
+    return true;
+  }
+
+  private closeRequest(shareId: string, memberId: string) {
+    this.requestAt.delete(`${shareId}:${memberId}`);
+    this.onControlRequestClosed?.(shareId, memberId);
   }
 
   private enforcePermissions() {
@@ -248,6 +436,18 @@ class ShareController {
     if (!room) return;
     for (const share of [...this.hosted.values()]) {
       if (!canShare(room, this.session.me)) this.stopShare(share.shareId);
+    }
+    // A sharer who is no longer in the room (left, removed) has no shares —
+    // ended the way a quiet sharer's are, so a later state (an admission
+    // that reached me after their announce) still brings it back.
+    for (const view of this.views.values()) {
+      if (view.ended || view.sharer in room.members) continue;
+      view.ended = true;
+      this.endedByLoss.add(view.shareId);
+      this.streams.delete(view.shareId);
+      clearTimeout(this.lostTimers.get(view.shareId));
+      this.lostTimers.delete(view.shareId);
+      this.controlPending.delete(view.shareId);
     }
     this.emit();
   }
@@ -312,9 +512,11 @@ class ShareController {
       stream: null,
       videoTrack: null,
       subscribers: new Set(),
+      viewerStreams: new Map(),
       controller: null,
       controlRequests: new Map(),
       seq: 0,
+      controlSeq: 0,
       cleanup: null,
     };
     this.hosted.set(share.shareId, share);
@@ -363,8 +565,10 @@ class ShareController {
       const videoTrack = share.streamable ? captureVideoTrack(element) : null;
       if (share.stream && share.videoTrack && videoTrack) {
         void Promise.all(this.media?.replaceTrack(share.videoTrack, videoTrack) ?? []).catch(() => {});
-        share.stream.removeTrack(share.videoTrack);
-        share.stream.addTrack(videoTrack);
+        for (const stream of [share.stream, ...share.viewerStreams.values()]) {
+          stream.removeTrack(share.videoTrack);
+          stream.addTrack(videoTrack);
+        }
       } else if (videoTrack && audioTrack) {
         share.stream = new MediaStream([videoTrack, audioTrack]);
       }
@@ -373,23 +577,23 @@ class ShareController {
       const onMetadata = () => {
         share.duration = Number.isFinite(element.duration) ? element.duration : null;
         // A fresh source needs a fresh captured track (S2 T8).
-        if (share.streamable && share.stream && share.videoTrack) {
-          const fresh = captureVideoTrack(element);
-          if (fresh && fresh !== share.videoTrack) {
-            void Promise.all(this.media?.replaceTrack(share.videoTrack, fresh) ?? []).catch(() => {});
-            share.stream.removeTrack(share.videoTrack);
-            share.stream.addTrack(fresh);
-            share.videoTrack = fresh;
-          }
-        }
+        this.recapture(share, element, false);
         this.send(this.announcement(share));
         this.broadcastState(share);
       };
+      // Chrome stops every captured track when the element fires 'ended' and
+      // makes new ones only on the next loadedmetadata: a seek or play after
+      // the end would keep streaming a dead track (viewers freeze on the last
+      // frame). Re-capture as soon as playback moves again.
+      const onRevive = () => this.recapture(share, element, true);
       const events = ['play', 'pause', 'seeked', 'ratechange', 'playing', 'waiting', 'ended'] as const;
+      const revive = ['seeking', 'play'] as const;
       for (const name of events) element.addEventListener(name, onChange);
+      for (const name of revive) element.addEventListener(name, onRevive);
       element.addEventListener('loadedmetadata', onMetadata);
       share.cleanup = () => {
         for (const name of events) element.removeEventListener(name, onChange);
+        for (const name of revive) element.removeEventListener(name, onRevive);
         element.removeEventListener('loadedmetadata', onMetadata);
       };
       if (element.readyState >= 1) share.duration = Number.isFinite(element.duration) ? element.duration : null;
@@ -397,6 +601,28 @@ class ShareController {
     this.send(this.announcement(share));
     this.broadcastState(share);
     this.emit();
+  }
+
+  /**
+   * Swap in a freshly captured video track (always, or only when the current
+   * one has ended). Senders still point at the old track, so replaceTrack
+   * finds them; quality is re-tuned once the swap has landed.
+   */
+  private recapture(share: HostedShare, element: HTMLVideoElement, onlyIfEnded: boolean) {
+    const old = share.videoTrack;
+    if (!share.streamable || !share.stream || !old || share.element !== element) return;
+    if (onlyIfEnded && old.readyState !== 'ended') return;
+    const fresh = captureVideoTrack(element);
+    if (!fresh || fresh === old) return;
+    for (const stream of [share.stream, ...share.viewerStreams.values()]) {
+      stream.removeTrack(old);
+      stream.addTrack(fresh);
+    }
+    share.videoTrack = fresh;
+    old.stop();
+    void Promise.all(this.media?.replaceTrack(old, fresh) ?? [])
+      .then(() => this.tuneQuality(share))
+      .catch(() => {});
   }
 
   private announcement(share: HostedShare): ShareMessage {
@@ -408,6 +634,7 @@ class ShareController {
       duration: share.duration,
       streamable: share.streamable,
       controller: share.controller,
+      cseq: share.controlSeq,
     };
   }
 
@@ -433,13 +660,7 @@ class ShareController {
     if (!share) return;
     share.cleanup?.();
     if (share.stream) {
-      for (const peerId of share.subscribers) {
-        try {
-          this.media?.removeStream(share.stream, { target: peerId });
-        } catch {
-          // The peer may already be gone.
-        }
-      }
+      for (const peerId of share.subscribers) this.dropViewerStream(share, peerId);
       share.videoTrack?.stop();
     }
     this.hosted.delete(shareId);
@@ -448,11 +669,27 @@ class ShareController {
   }
 
   private addViewer(share: HostedShare, peerId: string) {
+    debugLog('share', 'viewer subscribes', { shareId: share.shareId, peer: peerId.slice(0, 6), hasStream: !!share.stream, already: share.subscribers.has(peerId) });
     if (!share.stream || share.subscribers.has(peerId)) return;
+    // Never hand a late joiner a track that died at the end of the video.
+    if (share.element) this.recapture(share, share.element, true);
     share.subscribers.add(peerId);
-    const sends = this.media?.addStream(share.stream, { target: peerId, metadata: { shareId: share.shareId } }) ?? [];
+    const viewerStream = new MediaStream(share.stream.getTracks());
+    share.viewerStreams.set(peerId, viewerStream);
+    const sends = this.media?.addStream(viewerStream, { target: peerId, metadata: { shareId: share.shareId } }) ?? [];
     void Promise.all(sends).then(() => this.tuneQuality(share)).catch(() => {});
     this.emit();
+  }
+
+  private dropViewerStream(share: HostedShare, peerId: string) {
+    const stream = share.viewerStreams.get(peerId);
+    share.viewerStreams.delete(peerId);
+    if (!stream) return;
+    try {
+      this.media?.removeStream(stream, { target: peerId });
+    } catch {
+      // the peer may already be gone
+    }
   }
 
   /** Bitrate / resolution per viewer, from how many stream viewers there are. */
@@ -484,15 +721,17 @@ class ShareController {
     const share = this.hosted.get(shareId);
     if (!share) return;
     share.controller = memberId;
-    if (memberId) share.controlRequests.delete(memberId);
-    this.send({ t: 'control', shareId, controller: memberId });
+    share.controlSeq += 1;
+    if (memberId && share.controlRequests.delete(memberId)) this.closeRequest(shareId, memberId);
+    this.send({ t: 'control', shareId, controller: memberId, cseq: share.controlSeq });
     this.emit();
   }
 
   denyControl(shareId: string, memberId: string) {
     const share = this.hosted.get(shareId);
     if (!share?.controlRequests.delete(memberId)) return;
-    this.send({ t: 'control', shareId, controller: share.controller }, this.session.peersOfMember(memberId));
+    this.closeRequest(shareId, memberId);
+    this.send({ t: 'control', shareId, controller: share.controller, cseq: share.controlSeq }, this.session.routeTo(memberId));
     this.emit();
   }
 
@@ -500,14 +739,25 @@ class ShareController {
 
   private sharerPeers(shareId: string): string[] {
     const view = this.views.get(shareId);
-    return view ? this.session.peersOfMember(view.sharer) : [];
+    return view ? this.session.routeTo(view.sharer) : [];
   }
 
   /** Receive the sharer's stream (stream mode). */
   watchStream(shareId: string) {
     this.subscribed.add(shareId);
     this.startClock(shareId);
+    this.subscribedAt.set(shareId, this.now());
     this.send({ t: 'subscribe', shareId }, this.sharerPeers(shareId));
+  }
+
+  /** Drop the current stream and ask the sharer for a fresh one. */
+  reconnectStream(shareId: string) {
+    if (!this.subscribed.has(shareId)) return this.watchStream(shareId);
+    this.streams.delete(shareId);
+    this.retries.delete(shareId);
+    this.subscribedAt.set(shareId, this.now());
+    this.send({ t: 'subscribe', shareId }, this.sharerPeers(shareId));
+    this.emit();
   }
 
   /** Stop receiving the stream (closing the tab, or switching to my copy). */
@@ -550,9 +800,30 @@ class ShareController {
   }
 
   requestControl(shareId: string) {
-    this.controlPending.add(shareId);
-    this.send({ t: 'control-request', shareId }, this.sharerPeers(shareId));
+    const view = this.views.get(shareId);
+    if (!view) return;
+    const peers = this.sharerPeers(shareId);
+    if (peers.length === 0) {
+      this.controlNotes.set(shareId, `Can’t reach ${view.sharerName} right now — try again in a moment.`);
+      this.emit();
+      return;
+    }
+    this.controlNotes.delete(shareId);
+    this.controlPending.set(shareId, this.now());
+    this.send({ t: 'control-request', shareId }, peers);
     this.emit();
+  }
+
+  /** Withdraw my open control request. */
+  cancelControlRequest(shareId: string) {
+    if (!this.controlPending.delete(shareId)) return;
+    this.send({ t: 'control-cancel', shareId }, this.sharerPeers(shareId));
+    this.emit();
+  }
+
+  /** Forget the note about my last control request (the user read it). */
+  clearControlNote(shareId: string) {
+    if (this.controlNotes.delete(shareId)) this.emit();
   }
 
   hasControl(shareId: string): boolean {
@@ -560,7 +831,11 @@ class ShareController {
   }
 
   sendControl(shareId: string, cmd: ControlCommand) {
-    if (!this.hasControl(shareId)) return;
+    if (!this.hasControl(shareId)) {
+      debugLog('share', 'control command not sent: no control', { shareId, type: cmd.type });
+      return;
+    }
+    debugLog('share', 'control command sent', { shareId, cmd });
     this.send({ t: 'control-cmd', shareId, cmd }, this.sharerPeers(shareId));
   }
 
@@ -581,7 +856,10 @@ class ShareController {
         if (room && !canShare(room, from)) return; // Q5, enforced by every receiver
         const previous = this.views.get(message.shareId);
         if (previous && previous.sharer !== from) return; // someone else's id
+        if (previous?.ended && !this.endedByLoss.has(message.shareId)) return; // it really ended
         clearTimeout(this.lostTimers.get(message.shareId));
+        this.endedByLoss.delete(message.shareId);
+        this.lastStateAt.set(message.shareId, this.now());
         this.views.set(message.shareId, {
           shareId: message.shareId,
           sharer: from,
@@ -590,31 +868,58 @@ class ShareController {
           fingerprint: message.fingerprint,
           duration: message.duration,
           streamable: message.streamable,
-          controller: message.controller,
+          controller: this.freshControl(message.shareId, message.cseq) ? message.controller : (previous?.controller ?? message.controller),
           state: previous?.state ?? null,
           lost: false,
           ended: false,
         });
-        if (previous?.controller !== message.controller) this.controlPending.delete(message.shareId);
-        // Reconnected while watching the stream: ask again.
-        if (previous?.lost && this.subscribed.has(message.shareId)) {
-          this.send({ t: 'subscribe', shareId: message.shareId }, peerId);
-        }
+        if (previous?.controller !== this.views.get(message.shareId)?.controller) this.controlPending.delete(message.shareId);
+        // (A stream viewer without a stream re-subscribes from the heartbeat.)
         this.emit();
         return;
       }
       case 'state': {
         const view = this.views.get(message.shareId);
-        if (!view || view.sharer !== from) return;
-        if (view.lost) view.lost = false;
+        if (!view) {
+          // A share we never heard announced (that message was lost): ask.
+          if (this.now() - (this.queriedAt.get(message.shareId) ?? 0) > QUERY_MS) {
+            this.queriedAt.set(message.shareId, this.now());
+            this.send({ t: 'query', shareId: message.shareId }, peerId);
+          }
+          return;
+        }
+        if (view.sharer !== from) return;
+        if (view.ended && !this.endedByLoss.has(message.shareId)) return;
+        // Out of order (the relays deliver in any order): an older state
+        // would roll playback back (the review's SYNC-7).
+        const lastSeq = this.lastSeq.get(message.shareId);
+        if (lastSeq !== undefined && message.seq <= lastSeq) return;
+        this.lastSeq.set(message.shareId, message.seq);
+        this.lastStateAt.set(message.shareId, this.now());
+        if (view.lost || view.ended) {
+          view.lost = false;
+          view.ended = false;
+          this.endedByLoss.delete(message.shareId);
+          clearTimeout(this.lostTimers.get(message.shareId));
+          this.lostTimers.delete(message.shareId);
+        }
         view.state = message.state;
         this.emit();
+        return;
+      }
+      case 'query': {
+        const share = this.hosted.get(message.shareId);
+        if (!share) return;
+        this.send(this.announcement(share), peerId);
+        this.broadcastState(share, peerId);
         return;
       }
       case 'end': {
         const view = this.views.get(message.shareId);
         if (!view || view.sharer !== from) return;
         view.ended = true;
+        this.endedByLoss.delete(message.shareId);
+        clearTimeout(this.lostTimers.get(message.shareId));
         this.streams.delete(message.shareId);
         this.subscribed.delete(message.shareId);
         this.stopClock(message.shareId);
@@ -624,26 +929,27 @@ class ShareController {
       case 'control': {
         const view = this.views.get(message.shareId);
         if (!view || view.sharer !== from) return;
+        if (!this.freshControl(message.shareId, message.cseq)) return;
         view.controller = message.controller;
-        this.controlPending.delete(message.shareId);
+        const wasPending = this.controlPending.delete(message.shareId);
+        if (message.controller === this.session.me) this.controlNotes.delete(message.shareId);
+        else if (wasPending) this.controlNotes.set(message.shareId, `${view.sharerName} didn’t give you control.`);
         this.emit();
         return;
       }
       case 'subscribe': {
         const share = this.hosted.get(message.shareId);
-        if (share) this.addViewer(share, peerId);
+        // A stream needs a direct path; over the relay bus there is none.
+        if (!share || peerId.startsWith('bus:')) return;
+        // Asked again: the viewer has no working stream, so send a fresh one.
+        if (share.subscribers.delete(peerId)) this.dropViewerStream(share, peerId);
+        this.addViewer(share, peerId);
         return;
       }
       case 'unsubscribe': {
         const share = this.hosted.get(message.shareId);
         if (!share?.subscribers.delete(peerId)) return;
-        if (share.stream) {
-          try {
-            this.media?.removeStream(share.stream, { target: peerId });
-          } catch {
-            // already gone
-          }
-        }
+        this.dropViewerStream(share, peerId);
         this.emit();
         return;
       }
@@ -651,13 +957,24 @@ class ShareController {
         const share = this.hosted.get(message.shareId);
         if (!share || share.controller === from) return;
         const name = this.session.nameOf(from);
+        const repeat = share.controlRequests.has(from);
         share.controlRequests.set(from, name);
-        this.onControlRequest?.(share.shareId, from, name);
+        this.requestAt.set(`${share.shareId}:${from}`, this.now());
+        // Asked again (over a second path, or after a retry): one toast.
+        if (!repeat) this.onControlRequest?.(share.shareId, from, name);
+        this.emit();
+        return;
+      }
+      case 'control-cancel': {
+        const share = this.hosted.get(message.shareId);
+        if (!share?.controlRequests.delete(from)) return;
+        this.closeRequest(share.shareId, from);
         this.emit();
         return;
       }
       case 'control-cmd': {
         const share = this.hosted.get(message.shareId);
+        debugLog('share', 'control command', { shareId: message.shareId, cmd: message.cmd, from: from.slice(0, 6), accepted: !!share && share.controller === from });
         if (!share || share.controller !== from) return;
         this.onControlCommand?.(share.shareId, message.cmd);
         const element = share.element;

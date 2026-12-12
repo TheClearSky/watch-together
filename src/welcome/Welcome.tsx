@@ -33,8 +33,8 @@ type WelcomeProps = {
   /** From an invite link (#/room/<code>), until used or dismissed. */
   inviteCode: string | null;
   onDismissInvite(): void;
-  onCreate(profile: { name: string; avatar: number }, code: string): void;
-  onJoin(profile: { name: string; avatar: number }, code: string): void;
+  onCreate(profile: { name: string; avatar: number }, code: string): Promise<void>;
+  onJoin(profile: { name: string; avatar: number }, code: string): Promise<void>;
   onOpenRoom(): void;
   /** Settings → Connection (the user's own relay server). */
   onOpenConnection(): void;
@@ -72,11 +72,18 @@ const LINK = 'cursor-pointer text-[13px] text-[#e9d3a8] underline-offset-4 hover
 const H2 = 'font-serif text-[30px] text-[#f4ead8] sm:text-[38px]';
 const MUTED = 'text-[#d8c7a8]/80';
 
-/** The primary pill, with a soft "ping" ring. */
-function Pill({ children, className = '', ...rest }: React.ButtonHTMLAttributes<HTMLButtonElement>) {
+/** A small spinning ring for buttons that are working. */
+function Spinner() {
+  return <span aria-hidden className='inline-block size-4 shrink-0 animate-spin rounded-full border-2 border-current border-r-transparent' />;
+}
+
+/** The primary pill, with a soft "ping" ring. `busy`: working (spinner,
+ *  not clickable, announced to screen readers). */
+function Pill({ children, className = '', busy = false, ...rest }: React.ButtonHTMLAttributes<HTMLButtonElement> & { busy?: boolean }) {
   return (
-    <button type='button' {...rest} className={`${PRIMARY} ${className}`}>
-      {!rest.disabled && <span aria-hidden className='wt-ping pointer-events-none absolute inset-0 rounded-full border border-[#e9d3a8]/40' />}
+    <button type='button' {...rest} disabled={rest.disabled || busy} aria-busy={busy || undefined} className={`${PRIMARY} select-none ${busy ? 'cursor-wait!' : ''} ${className}`}>
+      {!rest.disabled && !busy && <span aria-hidden className='wt-ping pointer-events-none absolute inset-0 rounded-full border border-[#e9d3a8]/40' />}
+      {busy && <Spinner />}
       {children}
     </button>
   );
@@ -115,6 +122,20 @@ function Welcome(props: WelcomeProps) {
   const [roomCode, setRoomCode] = useState(() => newRoomCode());
   const [joinCode, setJoinCode] = useState('');
   const [editingName, setEditingName] = useState(false);
+  // The ticket's one action in flight (Start / Join / Cancel / OK), and the
+  // last failure to show under it (the review's UI-3 / UI-9).
+  const [pending, setPending] = useState<null | 'create' | 'join' | 'leave'>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+  const run = (kind: 'create' | 'join' | 'leave', action: () => Promise<unknown> | undefined) => {
+    if (pending) return;
+    setPending(kind);
+    setFailure(null);
+    void Promise.resolve()
+      .then(action)
+      .catch((error: unknown) => setFailure(error instanceof Error ? error.message : String(error)))
+      .finally(() => setPending(null));
+  };
+  const leaveRoom = () => run('leave', () => session?.leave());
   // A clock for the "nobody answered yet" hint while knocking.
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -205,8 +226,9 @@ function Welcome(props: WelcomeProps) {
             </div>
           </div>
           <div className='flex gap-2'>
-            <button type='button' className={`${SECONDARY} flex-1`} onClick={() => void session?.leave()}>
-              Cancel
+            <button type='button' className={`${SECONDARY} flex-1`} disabled={pending === 'leave'} onClick={leaveRoom}>
+              {pending === 'leave' ? <Spinner /> : null}
+              {pending === 'leave' ? 'Cancelling…' : 'Cancel'}
             </button>
             {waiting && (waiting.unreachable ?? 0) > 0 && waiting.heard === 0 ? (
               <button type='button' className={`${SECONDARY} flex-1`} onClick={props.onOpenConnection}>
@@ -232,11 +254,15 @@ function Welcome(props: WelcomeProps) {
           : snapshot?.status.kind === 'kicked'
             ? 'You were removed from the room.'
             : 'Something went wrong connecting to the room.';
+      const detail = snapshot?.status.kind === 'error' ? snapshot.status.message : '';
       return (
         <>
           <span className={LABEL}>The doors are closed</span>
           <p className='font-serif text-[20px] text-[#f4ead8]'>{text}</p>
-          <Pill onClick={() => void session?.leave()}>OK</Pill>
+          {detail && <p className={`-mt-2 text-[13px] ${MUTED}`}>{detail} — try again; if it keeps happening, reload the page.</p>}
+          <Pill busy={pending === 'leave'} onClick={leaveRoom}>
+            OK
+          </Pill>
         </>
       );
     }
@@ -302,9 +328,10 @@ function Welcome(props: WelcomeProps) {
 
         {invited ? (
           <>
-            <Pill data-tour='join-invite' disabled={!ready} onClick={() => props.onJoin(profile(), invited)}>
-              Join the room <span aria-hidden>›</span>
+            <Pill data-tour='join-invite' disabled={!ready} busy={!ready || pending === 'join'} onClick={() => run('join', () => props.onJoin(profile(), invited))}>
+              {!ready ? 'Getting ready…' : pending === 'join' ? 'Joining…' : <>Join the room <span aria-hidden>›</span></>}
             </Pill>
+            {failure && <p role='alert' className='-mt-1 text-center text-[13px] text-[#f1c40f]'>Couldn’t join: {failure}</p>}
             <p className={`-mt-1 text-center text-[13px] ${MUTED}`}>Someone in the room lets you in — usually in seconds.</p>
             <button type='button' className={`${LINK} self-center`} onClick={props.onDismissInvite}>
               Start my own room instead
@@ -338,9 +365,15 @@ function Welcome(props: WelcomeProps) {
               </div>
               {!createCode && <span className='text-[12px] text-[#f1c40f]'>Use word-word-1234, like merry-otter-4821.</span>}
             </div>
-            <Pill data-tour='start-room' disabled={!ready || !createCode} onClick={() => createCode && props.onCreate(profile(), createCode)}>
-              Start a room <span aria-hidden>›</span>
+            <Pill
+              data-tour='start-room'
+              disabled={!ready || !createCode}
+              busy={!ready || pending === 'create'}
+              onClick={() => createCode && run('create', () => props.onCreate(profile(), createCode))}
+            >
+              {!ready ? 'Getting ready…' : pending === 'create' ? 'Starting…' : <>Start a room <span aria-hidden>›</span></>}
             </Pill>
+            {failure && <p role='alert' className='-mt-1 text-center text-[13px] text-[#f1c40f]'>Couldn’t start the room: {failure}</p>}
             <div className='flex items-center gap-3 font-serif text-[11px] tracking-[0.3em] text-[#e9d3a8]/45 uppercase'>
               <span className='h-px flex-1 bg-[#e9d3a8]/15' /> or join a friend <span className='h-px flex-1 bg-[#e9d3a8]/15' />
             </div>
@@ -348,7 +381,7 @@ function Welcome(props: WelcomeProps) {
               className='flex gap-2'
               onSubmit={(event) => {
                 event.preventDefault();
-                if (joinNormalized) props.onJoin(profile(), joinNormalized);
+                if (joinNormalized) run('join', () => props.onJoin(profile(), joinNormalized));
               }}
             >
               <input
@@ -362,8 +395,9 @@ function Welcome(props: WelcomeProps) {
                 spellCheck={false}
                 onChange={(event) => setJoinCode(event.currentTarget.value)}
               />
-              <button type='submit' data-tour='join-submit' className={`${SECONDARY} shrink-0`} disabled={!ready || !joinNormalized}>
-                Join
+              <button type='submit' data-tour='join-submit' className={`${SECONDARY} shrink-0`} disabled={!ready || !joinNormalized || pending !== null} aria-busy={pending === 'join' || undefined}>
+                {pending === 'join' ? <Spinner /> : null}
+                {pending === 'join' ? 'Joining…' : 'Join'}
               </button>
             </form>
           </>

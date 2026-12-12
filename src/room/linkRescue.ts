@@ -35,6 +35,7 @@ type Rescue = {
   room: TransportRoom;
   onSignal(memberId: string, data: unknown): void;
   notePresence(memberId: string, direct: boolean): void;
+  networkChanged(): void;
   stop(): Promise<void>;
 };
 
@@ -46,6 +47,8 @@ type RescueConfig = {
 };
 
 const MAX_BACKOFF_MS = 10 * 60_000;
+/** A plan judged infeasible is retried after this (networks change). */
+const INFEASIBLE_RETRY_MS = 3 * 60_000;
 
 function readConfig(search = typeof location === 'undefined' ? '' : location.search): RescueConfig {
   const params = new URLSearchParams(search);
@@ -86,6 +89,8 @@ type MemberState = {
   failures: number;
   nextTryAt: number;
   linked: boolean;
+  /** Last presence kind written to the debug log, so it logs changes only. */
+  seenAs?: 'direct' | 'relay';
 };
 
 function createRescueFactory(config: RescueConfig = readConfig(), profiles?: ProfileCache) {
@@ -101,6 +106,7 @@ function createRescueFactory(config: RescueConfig = readConfig(), profiles?: Pro
     const handlers = new Map<string, Set<(message: LinkMessage) => void>>();
     let stopped = !config.enabled;
     if (!config.enabled) debugLog('link', 'rescue disabled (link=off)');
+    else debugLog('link', 'rescue on', { self: deps.selfId.slice(0, 6), waitMs: config.waitMs });
 
     const stateOf = (memberId: string): MemberState => {
       let state = members.get(memberId);
@@ -155,7 +161,7 @@ function createRescueFactory(config: RescueConfig = readConfig(), profiles?: Pro
       } catch (error) {
         const plan = error instanceof LinkError ? error.plan : null;
         state.failures += 1;
-        const backoff = plan && !plan.feasible ? MAX_BACKOFF_MS : Math.min(MAX_BACKOFF_MS, 30_000 * 2 ** (state.failures - 1));
+        const backoff = plan && !plan.feasible ? INFEASIBLE_RETRY_MS : Math.min(MAX_BACKOFF_MS, 30_000 * 2 ** (state.failures - 1));
         state.nextTryAt = Date.now() + backoff;
         setLinkStatus(memberId, {
           state: 'failed',
@@ -203,6 +209,20 @@ function createRescueFactory(config: RescueConfig = readConfig(), profiles?: Pro
       notePresence(memberId, direct) {
         if (stopped) return;
         const state = stateOf(memberId);
+        const seenAs = direct ? 'direct' : 'relay';
+        // Was direct, now only over the relays: a network changed, so the old
+        // failures say nothing; try again after the usual grace period.
+        if (state.seenAs === 'direct' && !direct) {
+          state.failures = 0;
+          state.nextTryAt = 0;
+        }
+        if (state.seenAs !== seenAs) {
+          state.seenAs = seenAs;
+          debugLog('link', direct ? 'member reachable directly' : 'member reachable only over the relays', {
+            member: memberId.slice(0, 6),
+            linked: state.linked,
+          });
+        }
         if (direct) {
           if (!state.linked) setLinkStatus(memberId, null);
           state.firstSeen = Date.now();
@@ -218,6 +238,15 @@ function createRescueFactory(config: RescueConfig = readConfig(), profiles?: Pro
           setLinkStatus(memberId, { state: 'waiting', at: Date.now() });
         }
         maybeStart(memberId);
+      },
+      networkChanged() {
+        if (stopped) return;
+        debugLog('link', 'network changed: re-measuring, retrying soon');
+        sharedProfiles.invalidate();
+        for (const state of members.values()) {
+          state.failures = 0;
+          state.nextTryAt = 0;
+        }
       },
       async stop() {
         stopped = true;

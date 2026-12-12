@@ -27,8 +27,12 @@ function ConnectionSettings({ onClose, inRoom }: { onClose(): void; inRoom: bool
     if (dialog && !dialog.open) dialog.showModal();
   }, []);
   const invalid = setting.url.trim() ? validateRelay(setting) : null;
+  // Each check is numbered: editing the fields starts over, and an older
+  // check's late answer is dropped (the review's UI-13).
+  const checkRun = useRef(0);
   const update = (patch: Partial<RelaySetting>) => {
     setSetting((current) => ({ ...current, ...patch }));
+    checkRun.current += 1;
     setCheck({ busy: false });
     setSavedNote(null);
   };
@@ -117,8 +121,16 @@ function ConnectionSettings({ onClose, inRoom }: { onClose(): void; inRoom: bool
             className={BUTTON}
             disabled={check.busy || !setting.url.trim() || invalid !== null}
             onClick={() => {
+              const run = ++checkRun.current;
               setCheck({ busy: true });
-              void checkRelay(setting).then((result) => setCheck({ busy: false, ...result }));
+              void checkRelay(setting)
+                .then((result) => {
+                  if (run === checkRun.current) setCheck({ busy: false, ...result });
+                })
+                .catch((error: unknown) => {
+                  if (run === checkRun.current)
+                    setCheck({ busy: false, ok: false, detail: `The check failed: ${error instanceof Error ? error.message : String(error)}` });
+                });
             }}
           >
             {check.busy ? 'Checking…' : 'Check relay'}
