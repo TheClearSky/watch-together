@@ -41,9 +41,21 @@ import type { Signed } from './signed';
 import { openSigned, seal } from './signed';
 import type { HandshakeReceive, HandshakeSend, JoinTransport, RelayServer, TransportCallbacks, TransportRoom } from './transport';
 import { mergeTransports } from './mergeTransports';
+import { debugLog } from '../debuglog/log';
 
 const PRESENCE_MS = 8_000;
 const BUS_PEER_TIMEOUT_MS = 30_000;
+/** Direct peers ping each other this often (any message counts as a sign of life)… */
+const HEARTBEAT_MS = 2_000;
+/** …and one silent for this long no longer counts as a working direct path. */
+const HEALTH_MS = 6_000;
+/** Message ids remembered for de-duplication (the same message may arrive
+ *  over WebRTC AND the relay bus). */
+const SEEN_IDS = 4096;
+/** A member reporting an older room state gets ours, at most this often. */
+const RESYNC_MS = 5_000;
+/** The composite transport's wire wrapper: `{ i: id, d: data }`. */
+const WIRE_KEY = 'i';
 
 const HANDSHAKE_TIMEOUT_MS = 150_000;
 
@@ -94,6 +106,8 @@ type Rescue = {
   room: TransportRoom;
   onSignal(memberId: string, data: unknown): void;
   notePresence(memberId: string, direct: boolean): void;
+  /** Our network may have changed (re-measure, retry soon). */
+  networkChanged?(): void;
   stop(): Promise<void>;
 };
 type MakeRescue = (deps: RescueDeps) => Rescue;
@@ -116,6 +130,13 @@ type SessionOptions = {
   joinBus?: JoinBus;
   /** Direct-link rescue over the bus (needs `joinBus`). */
   rescue?: MakeRescue;
+  /** Liveness of direct peers (tests shorten these). */
+  heartbeatMs?: number;
+  healthMs?: number;
+  /** Bus presence period, and how long a silent bus member still counts as
+   *  reachable (tests shorten both). */
+  presenceMs?: number;
+  busPeerTimeoutMs?: number;
 };
 
 type PeerInfo = { memberId: string; pub: string; name: string; avatar?: number };
@@ -131,6 +152,8 @@ type RoomEvents = {
   /** An ADMITTED peer became reachable. */
   peerActive?(peerId: string, memberId: string): void;
   peerGone?(peerId: string, memberId: string | undefined): void;
+  /** About to leave the room on purpose (connections still open): last words. */
+  leaving?(): void;
 };
 
 class RoomSession {
@@ -154,6 +177,28 @@ class RoomSession {
   /** Action handlers, shared by the WebRTC transport and the bus. */
   private readonly onHandlers = new Map<string, (data: unknown, peerId: string) => void>();
   private presenceTimer: ReturnType<typeof setInterval> | undefined;
+  private healthTimer: ReturnType<typeof setInterval> | undefined;
+  private readonly heartbeatMs: number;
+  private readonly healthMs: number;
+  private readonly presenceMs: number;
+  private readonly busPeerTimeoutMs: number;
+  /** Last time anything arrived from a direct peer. */
+  private readonly lastHeard = new Map<string, number>();
+  /** Direct peers the transport admitted (the handshake finished). */
+  private readonly admitted = new Set<string>();
+  /** Admitted direct peers that are alive right now. */
+  private readonly healthy = new Set<string>();
+  /** Recently delivered message ids (insertion-ordered: oldest first). */
+  private readonly seenIds = new Set<string>();
+  /** Each member's page id from their bus presence (a reload changes it). */
+  private readonly busPage = new Map<string, string>();
+  private readonly presenceReplyAt = new Map<string, number>();
+  /** Last resync sent to each member: when, and for which reported version. */
+  private readonly resyncAt = new Map<string, { at: number; theirs: string }>();
+  /** This page load's id, sent in bus presence. */
+  private readonly pageId = randomToken(8);
+  private readonly onPageHide = () => this.sayBusBye();
+  private readonly onNetworkChange = () => this.networkChanged();
   private busPruneTimer: ReturnType<typeof setInterval> | undefined;
   private lastPresenceReplyAt = 0;
   private code: string | null = null;
@@ -161,6 +206,18 @@ class RoomSession {
   private state: RoomState | null = null;
   private keys: Record<string, string> = {};
   private envelope: Signed<RoomStatePayload> | null = null;
+  /** The epoch of `envelope` (to notice an epoch change on the next one). */
+  private envelopeEpoch: number | undefined;
+  /**
+   * The last few envelopes that CHANGED the epoch (a handover or a claim),
+   * oldest first. Sent before the latest state to a member who may be
+   * behind: someone who missed a handover can only verify the new owner's
+   * states after seeing the old owner's signed handover (the review's NET-7).
+   */
+  private handovers: Signed<RoomStatePayload>[] = [];
+  /** Room states are checked one at a time, in arrival order (a handover
+   *  and the state after it must not race). */
+  private roomStateQueue: Promise<void> = Promise.resolve();
   private status: RoomStatus = { kind: 'idle' };
   private notice: string | null = null;
   private generation = 0;
@@ -195,6 +252,10 @@ class RoomSession {
     this.relays = options.relays ?? (() => []);
     this.joinBus = options.joinBus;
     this.makeRescue = options.rescue;
+    this.heartbeatMs = options.heartbeatMs ?? HEARTBEAT_MS;
+    this.healthMs = options.healthMs ?? HEALTH_MS;
+    this.presenceMs = options.presenceMs ?? PRESENCE_MS;
+    this.busPeerTimeoutMs = options.busPeerTimeoutMs ?? BUS_PEER_TIMEOUT_MS;
     this.name = options.name;
     this.avatar = options.avatar;
     this.snapshot = this.build();
@@ -268,6 +329,14 @@ class RoomSession {
     return this.hasDirectPeer(memberId);
   }
 
+  /** Where to send something for one member: its live direct peers, else its
+   *  relay-bus peer, else nowhere. (A dead direct peer is never chosen.) */
+  routeTo(memberId: string): string[] {
+    const direct = this.healthyPeersOf(memberId);
+    if (direct.length > 0) return direct;
+    return this.peers.has('bus:' + memberId) ? ['bus:' + memberId] : [];
+  }
+
   /** The member a connected peer is (after its handshake). */
   memberOfPeer(peerId: string): string | undefined {
     return this.peers.get(peerId)?.memberId;
@@ -322,6 +391,30 @@ class RoomSession {
   private async open(code: string, how: { create: boolean; envelope?: Signed<RoomStatePayload> | null }) {
     await this.leave({ silent: true });
     const generation = ++this.generation;
+    // Whatever was built before a failure (the review's UI-3): torn down, and
+    // the status says what went wrong instead of "in the room" forever.
+    let webrtc: TransportRoom | null = null;
+    try {
+      await this.enter(code, how, generation, (built) => (webrtc = built));
+    } catch (error) {
+      console.warn('[watch-together] could not open the room:', error);
+      if (generation !== this.generation) return;
+      const half = webrtc as TransportRoom | null;
+      if (half && half !== this.transport) void Promise.resolve(half.leave()).catch(() => {});
+      await this.leave({ silent: true, keepStatus: true });
+      this.code = null;
+      this.state = null;
+      this.storage?.save(null);
+      this.setStatus({ kind: 'error', message: error instanceof Error ? error.message : String(error) });
+    }
+  }
+
+  private async enter(
+    code: string,
+    how: { create: boolean; envelope?: Signed<RoomStatePayload> | null },
+    generation: number,
+    built: (webrtc: TransportRoom) => void,
+  ) {
     this.code = code;
     this.roomId = await transportRoomId(code);
     this.rejections = 0;
@@ -351,6 +444,7 @@ class RoomSession {
       },
       { handshakeTimeoutMs: this.handshakeTimeoutMs, relays: this.relays() },
     );
+    built(webrtc);
     if (generation !== this.generation) {
       void webrtc.leave();
       return;
@@ -361,7 +455,11 @@ class RoomSession {
     // duplicates are dropped in `busDeliver`).
     if (this.joinBus) {
       try {
-        this.bus = await this.joinBus(this.roomId, code, { onMessage: (plaintext) => void this.busDeliver(plaintext) });
+        this.bus = await this.joinBus(this.roomId, code, {
+          onMessage: (plaintext) => void this.busDeliver(plaintext),
+          // Back on the relays after a drop: announce now (others resync us).
+          onReopen: () => this.pokePresence(),
+        });
       } catch {
         this.bus = null; // relays unreachable: WebRTC still works
       }
@@ -398,6 +496,12 @@ class RoomSession {
     transport.on('decision', (data) => void this.onDecision(data));
     transport.on('member-op', (data, peerId) => void this.onMemberOp(data, peerId));
     transport.on('kick', (data) => void this.onKick(data));
+    this.startHealth(direct);
+    if (typeof window !== 'undefined') {
+      window.addEventListener('pagehide', this.onPageHide);
+      window.addEventListener('online', this.onNetworkChange);
+      (navigator as Navigator & { connection?: EventTarget }).connection?.addEventListener?.('change', this.onNetworkChange);
+    }
     if (this.bus) this.startBusPresence();
     this.persist();
   }
@@ -418,6 +522,7 @@ class RoomSession {
     this.state = payload.state as RoomState;
     this.keys = payload.keys;
     this.envelope = parsed.data;
+    this.envelopeEpoch = this.state.epoch;
     return true;
   }
 
@@ -574,6 +679,12 @@ class RoomSession {
 
   /** A transport that fans every send out to BOTH WebRTC and the bus, and
    *  merges what comes back. The session and all features use it unchanged. */
+  /**
+   * One transport over WebRTC (+ rescued links) AND the relay bus. Every
+   * message carries an id, goes over every path that may work, and is
+   * delivered once (whichever copy lands first): a direct peer that died
+   * without a goodbye can no longer swallow messages.
+   */
   private makeComposite(webrtc: TransportRoom): TransportRoom {
     const joins: ((peerId: string) => void)[] = [];
     const leaves: ((peerId: string) => void)[] = [];
@@ -583,23 +694,34 @@ class RoomSession {
       const bus = this.bus;
       if (bus) bus.send(await this.wrapBus(action, data, to));
     };
+    webrtc.on('hb', (_data, peerId) => this.heard(peerId));
     return {
       selfId: webrtc.selfId,
       send: async (action, data, target) => {
+        const wire: JsonValue = { [WIRE_KEY]: randomToken(8), d: data };
         if (target === undefined) {
-          await webrtc.send(action, data);
-          await toBus(action, data);
+          await webrtc.send(action, wire);
+          await toBus(action, wire);
           return;
         }
         const targets = ([] as string[]).concat(target);
         const direct = targets.filter((id) => !id.startsWith('bus:'));
-        const busMembers = targets.filter((id) => id.startsWith('bus:')).map((id) => id.slice(4));
-        if (direct.length > 0) await webrtc.send(action, data, direct);
-        if (busMembers.length > 0) await toBus(action, data, busMembers);
+        const busMembers = new Set(targets.filter((id) => id.startsWith('bus:')).map((id) => id.slice(4)));
+        // A direct peer that has gone quiet may be dead: send over the bus too.
+        for (const id of direct) {
+          const member = this.peers.get(id)?.memberId;
+          if (member && !this.healthy.has(id) && this.bus) busMembers.add(member);
+        }
+        if (direct.length > 0) await webrtc.send(action, wire, direct);
+        if (busMembers.size > 0) await toBus(action, wire, [...busMembers]);
       },
       on: (action, handler) => {
         this.onHandlers.set(action, handler);
-        webrtc.on(action, handler);
+        webrtc.on(action, (data, peerId) => {
+          this.heard(peerId);
+          const unwrapped = this.unwrapWire(data);
+          if (unwrapped) handler(unwrapped.data as JsonValue, peerId);
+        });
       },
       onPeerJoin: (handler) => joins.push(handler),
       onPeerLeave: (handler) => leaves.push(handler),
@@ -610,6 +732,98 @@ class RoomSession {
       leave: () => webrtc.leave(),
       media: webrtc.media,
     };
+  }
+
+  /** `{i, d}` → the data, once per id; null for a duplicate. Data without an
+   *  id (an older client) is delivered as is. */
+  private unwrapWire(data: unknown): { data: unknown } | null {
+    if (data && typeof data === 'object' && !Array.isArray(data) && typeof (data as Record<string, unknown>)[WIRE_KEY] === 'string' && 'd' in data) {
+      const id = (data as Record<string, unknown>)[WIRE_KEY] as string;
+      if (this.seenIds.has(id)) return null;
+      this.seenIds.add(id);
+      if (this.seenIds.size > SEEN_IDS) this.seenIds.delete(this.seenIds.values().next().value as string);
+      return { data: (data as { d: unknown }).d };
+    }
+    return { data };
+  }
+
+  // ── direct-peer health ─────────────────────────────────────────────────
+
+  private heard(peerId: string) {
+    this.lastHeard.set(peerId, this.now());
+    if (this.admitted.has(peerId) && !this.healthy.has(peerId)) this.setHealth(peerId, true);
+  }
+
+  private healthyPeersOf(memberId: string): string[] {
+    return [...this.healthy].filter((peerId) => this.peers.get(peerId)?.memberId === memberId);
+  }
+
+  private startHealth(webrtc: TransportRoom) {
+    clearInterval(this.healthTimer);
+    this.healthTimer = setInterval(() => {
+      if (webrtc.peers().length > 0) void webrtc.send('hb', 0);
+      const cutoff = this.now() - this.healthMs;
+      for (const peerId of [...this.healthy]) {
+        if ((this.lastHeard.get(peerId) ?? 0) < cutoff) this.setHealth(peerId, false);
+      }
+    }, this.heartbeatMs);
+  }
+
+  /**
+   * A direct peer went quiet (or came back). Features see a quiet peer as
+   * gone (streams over it are dead) and the member falls back to the bus at
+   * once; a peer that recovers is active again (features re-announce).
+   */
+  private setHealth(peerId: string, alive: boolean) {
+    const info = this.peers.get(peerId);
+    if (!info) return;
+    debugLog('room', alive ? 'direct peer alive again' : 'direct peer went quiet', { peer: peerId.slice(0, 6), member: info.memberId.slice(0, 6) });
+    if (alive) {
+      this.healthy.add(peerId);
+      this.dropBusPeer(info.memberId);
+      this.onPeerJoin(peerId, { revived: true });
+      return;
+    }
+    if (!this.healthy.delete(peerId)) return;
+    for (const events of this.roomEvents) events.peerGone?.(peerId, info.memberId);
+    if (this.healthyPeersOf(info.memberId).length === 0) this.ensureBusPeer(info.memberId);
+    this.emit();
+  }
+
+  /** A member with no live direct peer is reached over the bus. */
+  private ensureBusPeer(memberId: string) {
+    const peerId = 'bus:' + memberId;
+    if (!this.bus || !this.state || !isMember(this.state, memberId) || this.peers.has(peerId)) return;
+    const seen = this.busPeers.get(memberId);
+    if (seen === undefined || seen < this.now() - this.busPeerTimeoutMs) return; // not on the bus either
+    const known = [...this.peers.values()].find((info) => info.memberId === memberId);
+    this.peers.set(peerId, {
+      memberId,
+      pub: known?.pub ?? this.keys[memberId] ?? '',
+      name: this.state.members[memberId]?.name ?? known?.name ?? 'Someone',
+      ...avatarField(this.state.members[memberId]?.avatar),
+    });
+    this.onPeerJoin(peerId);
+    this.rescue?.notePresence(memberId, false);
+  }
+
+  /** The member has a live direct peer again: its bus peer goes. */
+  private dropBusPeer(memberId: string) {
+    const peerId = 'bus:' + memberId;
+    if (this.peers.has(peerId)) this.onPeerLeave(peerId);
+  }
+
+  private networkChanged() {
+    // Our address may have changed: tell everyone now (the bus reconnects by
+    // itself), and let the rescue re-measure.
+    this.pokePresence();
+    this.rescue?.networkChanged?.();
+  }
+
+  private sayBusBye() {
+    const bus = this.bus;
+    if (!bus) return;
+    void this.wrapBus('bus-bye', {}).then((plaintext) => bus.send(plaintext));
   }
 
   private async sendBus(action: string, data: JsonValue, to?: string[]) {
@@ -665,22 +879,39 @@ class RoomSession {
       this.rescue?.onSignal(msg.by, msg.data);
       return;
     }
-    // Prefer the direct path: a member we have a live WebRTC peer with already
-    // gets everything over it, so the bus copy would double-handle.
-    if (this.hasDirectPeer(msg.by)) return;
-    this.onHandlers.get(msg.action)?.(msg.data as JsonValue, 'bus:' + msg.by);
+    // Both paths carry everything; each message is handled once (by id).
+    const unwrapped = this.unwrapWire(msg.data);
+    if (!unwrapped) return;
+    // Attribute it to the member's live direct peer when there is one (so
+    // replies take the fast path); else to its bus peer, registered first so
+    // features know the sender (a presence may still be on its way).
+    const direct = this.healthyPeersOf(msg.by)[0];
+    if (!direct && this.state && isMember(this.state, msg.by) && !this.peers.has('bus:' + msg.by)) {
+      this.busPeers.set(msg.by, this.now());
+      this.ensureBusPeer(msg.by);
+    }
+    this.onHandlers.get(msg.action)?.(unwrapped.data as JsonValue, direct ?? 'bus:' + msg.by);
   }
 
+  /** A live (heard-from) direct peer of this member exists. */
   private hasDirectPeer(memberId: string): boolean {
-    for (const [peerId, info] of this.peers) if (!peerId.startsWith('bus:') && info.memberId === memberId) return true;
-    return false;
+    return this.healthyPeersOf(memberId).length > 0;
   }
 
   private onBusPresence(by: string, pub: string, data: unknown) {
-    const info = (data ?? {}) as { name?: string; avatar?: number; inRoom?: boolean; reply?: boolean };
+    const info = (data ?? {}) as { name?: string; avatar?: number; inRoom?: boolean; reply?: boolean; page?: string; epoch?: number; version?: number };
     this.busPeers.set(by, this.now());
     const name = typeof info.name === 'string' ? info.name : 'Someone';
     const avatar = typeof info.avatar === 'number' ? info.avatar : undefined;
+    // A new page id = they reloaded or rejoined: features must re-sync, so
+    // their bus peer leaves and joins again.
+    const page = typeof info.page === 'string' ? info.page : undefined;
+    const previousPage = this.busPage.get(by);
+    if (page) this.busPage.set(by, page);
+    if (page && previousPage && previousPage !== page && this.peers.has('bus:' + by)) this.onPeerLeave('bus:' + by);
+    // A fresh presence (a tick, or "I'm back") always gets a resync if behind;
+    // a mere reply only if we did not just send one for that version.
+    this.resyncIfBehind(by, info.epoch, info.version, !info.reply);
     if (!this.hasDirectPeer(by)) {
       const peerId = 'bus:' + by;
       if (this.state && isMember(this.state, by)) {
@@ -697,12 +928,30 @@ class RoomSession {
       }
     }
     if (this.inRoom && this.state && isMember(this.state, by)) this.rescue?.notePresence(by, this.hasDirectPeer(by));
-    // A new (non-reply) presence: echo ours back once, throttled, so both
-    // sides learn about each other without waiting for the next interval.
-    if (!info.reply && this.now() - this.lastPresenceReplyAt > 800) {
+    // A new (non-reply) presence: echo ours back once, throttled per member
+    // (a room-wide throttle let one member's presence eat another's reply).
+    if (!info.reply && this.now() - (this.presenceReplyAt.get(by) ?? 0) > 800 && this.now() - this.lastPresenceReplyAt > 150) {
+      this.presenceReplyAt.set(by, this.now());
       this.lastPresenceReplyAt = this.now();
       this.broadcastPresence(true);
     }
+  }
+
+  /** A member's presence says their room state is older than ours: send ours
+   *  (the bus is lossy, and a room-state broadcast goes out only once). */
+  private resyncIfBehind(memberId: string, epoch: unknown, version: unknown, fresh = false) {
+    if (!this.state || !this.envelope || typeof epoch !== 'number' || typeof version !== 'number') return;
+    if (!isMember(this.state, memberId)) return;
+    const theirs = { ...this.state, epoch, version };
+    if (!isNewer(this.state, theirs)) return;
+    // Rate-limited per reported version: a member still behind on the SAME
+    // version gets it again only after a while; a newer gap goes out now.
+    const key = `${epoch}.${version}`;
+    const last = this.resyncAt.get(memberId);
+    if (!fresh && last && last.theirs === key && this.now() - last.at < RESYNC_MS) return;
+    this.resyncAt.set(memberId, { at: this.now(), theirs: key });
+    const route = this.routeTo(memberId);
+    this.sendState(route.length > 0 ? route : ['bus:' + memberId]);
   }
 
   private onBusBye(peerId: string) {
@@ -712,7 +961,8 @@ class RoomSession {
 
   private broadcastPresence(reply = false) {
     if (!this.bus) return;
-    void this.wrapBus('bus-presence', { name: this.name, ...avatarField(this.avatar), inRoom: this.inRoom, reply }).then(
+    const version: Record<string, number> = this.state ? { epoch: this.state.epoch, version: this.state.version } : {};
+    void this.wrapBus('bus-presence', { name: this.name, ...avatarField(this.avatar), inRoom: this.inRoom, reply, page: this.pageId, ...version }).then(
       (plaintext) => this.bus?.send(plaintext),
     );
   }
@@ -724,15 +974,15 @@ class RoomSession {
 
   private startBusPresence() {
     this.broadcastPresence();
-    this.presenceTimer = setInterval(() => this.broadcastPresence(), PRESENCE_MS);
+    this.presenceTimer = setInterval(() => this.broadcastPresence(), this.presenceMs);
     this.busPruneTimer = setInterval(() => {
-      const cutoff = this.now() - BUS_PEER_TIMEOUT_MS;
+      const cutoff = this.now() - this.busPeerTimeoutMs;
       for (const [by, last] of this.busPeers) {
         if (last >= cutoff) continue;
         this.busPeers.delete(by);
         if (this.peers.has('bus:' + by)) this.onPeerLeave('bus:' + by);
       }
-    }, 5_000);
+    }, Math.min(5_000, this.busPeerTimeoutMs / 2));
   }
 
   // ── approvals ───────────────────────────────────────────────────────────
@@ -837,6 +1087,8 @@ class RoomSession {
    */
   private async publish(options: { target?: string; handover?: boolean } = {}) {
     if (!this.state || (!this.isOwner && !options.handover)) return;
+    const previousEpoch = this.envelopeEpoch;
+    const epoch = this.state.epoch;
     this.envelope = await seal<RoomStatePayload>(this.identity, 'wt-room-state', {
       kind: 'room-state',
       state: this.state,
@@ -844,11 +1096,35 @@ class RoomSession {
       // when the signer just left the room.
       keys: { ...this.keys, [this.me]: this.identity.publicKey },
     } as RoomStatePayload);
+    this.envelopeEpoch = epoch;
+    if (previousEpoch !== undefined && previousEpoch !== epoch) this.noteHandover(this.envelope);
     this.persist();
-    await this.transport?.send('room-state', this.envelope, options.target);
+    if (options.target) this.sendState(options.target);
+    else await this.transport?.send('room-state', this.envelope, options.target);
   }
 
-  private async onRoomState(data: unknown) {
+  private noteHandover(envelope: Signed<RoomStatePayload>) {
+    this.handovers = [...this.handovers, envelope].slice(-4);
+  }
+
+  /** My latest state to someone who may be behind: the handovers first. */
+  private sendState(target: string | string[]) {
+    if (!this.envelope) return;
+    for (const handover of this.handovers) {
+      if (handover !== this.envelope) void this.transport?.send('room-state', handover, target);
+    }
+    void this.transport?.send('room-state', this.envelope, target);
+  }
+
+  private onRoomState(data: unknown): Promise<void> {
+    this.roomStateQueue = this.roomStateQueue.then(
+      () => this.applyRoomState(data),
+      () => this.applyRoomState(data),
+    );
+    return this.roomStateQueue;
+  }
+
+  private async applyRoomState(data: unknown) {
     const parsed = roomStateSchema.safeParse(data);
     if (!parsed.success) return;
     const envelope = parsed.data;
@@ -879,6 +1155,8 @@ class RoomSession {
     this.state = incoming;
     this.keys = payload.keys;
     this.envelope = envelope;
+    this.envelopeEpoch = incoming.epoch;
+    if (current && current.epoch !== incoming.epoch) this.noteHandover(envelope);
     if (current && current.owner !== incoming.owner) {
       const name = incoming.members[incoming.owner]?.name ?? 'Someone';
       this.notice = incoming.owner === this.me ? 'You are now the room owner.' : `${name} is now the room owner.`;
@@ -898,8 +1176,16 @@ class RoomSession {
     this.emit();
   }
 
-  private onPeerJoin(peerId: string) {
+  private onPeerJoin(peerId: string, how: { revived?: boolean } = {}) {
     const info = this.peers.get(peerId);
+    if (info) debugLog('room', 'peer active', { peer: peerId.slice(0, 6), member: info.memberId.slice(0, 6), revived: !!how.revived });
+    if (info && !peerId.startsWith('bus:') && !how.revived) {
+      // Admitted over a direct path: alive now; its bus peer is redundant.
+      this.admitted.add(peerId);
+      this.lastHeard.set(peerId, this.now());
+      this.healthy.add(peerId);
+      this.dropBusPeer(info.memberId);
+    }
     if (info && this.ownerTimer && info.memberId === this.state?.owner) {
       clearTimeout(this.ownerTimer);
       this.ownerTimer = undefined;
@@ -907,16 +1193,23 @@ class RoomSession {
     // The owner signs the CURRENT state for a newcomer (an envelope taken
     // mid-update could be stale); others forward the owner's latest.
     if (this.isOwner) void this.publish({ target: peerId });
-    else if (this.envelope) void this.transport?.send('room-state', this.envelope, peerId);
+    else if (this.envelope) this.sendState(peerId);
     this.emit();
     if (info) for (const events of this.roomEvents) events.peerActive?.(peerId, info.memberId);
   }
 
   private onPeerLeave(peerId: string) {
     const info = this.peers.get(peerId);
+    const wasHealthy = this.healthy.delete(peerId);
+    if (info) debugLog('room', 'peer gone', { peer: peerId.slice(0, 6), member: info.memberId.slice(0, 6) });
+    this.admitted.delete(peerId);
+    this.lastHeard.delete(peerId);
     this.peers.delete(peerId);
     this.emit();
-    for (const events of this.roomEvents) events.peerGone?.(peerId, info?.memberId);
+    // A peer that already went quiet was reported gone then.
+    if (wasHealthy || peerId.startsWith('bus:') || !info) for (const events of this.roomEvents) events.peerGone?.(peerId, info?.memberId);
+    // Lost the last direct path to a member who is still on the bus: carry on there at once.
+    if (info && !peerId.startsWith('bus:') && this.healthyPeersOf(info.memberId).length === 0) this.ensureBusPeer(info.memberId);
     // The owner merely going OFFLINE no longer hands the room to anyone
     // (2026-10-04: "the room owner going offline shouldn't make someone else
     // owner"). Phones drop off constantly — the file picker, a lock, a tunnel
@@ -1017,9 +1310,21 @@ class RoomSession {
   async leave(options: { silent?: boolean; keepStatus?: boolean } = {}) {
     this.generation += 1;
     clearTimeout(this.ownerTimer);
+    // Every network step is best effort: one throwing must never leave the
+    // page half in a room (the review's UI-9).
+    const safely = async (step: () => unknown) => {
+      try {
+        await step();
+      } catch (error) {
+        console.warn('[watch-together] leaving: a step failed', error);
+      }
+    };
+    if (this.transport) for (const events of this.roomEvents) await safely(() => events.leaving?.());
     if (!options.silent && this.inRoom && this.state) {
-      if (this.isOwner) this.applyAsOwner({ type: 'leave', id: this.me });
-      else await this.sendToOwner({ kind: 'member-op', room: this.roomId, op: 'leave' });
+      await safely(async () => {
+        if (this.isOwner) this.applyAsOwner({ type: 'leave', id: this.me });
+        else await this.sendToOwner({ kind: 'member-op', room: this.roomId, op: 'leave' });
+      });
       // Give the goodbye a moment to go out before the connections close.
       await new Promise((resolve) => setTimeout(resolve, 150));
     }
@@ -1032,19 +1337,32 @@ class RoomSession {
     }
     clearInterval(this.presenceTimer);
     clearInterval(this.busPruneTimer);
+    clearInterval(this.healthTimer);
     this.presenceTimer = undefined;
     this.busPruneTimer = undefined;
+    this.healthTimer = undefined;
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('pagehide', this.onPageHide);
+      window.removeEventListener('online', this.onNetworkChange);
+      (navigator as Navigator & { connection?: EventTarget }).connection?.removeEventListener?.('change', this.onNetworkChange);
+    }
     const rescue = this.rescue;
     this.rescue = null;
-    await rescue?.stop();
+    await safely(() => rescue?.stop());
     const transport = this.transport;
     const bus = this.bus;
     this.transport = null;
     this.bus = null;
-    if (transport) for (const events of this.roomEvents) events.transport?.(null);
-    await transport?.leave();
-    await bus?.leave();
+    if (transport) for (const events of this.roomEvents) await safely(() => events.transport?.(null));
+    await safely(() => transport?.leave());
+    await safely(() => bus?.leave());
     this.busPeers.clear();
+    this.busPage.clear();
+    this.healthy.clear();
+    this.admitted.clear();
+    this.lastHeard.clear();
+    this.presenceReplyAt.clear();
+    this.resyncAt.clear();
     this.onHandlers.clear();
     for (const entry of this.held.values()) entry.resolvers.forEach((resolve) => resolve(false));
     this.held.clear();
@@ -1056,6 +1374,8 @@ class RoomSession {
       this.state = null;
       this.keys = {};
       this.envelope = null;
+      this.envelopeEpoch = undefined;
+      this.handovers = [];
       this.code = null;
       this.storage?.save(null);
       this.status = { kind: 'idle' };

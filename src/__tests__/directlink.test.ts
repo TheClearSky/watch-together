@@ -133,3 +133,31 @@ describe('mergeTransports', () => {
     expect(gotB).toEqual(['to-b', 'all']);
   });
 });
+
+describe('profile cache (field log 2026-12-12)', () => {
+  it('never keeps a check where no server answered (measured mid network switch)', async () => {
+    const { createProfileCache } = await import('../directlink/profile');
+    let calls = 0;
+    const answers = [
+      { mapping: 'no-udp', ports: 'too-few', min: 0, max: 0, delta: 0, ipv6: false },
+      { mapping: 'strict', ports: 'random', min: 1000, max: 30000, delta: 5, ipv6: true },
+    ] as const;
+    const cache = createProfileCache(() => {}, 60_000, async () => ({ ...answers[Math.min(calls++, 1)] }) as never);
+    expect((await cache.get())?.mapping).toBe('no-udp');
+    expect((await cache.get())?.mapping).toBe('strict'); // measured again, not cached
+    expect((await cache.get())?.mapping).toBe('strict'); // a good result is kept
+    expect(calls).toBe(2);
+  });
+
+  it('a failed measurement is not kept either', async () => {
+    const { createProfileCache } = await import('../directlink/profile');
+    let calls = 0;
+    const cache = createProfileCache(() => {}, 60_000, async () => {
+      calls += 1;
+      if (calls === 1) throw new Error('boom');
+      return { mapping: 'forgiving', ports: 'sequential', min: 1, max: 2, delta: 1, ipv6: false } as never;
+    });
+    expect(await cache.get()).toBeNull();
+    expect((await cache.get())?.mapping).toBe('forgiving');
+  });
+});

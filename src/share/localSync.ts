@@ -9,6 +9,9 @@ import { decideCorrection } from '../sync/driftController';
 import type { Playback } from './protocol';
 
 const TICK_MS = 250;
+/** The seek lead starts here and learns this device's real seek time (s). */
+const SEEK_LEAD_START = 0.15;
+const SEEK_LEAD_MAX = 2;
 
 function useLocalSync(input: {
   element: HTMLVideoElement | null;
@@ -20,6 +23,26 @@ function useLocalSync(input: {
   latest.current = input;
   const nudging = useRef(false);
   const lastSeekAt = useRef<number | undefined>(undefined);
+  // How long a seek takes HERE (seek → playing again), smoothed: the target
+  // leads by that much, and the cooldown starts when playback resumes. A
+  // fixed 0.15 s lead left a slow phone re-seeking every 2 s (SYNC-9).
+  const seekLead = useRef(SEEK_LEAD_START);
+  const seekStartedAt = useRef<number | undefined>(undefined);
+
+  useEffect(() => {
+    const element = input.element;
+    if (!element) return;
+    const onPlaying = () => {
+      const started = seekStartedAt.current;
+      if (started === undefined) return;
+      seekStartedAt.current = undefined;
+      const took = (Date.now() - started) / 1000;
+      seekLead.current = Math.min(SEEK_LEAD_MAX, Math.max(SEEK_LEAD_START, seekLead.current * 0.6 + took * 0.4));
+      lastSeekAt.current = Date.now();
+    };
+    element.addEventListener('playing', onPlaying);
+    return () => element.removeEventListener('playing', onPlaying);
+  }, [input.element]);
 
   useEffect(() => {
     if (!input.enabled) return;
@@ -34,8 +57,10 @@ function useLocalSync(input: {
         playing: !element.paused,
         duration: Number.isFinite(element.duration) ? element.duration : undefined,
         nudging: nudging.current,
-        lastSeekAt: lastSeekAt.current,
+        // Still waiting for the last seek to play (up to 5 s): no new seek.
+        lastSeekAt: seekStartedAt.current !== undefined && Date.now() - seekStartedAt.current < 5000 ? Date.now() : lastSeekAt.current,
         localNow: Date.now(),
+        tuning: { seekLead: seekLead.current },
       });
       switch (correction.kind) {
         case 'pause':
@@ -46,11 +71,14 @@ function useLocalSync(input: {
         case 'play':
           element.currentTime = correction.to;
           element.playbackRate = correction.playbackRate;
+          seekStartedAt.current = Date.now();
+          lastSeekAt.current = Date.now();
           void element.play().catch(() => {});
           break;
         case 'seek':
           element.currentTime = correction.to;
           element.playbackRate = correction.playbackRate;
+          seekStartedAt.current = Date.now();
           lastSeekAt.current = Date.now();
           nudging.current = false;
           break;

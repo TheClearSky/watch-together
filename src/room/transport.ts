@@ -206,6 +206,9 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
 function createMemoryNetwork() {
   const peers: MemoryPeer[] = [];
   let counter = 0;
+  /** Simulated dead paths ("a|b"): still connected, every message lost. */
+  const dead = new Set<string>();
+  const pair = (a: string, b: string) => [a, b].sort().join('|');
 
   const connect = async (a: MemoryPeer, b: MemoryPeer) => {
     const aToB = channel();
@@ -264,7 +267,7 @@ function createMemoryNetwork() {
         const targets = target === undefined ? [...self.active] : ([] as string[]).concat(target);
         for (const id of targets) {
           const other = find(id);
-          if (!other || !self.active.has(id) || other.left) continue;
+          if (!other || !self.active.has(id) || other.left || dead.has(pair(self.id, id))) continue;
           const payload = structuredClone(data);
           queueMicrotask(() => other.handlers.get(action)?.(payload, self.id));
         }
@@ -288,7 +291,29 @@ function createMemoryNetwork() {
     };
   };
 
-  return { join };
+  const byId = (id: string) => {
+    const peer = peers.find((candidate) => candidate.id === id);
+    if (!peer) throw new Error(`no peer ${id}`);
+    return peer;
+  };
+  return {
+    join,
+    /** Simulations (peer ids are 'peer1', 'peer2', … in join order). */
+    sim: {
+      /** The path dies silently (a network switch before anyone notices). */
+      kill: (a: string, b: string) => dead.add(pair(a, b)),
+      /** The path works again (same connection). */
+      heal: (a: string, b: string) => dead.delete(pair(a, b)),
+      /** The connection closes (both sides see the peer leave). */
+      drop: (a: string, b: string) => {
+        dead.delete(pair(a, b));
+        disconnect(byId(a), byId(b));
+      },
+      /** A new connection forms (a fresh handshake, like WebRTC re-forming). */
+      reconnect: (a: string, b: string) => connect(byId(a), byId(b)),
+      ids: () => peers.filter((peer) => !peer.left).map((peer) => peer.id),
+    },
+  };
 }
 
 export { createMemoryNetwork, trysteroTransport };

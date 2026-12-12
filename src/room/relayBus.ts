@@ -25,7 +25,11 @@
  */
 import { schnorr } from '@noble/secp256k1';
 
-type BusHandlers = { onMessage(plaintext: string): void };
+type BusHandlers = {
+  onMessage(plaintext: string): void;
+  /** A relay socket opened again after a drop (announce yourself now). */
+  onReopen?(): void;
+};
 type Bus = { send(plaintext: string): void; leave(): Promise<void> };
 type JoinBus = (roomId: string, code: string, handlers: BusHandlers) => Promise<Bus>;
 
@@ -117,15 +121,32 @@ async function makeEvent(sk: Uint8Array, pubkey: string, kind: number, xtag: str
   return { id, pubkey, created_at, kind, tags, content, sig };
 }
 
-/** One relay socket, with reconnect and a rate-limit backoff. */
-function relaySocket(url: string, subscribe: (ws: WebSocket) => void, onEvent: (event: NostrEvent) => void, isLeaving: () => boolean) {
+/** A socket that hears nothing for this long is presumed dead (every relay
+ *  echoes our own 8 s presence back). */
+const SILENT_MS = 25_000;
+/** A socket still connecting after this long is retried. */
+const CONNECT_MS = 10_000;
+
+/** One relay socket, with reconnect, a rate-limit backoff, and a liveness
+ *  check (a socket can stay "open" for minutes after the network changed). */
+function relaySocket(
+  url: string,
+  subscribe: (ws: WebSocket) => void,
+  onEvent: (event: NostrEvent) => void,
+  isLeaving: () => boolean,
+  onReopen: () => void,
+) {
   let ws: WebSocket | null = null;
   let backoffMs = 1500;
   let rateLimitedUntil = 0;
   let retry: ReturnType<typeof setTimeout> | undefined;
+  let openedAt = 0;
+  let lastFrameAt = 0;
+  let everOpened = false;
 
   const open = () => {
     if (isLeaving()) return;
+    openedAt = Date.now();
     try {
       ws = new WebSocket(url);
     } catch {
@@ -134,9 +155,13 @@ function relaySocket(url: string, subscribe: (ws: WebSocket) => void, onEvent: (
     }
     ws.onopen = () => {
       backoffMs = 1500;
+      lastFrameAt = Date.now();
       if (ws) subscribe(ws);
+      if (everOpened) onReopen();
+      everOpened = true;
     };
     ws.onmessage = (message) => {
+      lastFrameAt = Date.now();
       try {
         const data = JSON.parse(String(message.data));
         if (data[0] === 'EVENT' && data[2]) onEvent(data[2] as NostrEvent);
@@ -145,11 +170,37 @@ function relaySocket(url: string, subscribe: (ws: WebSocket) => void, onEvent: (
         // ignore malformed relay frames
       }
     };
+    const self = ws;
     ws.onclose = () => {
+      if (ws !== self) return; // an old socket we already replaced
       ws = null;
       schedule();
     };
-    ws.onerror = () => ws?.close();
+    ws.onerror = () => self.close();
+  };
+  /** Drop the current socket and connect again now. */
+  const restart = () => {
+    const old = ws;
+    ws = null;
+    try {
+      old?.close();
+    } catch {
+      // already closing
+    }
+    clearTimeout(retry);
+    retry = undefined;
+    backoffMs = 1500;
+    open();
+  };
+  const check = (urgent: boolean) => {
+    if (isLeaving()) return;
+    const now = Date.now();
+    if (!ws) {
+      if (urgent) restart(); // waiting out a backoff: the network just changed, try now
+      return;
+    }
+    if (ws.readyState === WebSocket.CONNECTING && now - openedAt > CONNECT_MS) restart();
+    else if (ws.readyState === WebSocket.OPEN && now - lastFrameAt > (urgent ? 10_000 : SILENT_MS)) restart();
   };
   const schedule = () => {
     if (isLeaving() || retry) return;
@@ -165,6 +216,8 @@ function relaySocket(url: string, subscribe: (ws: WebSocket) => void, onEvent: (
     publish(frame: string) {
       if (ws?.readyState === WebSocket.OPEN && Date.now() >= rateLimitedUntil) ws.send(frame);
     },
+    /** Periodic (urgent=false) or after a network change / tab shown (urgent). */
+    check,
     close() {
       clearTimeout(retry);
       retry = undefined;
@@ -202,7 +255,24 @@ function createNostrBus(relays: string[] = DEFAULT_RELAYS): JoinBus {
       // opened is not missed; never an age filter on our own matching.
       ws.send(JSON.stringify(['REQ', subId, { kinds: [kind], '#x': [xtag], since: Math.floor(Date.now() / 1000) - 10 }]));
     };
-    const sockets = relays.map((url) => relaySocket(url, subscribe, onEvent, () => leaving));
+    let reopenTimer: ReturnType<typeof setTimeout> | undefined;
+    const onReopen = () => {
+      // Several sockets reopen together after a network change: tell once.
+      clearTimeout(reopenTimer);
+      reopenTimer = setTimeout(() => handlers.onReopen?.(), 300);
+    };
+    const sockets = relays.map((url) => relaySocket(url, subscribe, onEvent, () => leaving, onReopen));
+    const watchdog = setInterval(() => sockets.forEach((socket) => socket.check(false)), 5_000);
+    const urgent = () => sockets.forEach((socket) => socket.check(true));
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') urgent();
+    };
+    const connection = typeof navigator === 'undefined' ? undefined : (navigator as Navigator & { connection?: EventTarget }).connection;
+    if (typeof window !== 'undefined') {
+      window.addEventListener('online', urgent);
+      document.addEventListener('visibilitychange', onVisible);
+      connection?.addEventListener?.('change', urgent);
+    }
 
     return {
       send(plaintext) {
@@ -215,6 +285,13 @@ function createNostrBus(relays: string[] = DEFAULT_RELAYS): JoinBus {
       },
       async leave() {
         leaving = true;
+        clearInterval(watchdog);
+        clearTimeout(reopenTimer);
+        if (typeof window !== 'undefined') {
+          window.removeEventListener('online', urgent);
+          document.removeEventListener('visibilitychange', onVisible);
+          connection?.removeEventListener?.('change', urgent);
+        }
         for (const socket of sockets) socket.close();
       },
     };
@@ -227,17 +304,17 @@ function createNostrBus(relays: string[] = DEFAULT_RELAYS): JoinBus {
  * the session's self-drop is exercised), de-duplicated by message id.
  */
 function createMemoryBusNetwork() {
-  const buses: { roomId: string; code: string; handlers: BusHandlers; left: boolean }[] = [];
+  const buses: { roomId: string; code: string; handlers: BusHandlers; left: boolean; offline: boolean }[] = [];
   const joinBus: JoinBus = async (roomId, code, handlers) => {
-    const self = { roomId, code, handlers, left: false };
+    const self = { roomId, code, handlers, left: false, offline: false };
     buses.push(self);
     return {
       send(plaintext) {
-        if (self.left) return;
+        if (self.left || self.offline) return; // offline: the frame is lost, like a real dead socket
         const id = Math.random().toString(36).slice(2);
         const envelope = JSON.stringify([id, plaintext]);
         for (const bus of buses) {
-          if (bus.left || bus.roomId !== roomId || bus.code !== code) continue;
+          if (bus.left || bus.offline || bus.roomId !== roomId || bus.code !== code) continue;
           queueMicrotask(() => {
             if (!bus.left) bus.handlers.onMessage(JSON.parse(envelope)[1] as string);
           });
@@ -248,7 +325,16 @@ function createMemoryBusNetwork() {
       },
     };
   };
-  return { joinBus };
+  /** Simulations: the most recently joined bus at `index` (join order) goes
+   *  offline (sends and receives are lost) or comes back (and "reopens"). */
+  const setOffline = (index: number, offline: boolean) => {
+    const bus = buses[index];
+    if (!bus) throw new Error(`no bus ${index}`);
+    const was = bus.offline;
+    bus.offline = offline;
+    if (was && !offline) queueMicrotask(() => bus.handlers.onReopen?.());
+  };
+  return { joinBus, setOffline, count: () => buses.length };
 }
 
 export { createMemoryBusNetwork, createNostrBus, DEFAULT_RELAYS };

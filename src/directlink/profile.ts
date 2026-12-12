@@ -39,17 +39,29 @@ function createProfileCache(log: Logger, ttlMs = DEFAULT_TTL_MS, measure = measu
   if (typeof window !== 'undefined') {
     window.addEventListener('online', invalidate);
     window.addEventListener('offline', invalidate);
+    // A wifi <-> mobile data switch fires neither online nor offline.
+    (navigator as Navigator & { connection?: EventTarget }).connection?.addEventListener?.('change', invalidate);
   }
   return {
     get() {
       if (!current || Date.now() - current.at > ttlMs) {
-        current = {
+        const entry: { at: number; value: Promise<NatProfile | null> } = {
           at: Date.now(),
-          value: measure(log).catch((error: unknown) => {
-            log('profile failed', { error: String(error) });
-            return null;
-          }),
+          value: measure(log).then(
+            (profile) => {
+              // No server answered: most likely measured mid network switch.
+              // Never keep that; measure again next time.
+              if (profile.mapping === 'no-udp' && current === entry) current = null;
+              return profile;
+            },
+            (error: unknown) => {
+              log('profile failed', { error: String(error) });
+              if (current === entry) current = null;
+              return null;
+            },
+          ),
         };
+        current = entry;
       }
       return current.value;
     },

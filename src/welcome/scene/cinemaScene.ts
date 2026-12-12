@@ -232,7 +232,48 @@ const SeamShader = {
 
 /** A dark theatre for the metals to reflect: a warm softbox overhead, red
  *  velvet glows to the sides, a gold strip, a cool panel behind. */
-function makeEnvironment(renderer: THREE.WebGLRenderer): THREE.Texture {
+/**
+ * Compile the PMREM generator's two blur shaders in the background first
+ * (2026-12-12: the GGX one alone held the page ~0.5 s inside fromScene()).
+ * three has no public hook for this, so it reaches into the generator's
+ * internals — guarded: if they change, fromScene() simply compiles them
+ * itself, as before.
+ */
+async function warmPmrem(renderer: THREE.WebGLRenderer, pmrem: THREE.PMREMGenerator, size: number): Promise<void> {
+  const internals = pmrem as unknown as {
+    _setSize?(cubeSize: number): void;
+    _allocateTargets?(): THREE.WebGLRenderTarget;
+    _blurMaterial?: THREE.Material | null;
+    _ggxMaterial?: THREE.Material | null;
+  };
+  if (typeof internals._setSize !== 'function' || typeof internals._allocateTargets !== 'function') return;
+  internals._setSize(size);
+  internals._allocateTargets().dispose();
+  const materials = [internals._blurMaterial, internals._ggxMaterial].filter((item): item is THREE.Material => item instanceof THREE.Material);
+  if (materials.length === 0) return;
+  const quad = new THREE.PlaneGeometry(2, 2);
+  quad.deleteAttribute('normal');
+  const holder = new THREE.Scene();
+  for (const material of materials) {
+    const mesh = new THREE.Mesh(quad, material);
+    mesh.frustumCulled = false;
+    holder.add(mesh);
+  }
+  const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
+  const previous = renderer.getRenderTarget();
+  let ready: Promise<unknown>;
+  try {
+    renderer.setRenderTarget(target);
+    ready = renderer.compileAsync(holder, new THREE.OrthographicCamera());
+  } finally {
+    renderer.setRenderTarget(previous);
+  }
+  await ready;
+  target.dispose();
+  quad.dispose();
+}
+
+async function makeEnvironment(renderer: THREE.WebGLRenderer): Promise<THREE.Texture> {
   const room = new THREE.Scene();
   const disposables: { dispose(): void }[] = [];
   const sphere = new THREE.SphereGeometry(20, 32, 16);
@@ -254,7 +295,12 @@ function makeEnvironment(renderer: THREE.WebGLRenderer): THREE.Texture {
   panel(10, 1.2, new THREE.Color(2.2, 1.6, 0.8), new THREE.Vector3(6, 3, 9));
   panel(24, 24, new THREE.Color(0.02, 0.01, 0.008), new THREE.Vector3(0, -12, 0));
   const pmrem = new THREE.PMREMGenerator(renderer);
-  const texture = pmrem.fromScene(room, 0.035).texture;
+  try {
+    await warmPmrem(renderer, pmrem, 256);
+  } catch {
+    // fromScene compiles them itself
+  }
+  const texture = pmrem.fromScene(room, 0.035, 0.1, 100, { size: 256 }).texture;
   pmrem.dispose();
   for (const item of disposables) item.dispose();
   return texture;
@@ -268,7 +314,83 @@ function parseHex(hex: string): THREE.Vector3 {
 
 // ── the scene ───────────────────────────────────────────────────────────
 
-export function createCinemaScene(canvas: HTMLCanvasElement, options: CinemaSceneOptions): CinemaScene {
+/** Every material a post-processing pass owns (own fields, or arrays of them). */
+function passMaterials(pass: object): THREE.Material[] {
+  const found: THREE.Material[] = [];
+  for (const value of Object.values(pass)) {
+    for (const item of Array.isArray(value) ? value : [value]) if (item instanceof THREE.Material) found.push(item);
+  }
+  return found;
+}
+
+async function precompileAll(
+  renderer: THREE.WebGLRenderer,
+  scene: THREE.Scene,
+  camera: THREE.Camera,
+  composer: EffectComposer,
+  target: THREE.WebGLRenderTarget,
+): Promise<void> {
+  // Like the passes' own full-screen triangle: position + uv, NO normals
+  // (normals are part of a program's cache key).
+  const quad = new THREE.PlaneGeometry(2, 2);
+  quad.deleteAttribute('normal');
+  const holder = (materials: THREE.Material[]) => {
+    const group = new THREE.Scene();
+    for (const material of materials) {
+      const mesh = new THREE.Mesh(quad, material);
+      mesh.frustumCulled = false;
+      group.add(mesh);
+    }
+    return group;
+  };
+  const passes = composer.passes.filter((pass) => pass.enabled);
+  // The output pass picks its defines at its first render (from the
+  // renderer's colour space and tone mapping): give it the same ones now.
+  for (const pass of passes) {
+    if (!(pass instanceof OutputPass)) continue;
+    const defines: Record<string, string> = {};
+    if (THREE.ColorManagement.getTransfer(renderer.outputColorSpace) === THREE.SRGBTransfer) defines.SRGB_TRANSFER = '';
+    const toneMapping: Partial<Record<THREE.ToneMapping, string>> = {
+      [THREE.LinearToneMapping]: 'LINEAR_TONE_MAPPING',
+      [THREE.ReinhardToneMapping]: 'REINHARD_TONE_MAPPING',
+      [THREE.CineonToneMapping]: 'CINEON_TONE_MAPPING',
+      [THREE.ACESFilmicToneMapping]: 'ACES_FILMIC_TONE_MAPPING',
+      [THREE.AgXToneMapping]: 'AGX_TONE_MAPPING',
+      [THREE.NeutralToneMapping]: 'NEUTRAL_TONE_MAPPING',
+    };
+    const name = toneMapping[renderer.toneMapping];
+    if (name) defines[name] = '';
+    pass.material.defines = defines;
+  }
+  const previous = renderer.getRenderTarget();
+  const waits: Promise<unknown>[] = [];
+  try {
+    // compileAsync starts every compile at once (synchronously) and then
+    // polls for completion without blocking: the render target only has to
+    // be set while each call starts.
+    renderer.setRenderTarget(target);
+    waits.push(renderer.compileAsync(scene, camera));
+    waits.push(renderer.compileAsync(holder(passes.flatMap(passMaterials)), camera));
+    renderer.setRenderTarget(null);
+    const last = passes.at(-1);
+    if (last) waits.push(renderer.compileAsync(holder(passMaterials(last)), camera));
+  } finally {
+    renderer.setRenderTarget(previous);
+  }
+  await Promise.all(waits);
+  quad.dispose();
+}
+
+/** Let the page handle input between the heavy build steps (each texture is
+ *  a per-pixel loop; on a phone the whole build was one 3 s freeze that ate
+ *  taps on the Start button — 2026-12-12). */
+function yieldToPage(): Promise<void> {
+  const scheduler = (globalThis as { scheduler?: { yield?: () => Promise<void> } }).scheduler;
+  if (scheduler?.yield) return scheduler.yield();
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+export async function createCinemaScene(canvas: HTMLCanvasElement, options: CinemaSceneOptions): Promise<CinemaScene> {
   const transparent = options.blend === 'transparent';
   const renderer = new THREE.WebGLRenderer({
     canvas,
@@ -300,8 +422,10 @@ export function createCinemaScene(canvas: HTMLCanvasElement, options: CinemaScen
 
   const scene = new THREE.Scene();
   scene.fog = new THREE.FogExp2(0x000000, 0.075);
-  const environment = makeEnvironment(renderer);
+  await yieldToPage();
+  const environment = await makeEnvironment(renderer);
   scene.environment = environment;
+  await yieldToPage();
   scene.environmentIntensity = 0.7;
   const textures: THREE.Texture[] = [];
   const time = { value: 0 };
@@ -341,6 +465,7 @@ export function createCinemaScene(canvas: HTMLCanvasElement, options: CinemaScen
   floor.rotation.x = -Math.PI / 2;
   floor.receiveShadow = true;
   scene.add(floor);
+  await yieldToPage();
 
   // The hero group.
   const hero = new THREE.Group();
@@ -348,12 +473,14 @@ export function createCinemaScene(canvas: HTMLCanvasElement, options: CinemaScen
 
   const bucketPosition = new THREE.Vector3(0.45, 0, 0.35);
   const bucket = makeBucket(anisotropy);
+  await yieldToPage();
   bucket.group.position.copy(bucketPosition);
   bucket.group.rotation.y = -0.35;
   hero.add(bucket.group);
   textures.push(...bucket.textures);
 
   const reel = makeReel(anisotropy);
+  await yieldToPage();
   reel.group.position.set(-0.6, 1.22, -0.5);
   reel.group.rotation.set(0.04, 0.58, -0.06);
   hero.add(reel.group);
@@ -398,6 +525,7 @@ export function createCinemaScene(canvas: HTMLCanvasElement, options: CinemaScen
   hero.add(strip.mesh);
   textures.push(...strip.textures);
 
+  await yieldToPage();
   const popcorn = makePopcorn(bucketPosition, strip.floorPoints);
   hero.add(popcorn.group);
 
@@ -411,6 +539,7 @@ export function createCinemaScene(canvas: HTMLCanvasElement, options: CinemaScen
     made.mesh.rotation.y = ticket.turn;
     hero.add(made.mesh);
     textures.push(...made.textures);
+    await yieldToPage();
   }
 
   // ── lights ──
@@ -556,6 +685,7 @@ export function createCinemaScene(canvas: HTMLCanvasElement, options: CinemaScen
   const fade = { ...DEFAULT_FADE, ...options.edgeFade };
   seam.uniforms.uFade.value.set(fade.left, fade.right, fade.top, fade.bottom);
   composer.addPass(seam);
+  await yieldToPage();
   // DEV-only: switch passes off to bisect rendering problems (?scenePasses=-bloom,-smaa).
   if (import.meta.env.DEV) {
     const off = new URLSearchParams(location.search).get('scenePasses') ?? '';
@@ -859,6 +989,18 @@ export function createCinemaScene(canvas: HTMLCanvasElement, options: CinemaScen
     running = false;
     renderer.setAnimationLoop(null);
   };
+  // Compile every shader in the background BEFORE the first frame (2026-12-12:
+  // the first frame compiled ~40 programs synchronously — a 5–7 s freeze of
+  // the whole page on a laptop's integrated GPU, during which "Start a room"
+  // could not be clicked). Each program must be compiled in the state it is
+  // drawn in, or it is compiled again at the first frame: the scene and the
+  // passes draw into the composer's off-screen target (no tone mapping,
+  // linear colour), the last pass onto the screen.
+  try {
+    await precompileAll(renderer, scene, camera, composer, target);
+  } catch {
+    // compiled on first render instead
+  }
   start();
 
   return {

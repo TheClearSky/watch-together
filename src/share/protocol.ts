@@ -33,13 +33,22 @@ const shareMessageSchema = z.discriminatedUnion('t', [
     /** The sharer can stream (captureStream exists). */
     streamable: z.boolean(),
     controller: z.string().nullable(),
+    /** Counts control changes: an older announce or 'control' that arrives
+     *  late (the relays are slower than a direct link) must not undo a
+     *  newer one. Optional: older pages do not send it. */
+    cseq: z.number().int().optional(),
   }),
   z.object({ t: z.literal('state'), shareId, seq: z.number().int(), state: playbackSchema }),
   z.object({ t: z.literal('end'), shareId }),
+  /** "Tell me about this share" — a viewer got state for a share it never
+   *  heard announced (the announce was lost). */
+  z.object({ t: z.literal('query'), shareId }),
   z.object({ t: z.literal('subscribe'), shareId }),
   z.object({ t: z.literal('unsubscribe'), shareId }),
   z.object({ t: z.literal('control-request'), shareId }),
-  z.object({ t: z.literal('control'), shareId, controller: z.string().nullable() }),
+  /** The viewer withdrew its request (cancelled, or gave up waiting). */
+  z.object({ t: z.literal('control-cancel'), shareId }),
+  z.object({ t: z.literal('control'), shareId, controller: z.string().nullable(), cseq: z.number().int().optional() }),
   z.object({ t: z.literal('control-cmd'), shareId, cmd: controlCommandSchema }),
 ]);
 

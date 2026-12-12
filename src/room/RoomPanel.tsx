@@ -23,6 +23,8 @@ type RoomPanelProps = {
   chat?: ReactNode;
   /** Ask before removing someone (the app's dialog). */
   confirmRemove?(name: string): Promise<boolean>;
+  /** Ask before handing the room to someone (the app's dialog). */
+  confirmOwner?(name: string): Promise<boolean>;
   /** Open Settings → Connection (the user's own relay server). */
   onOpenConnection?(): void;
 };
@@ -48,9 +50,18 @@ function RoomPanel({
   sharing,
   chat,
   confirmRemove,
+  confirmOwner,
   onOpenConnection,
 }: RoomPanelProps) {
   const { status, room, me, online, requests, code, link } = snapshot;
+  // Leaving takes a moment (a goodbye, then the connections close): one
+  // press, shown as working, never repeated (the review's UI-9).
+  const [leaving, setLeaving] = useState(false);
+  const leave = () => {
+    if (leaving) return;
+    setLeaving(true);
+    void session.leave().finally(() => setLeaving(false));
+  };
   const now = useNow(1000);
   const isOwner = room?.owner === me.memberId;
   const iApprove = room ? canApprove(room, me.memberId) : false;
@@ -120,9 +131,10 @@ function RoomPanel({
             <button
               type="button"
               className={SMALL_BUTTON}
-              onClick={() => void session.leave()}
+              disabled={leaving}
+              onClick={leave}
             >
-              Cancel
+              {leaving ? "Cancelling…" : "Cancel"}
             </button>
             {status.heard === 0 &&
               (status.unreachable ?? 0) > 0 &&
@@ -160,7 +172,8 @@ function RoomPanel({
           <button
             type="button"
             className={`${SMALL_BUTTON} mt-2`}
-            onClick={() => void session.leave()}
+            disabled={leaving}
+            onClick={leave}
           >
             OK
           </button>
@@ -172,7 +185,8 @@ function RoomPanel({
           <button
             type="button"
             className={`${SMALL_BUTTON} mt-2`}
-            onClick={() => void session.leave()}
+            disabled={leaving}
+            onClick={leave}
           >
             OK
           </button>
@@ -319,7 +333,14 @@ function RoomPanel({
                         <button
                           type="button"
                           className={SMALL_BUTTON}
-                          onClick={() => session.transferOwnership(member.id)}
+                          onClick={() => {
+                            void (
+                              confirmOwner?.(member.name) ??
+                              Promise.resolve(true)
+                            ).then((yes) => {
+                              if (yes) void session.transferOwnership(member.id);
+                            });
+                          }}
                         >
                           Make owner
                         </button>
@@ -386,9 +407,10 @@ function RoomPanel({
             <button
               type="button"
               className={`${SMALL_BUTTON} text-status-errored`}
-              onClick={() => void session.leave()}
+              disabled={leaving}
+              onClick={leave}
             >
-              Leave room
+              {leaving ? "Leaving…" : "Leave room"}
             </button>
           </section>
         </>

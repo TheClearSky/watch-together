@@ -153,8 +153,11 @@ function createLinkRoom(options: {
     });
     pc.addEventListener('track', (event) => {
       const stream = event.streams[0];
-      if (!stream || link.emittedStreams.has(stream.id)) return;
-      link.emittedStreams.add(stream.id);
+      // Keyed per track: a stream sent again (a viewer re-subscribed) keeps
+      // its id but arrives with new tracks, and must reach the viewer again.
+      const key = `${stream?.id}:${event.track.id}`;
+      if (!stream || link.emittedStreams.has(key)) return;
+      link.emittedStreams.add(key);
       onPeerStream?.(stream, peerId, link.metaByStream.get(stream.id) ?? undefined);
     });
 

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { renderSVG } from 'uqr';
 
 /**
@@ -32,7 +32,12 @@ async function copyText(text: string): Promise<boolean> {
     area.style.opacity = '0';
     document.body.append(area);
     area.select();
-    const ok = document.execCommand('copy');
+    let ok = false;
+    try {
+      ok = document.execCommand('copy');
+    } catch {
+      ok = false;
+    }
     area.remove();
     return ok;
   }
@@ -47,6 +52,16 @@ const CHIP =
 
 function InviteShare({ code, link, from, onNotice, compact = false }: InviteShareProps) {
   const [copied, setCopied] = useState(false);
+  // The clipboard refused (the review's UI-11): select the link for a manual
+  // copy and say so, instead of doing nothing.
+  const [copyFailed, setCopyFailed] = useState(false);
+  const linkInput = useRef<HTMLInputElement>(null);
+  const copyRefused = () => {
+    setCopyFailed(true);
+    linkInput.current?.focus();
+    linkInput.current?.select();
+    onNotice?.('Couldn’t copy — the link is selected; copy it yourself (long-press on a phone)');
+  };
   const [showQr, setShowQr] = useState(false);
   const message = inviteMessage(code, from);
   const qr = useMemo(
@@ -62,8 +77,9 @@ function InviteShare({ code, link, from, onNotice, compact = false }: InviteShar
   const copy = async () => {
     if (await copyText(link)) {
       setCopied(true);
+      setCopyFailed(false);
       onNotice?.('Invite link copied');
-    }
+    } else copyRefused();
   };
   const share = async () => {
     if (canNativeShare()) {
@@ -88,7 +104,11 @@ function InviteShare({ code, link, from, onNotice, compact = false }: InviteShar
       await share();
       return;
     }
-    if (await copyText(`${message}\n${link}`)) onNotice?.('Invite copied — paste it into an Instagram message');
+    if (!(await copyText(`${message}\n${link}`))) {
+      copyRefused();
+      return;
+    }
+    onNotice?.('Invite copied — paste it into an Instagram message');
     window.open('https://www.instagram.com/direct/inbox/', '_blank', 'noopener,noreferrer');
   };
   return (
@@ -96,6 +116,7 @@ function InviteShare({ code, link, from, onNotice, compact = false }: InviteShar
       <div className='flex items-stretch gap-2'>
         <input
           readOnly
+          ref={linkInput}
           aria-label='Invite link'
           value={link}
           onFocus={(event) => event.currentTarget.select()}
@@ -109,6 +130,11 @@ function InviteShare({ code, link, from, onNotice, compact = false }: InviteShar
           {copied ? '✓ Copied' : 'Copy'}
         </button>
       </div>
+      {copyFailed && (
+        <p role='alert' className='-mt-1 text-center text-[12px] text-[#f1c40f]'>
+          Couldn’t copy automatically — the link above is selected; copy it yourself.
+        </p>
+      )}
       <button
         type='button'
         data-tour='share-invite'

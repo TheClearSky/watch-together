@@ -159,7 +159,7 @@ class SubtitleRelay {
   request(id: string) {
     const view = this.shares.view(id);
     if (!view) return;
-    const peers = this.session.peersOfMember(view.sharer);
+    const peers = this.session.routeTo(view.sharer);
     if (peers.length > 0) void this.transport?.send('subs', { t: 'get', shareId: id }, peers);
   }
 

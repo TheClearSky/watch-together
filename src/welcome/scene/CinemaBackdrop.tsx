@@ -53,10 +53,23 @@ export function CinemaBackdrop({ className, onReady }: CinemaBackdropProps) {
     let scene: CinemaScene | null = null;
     const cleanups: (() => void)[] = [];
 
-    void import('./cinemaScene')
-      .then(({ createCinemaScene }) => {
-        if (cancelled) return;
-        const created = createCinemaScene(canvas, { reducedMotion, background: CINEMA_BACKGROUND, blend: 'transparent' });
+    // Build the stage once the page is idle (the Start button and the
+    // identity load come first), in steps that let taps through.
+    const idle = () =>
+      new Promise<void>((resolve) => {
+        const ric = (window as Window & { requestIdleCallback?: (cb: () => void, options?: { timeout: number }) => number }).requestIdleCallback;
+        if (ric) ric(() => resolve(), { timeout: 2500 });
+        else setTimeout(resolve, 600);
+      });
+    void idle()
+      .then(() => (cancelled ? null : import('./cinemaScene')))
+      .then((module) => (module && !cancelled ? module.createCinemaScene(canvas, { reducedMotion, background: CINEMA_BACKGROUND, blend: 'transparent' }) : null))
+      .then((created) => {
+        if (!created) return;
+        if (cancelled) {
+          created.dispose();
+          return;
+        }
         scene = created;
         sceneRef.current = created;
         onReadyRef.current?.(true);

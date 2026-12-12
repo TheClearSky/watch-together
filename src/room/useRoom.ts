@@ -7,7 +7,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { randomAvatar } from '../social/Avatar';
 import { friendlyName } from '../social/names';
 import { isString, readPreference, writePreference } from '../storage';
-import { loadIdentity } from './identity';
+import { createEphemeralIdentity, loadIdentity } from './identity';
 import { relayServers } from './relaySettings';
 import { createNostrBus } from './relayBus';
 import { createRescueFactory } from './linkRescue';
@@ -68,7 +68,14 @@ let sessionPromise: Promise<RoomSession> | null = null;
 
 /** The session, created on first use (the identity load is async). */
 function getRoomSession(): Promise<RoomSession> {
-  sessionPromise ??= loadIdentity().then((identity) => {
+  sessionPromise ??= loadIdentity()
+    // Never leave the page without a session (Start would stay disabled
+    // forever): any failure falls back to a key for this page only.
+    .catch((error: unknown) => {
+      console.warn('[watch-together] identity load failed:', error);
+      return createEphemeralIdentity();
+    })
+    .then((identity) => {
     const session = new RoomSession({
       identity,
       join: trysteroTransport,

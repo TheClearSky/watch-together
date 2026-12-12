@@ -111,6 +111,8 @@ function SharesSection({
 function ChatSection({ chat, seedOf }: { chat: RoomChat; seedOf?(memberId: string): number }) {
   const snapshot = useSyncExternalStore(chat.subscribe, chat.getSnapshot);
   const [text, setText] = useState('');
+  // Not connected at all (between rooms / reconnecting): the text stays.
+  const [offline, setOffline] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     chat.visible = true;
@@ -135,6 +137,7 @@ function ChatSection({ chat, seedOf }: { chat: RoomChat; seedOf?(memberId: strin
               <span className={line.mine ? 'text-accent' : 'text-status-completed'}>{line.mine ? 'You' : line.name}</span>
               <span className='text-primary-light-gray'>: </span>
               {line.text}
+              {line.unsent && <span className='ml-1 text-[11px] text-status-errored' title='Nobody was reachable; it is sent again when someone is'> · not sent yet</span>}
             </span>
           </p>
         ))}
@@ -143,8 +146,10 @@ function ChatSection({ chat, seedOf }: { chat: RoomChat; seedOf?(memberId: strin
         className='flex gap-2'
         onSubmit={(event) => {
           event.preventDefault();
-          chat.send(text);
-          setText('');
+          if (chat.send(text)) {
+            setText('');
+            setOffline(false);
+          } else setOffline(true);
         }}
       >
         <input
@@ -159,6 +164,11 @@ function ChatSection({ chat, seedOf }: { chat: RoomChat; seedOf?(memberId: strin
           Send
         </button>
       </form>
+      {offline && (
+        <p role='alert' className='mt-1 text-[12px] text-status-errored'>
+          Not connected right now — your message is kept; press Send again in a moment.
+        </p>
+      )}
     </section>
   );
 }

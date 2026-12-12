@@ -66,6 +66,7 @@ const EMPTY_SHARES: ShareSnapshot = {
   mine: [],
   streams: new Map(),
   controlPending: new Set(),
+  controlNotes: new Map(),
 };
 const EMPTY_CHAT = { lines: [], unread: 0 };
 const EMPTY_TRANSFERS: readonly TransferView[] = [];
@@ -237,7 +238,7 @@ function App() {
     profile: { name: string; avatar: number },
     code: string,
   ) => {
-    if (!room) return;
+    if (!room) throw new Error("still getting ready, try again in a moment");
     rememberName(profile.name);
     rememberAvatar(profile.avatar);
     await room.rename(profile.name, profile.avatar);
@@ -247,7 +248,7 @@ function App() {
     profile: { name: string; avatar: number },
     code: string,
   ) => {
-    if (!room) return;
+    if (!room) throw new Error("still getting ready, try again in a moment");
     rememberName(profile.name);
     rememberAvatar(profile.avatar);
     setInviteCode(null);
@@ -275,19 +276,30 @@ function App() {
       siblings.map((sibling) => sibling.name),
     );
     let cancelled = false;
-    void Promise.all(
-      siblings
-        .filter((sibling) => names.includes(sibling.name))
-        .map(async (sibling) => ({
-          id: sibling.id,
-          label: sibling.name,
-          cues: parseSubtitleText(
-            await (await library.getFile(sibling.id)).text(),
-          ),
-        })),
-    ).then((tracks) => {
-      if (!cancelled)
-        setSubtitles(tracks.filter((track) => track.cues.length > 0));
+    // One unreadable subtitle file must not hide the others (the review's
+    // UI-12): keep what loaded, say which failed.
+    const wanted = siblings.filter((sibling) => names.includes(sibling.name));
+    void Promise.allSettled(
+      wanted.map(async (sibling) => ({
+        id: sibling.id,
+        label: sibling.name,
+        cues: parseSubtitleText(
+          await (await library.getFile(sibling.id)).text(),
+        ),
+      })),
+    ).then((results) => {
+      if (cancelled) return;
+      const tracks = results.flatMap((result) =>
+        result.status === "fulfilled" ? [result.value] : [],
+      );
+      setSubtitles(tracks.filter((track) => track.cues.length > 0));
+      const failed = results.flatMap((result, index) =>
+        result.status === "rejected" ? [wanted[index].name] : [],
+      );
+      if (failed.length > 0)
+        toaster.show({
+          message: `Couldn’t read the subtitles in ${failed.map((name) => `“${name}”`).join(", ")}.`,
+        });
     });
     return () => {
       cancelled = true;
@@ -365,13 +377,19 @@ function App() {
 
   /** A file from the in-browser library, handed to the browser's downloads. */
   const saveToDevice = async (fileId: string) => {
-    const file = await library.getFile(fileId);
-    const url = URL.createObjectURL(file);
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = file.name;
-    anchor.click();
-    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    try {
+      const file = await library.getFile(fileId);
+      const url = URL.createObjectURL(file);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = file.name;
+      anchor.click();
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (error) {
+      toaster.show({
+        message: `Couldn’t save the file: ${error instanceof Error ? error.message : String(error)}`,
+      });
+    }
   };
 
   const changeVolume = (next: number, nextMuted: boolean) => {
@@ -489,17 +507,42 @@ function App() {
   }, [downloads, workspace]);
   useEffect(() => {
     if (!shares) return;
-    shares.onControlRequest = (shareId, memberId, name) =>
-      toaster.show({
-        message: `✋ ${name} asks to control your shared video`,
+    // One toast per open request, with both answers; it goes away when the
+    // request closes any other way (answered in the room panel, withdrawn,
+    // expired, the asker left) — the review's SYNC-10.
+    const toasts = new Map<string, number>();
+    const key = (shareId: string, memberId: string) => `${shareId}:${memberId}`;
+    shares.onControlRequest = (shareId, memberId, name) => {
+      const id = toaster.show({
+        message: (
+          <span className="flex flex-wrap items-center gap-x-2">
+            <span>✋ {name} asks to control your shared video</span>
+            <button
+              type="button"
+              className="cursor-pointer rounded px-2 py-0.5 text-[12px] underline-offset-2 hover:underline"
+              onClick={() => shares.denyControl(shareId, memberId)}
+            >
+              No
+            </button>
+          </span>
+        ),
         action: {
           label: "Allow",
           run: () => shares.grantControl(shareId, memberId),
         },
-        timeoutMs: 30_000,
+        timeoutMs: 45_000,
       });
+      toasts.set(key(shareId, memberId), id);
+    };
+    shares.onControlRequestClosed = (shareId, memberId) => {
+      const id = toasts.get(key(shareId, memberId));
+      if (id === undefined) return;
+      toasts.delete(key(shareId, memberId));
+      toaster.dismiss(id);
+    };
     return () => {
       shares.onControlRequest = null;
+      shares.onControlRequestClosed = null;
     };
   }, [shares]);
 
@@ -611,8 +654,8 @@ function App() {
       snapshot={roomSnapshot}
       inviteCode={roomStatus === "idle" ? inviteCode : null}
       onDismissInvite={() => setInviteCode(null)}
-      onCreate={(profile, code) => void createRoom(profile, code)}
-      onJoin={(profile, code) => void joinRoom(profile, code)}
+      onCreate={(profile, code) => createRoom(profile, code)}
+      onJoin={(profile, code) => joinRoom(profile, code)}
       onOpenRoom={() => setRoomPanelOpen(true)}
       onOpenConnection={() => setConnectionOpen(true)}
       shares={shareSnapshot.shares
@@ -1098,6 +1141,16 @@ function App() {
                     )
                   }
                   onOpenConnection={() => setConnectionOpen(true)}
+                  confirmOwner={async (name) =>
+                    (await dialog.ask({
+                      title: `Make ${name} the owner?`,
+                      body: "You lose the owner controls (letting people in, removing people) unless they hand them back.",
+                      choices: [
+                        { id: "confirm", label: "Make owner", tone: "danger" },
+                        { id: "cancel", label: "Cancel", tone: "neutral" },
+                      ],
+                    })) === "confirm"
+                  }
                   confirmRemove={async (name) =>
                     (await dialog.ask({
                       title: `Remove ${name} from the room?`,
