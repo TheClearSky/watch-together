@@ -40,16 +40,37 @@ type ShareTabProps = {
   onRequestSubtitles?(): void;
 };
 
-/** Why the Stream button is off, in plain words (null = it isn't). */
-function streamBlockedReason(name: string, streamable: boolean, canStream: boolean, link: LinkStatus | null): string | null {
+/** Why the Stream button is off, in plain words (null = it isn't).
+ *  `trying`: the room is still working on a direct connection, which is
+ *  ALWAYS the case unless the sharer's browser can't stream at all. Even when
+ *  the rescue planner calls the two networks hopeless, the normal connection
+ *  keeps retrying in the background and often gets through (field report: the
+ *  phone was told "no direct path" and then started streaming), so the words
+ *  never sound final there. */
+function streamBlockedReason(name: string, streamable: boolean, canStream: boolean, link: LinkStatus | null): { text: string; trying: boolean } | null {
   if (canStream) return null;
-  if (!streamable) return `${name}'s browser can't stream. Play your own copy; it stays in sync.`;
-  const copy = 'Meanwhile, play your own copy; it stays in sync.';
-  if (!link || link.state === 'waiting') return `No direct connection to ${name} yet (common on mobile data and public wifi). Looking for one… ${copy}`;
-  if (link.state === 'trying') return `Trying to make a direct connection to ${name}${link.plan ? ` (${link.plan})` : ''}… ${copy}`;
-  if (link.state === 'failed' && link.feasible === false) return `${link.reason ?? `Your network and ${name}'s can't connect directly.`} Play your own copy; it stays in sync.`;
-  if (link.state === 'failed') return `Couldn't make a direct connection to ${name} yet; it will try again. ${copy}`;
-  return null;
+  if (!streamable) return { text: `${name}'s browser can't stream. Play your own copy; it stays in sync.`, trying: false };
+  const tail = 'The stream starts by itself once connected. Meanwhile, you can play your own copy; it stays in sync.';
+  if (link?.state === 'failed') {
+    const odds = link.feasible === false ? ' Your two networks make this hard, so it may take a while or not work.' : '';
+    return { text: `Still trying to connect to ${name} for the stream; it keeps retrying in the background.${odds} ${tail}`, trying: true };
+  }
+  return { text: `Trying to connect to ${name} for the stream… (on mobile data and public wifi this can take up to a minute). ${tail}`, trying: true };
+}
+
+/** A small spinning ring: "still working on it". */
+function Spinner() {
+  return <span aria-hidden className='inline-block size-3.5 shrink-0 animate-spin rounded-full border-2 border-current border-r-transparent align-[-2px]' />;
+}
+
+/** The blocked reason with a spinner while it is still trying. */
+function BlockedText({ blocked }: { blocked: { text: string; trying: boolean } }) {
+  return (
+    <span className='inline-flex items-start gap-2 text-left'>
+      {blocked.trying && <Spinner />}
+      <span>{blocked.text}</span>
+    </span>
+  );
 }
 
 /** How long stream mode waits for a stream before offering to retry. */
@@ -222,11 +243,11 @@ function ShareTab(props: ShareTabProps) {
           role='radio'
           aria-checked={mode === 'stream'}
           disabled={!canStream}
-          title={blocked ?? 'Watch the sharer’s live stream'}
+          title={blocked?.text ?? 'Watch the sharer’s live stream'}
           className={`${BAR_BUTTON} ${mode === 'stream' ? 'bg-primary-dark-gray text-primary-white' : 'text-primary-light-gray'}`}
           onClick={() => (mode === 'stream' ? shares.reconnectStream(shareId) : setMode('stream'))}
         >
-          Stream
+          {blocked?.trying && <Spinner />} Stream
         </button>
         <button
           type='button'
@@ -339,7 +360,7 @@ function ShareTab(props: ShareTabProps) {
               {view.lost
                 ? `Lost the connection to ${view.sharerName} — waiting for them…`
                 : !canStream
-                  ? (blocked ?? `No direct connection to ${view.sharerName} yet — the stream starts when there is one.`)
+                  ? (blocked ? <BlockedText blocked={blocked} /> : `Trying to connect to ${view.sharerName} for the stream…`)
                   : `Connecting to ${view.sharerName}’s stream…`}
             </span>
             {waitedLong && (
@@ -366,7 +387,7 @@ function ShareTab(props: ShareTabProps) {
             icon='🎞'
             title={`${view.sharerName} is sharing “${view.title}”`}
             rows={[
-              ...(blocked ? [{ label: blocked }] : []),
+              ...(blocked ? [{ label: <BlockedText blocked={blocked} /> }] : []),
               {
                 label: 'Play your own copy of this video',
                 hint: suggestion ? 'found it on your device' : 'pick the file',
@@ -384,4 +405,4 @@ function ShareTab(props: ShareTabProps) {
   );
 }
 
-export { ShareTab };
+export { ShareTab, streamBlockedReason };
