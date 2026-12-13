@@ -9,6 +9,7 @@ import { AssLayer } from '../subtitles/AssLayer';
 import { serializeTrack } from '../subtitles/serialize';
 import type { SerializedSubtitleTrack } from '../subtitles/serialize';
 import { useEmbeddedSubtitles } from '../subtitles/useEmbeddedSubtitles';
+import { usePlaybackSource } from './engine/usePlaybackSource';
 
 /** Subtitles that travel with a share (embedded tracks + their fonts). */
 type SubtitlePayload = { tracks: SerializedSubtitleTrack[]; fonts: { name: string; data: ArrayBuffer }[] };
@@ -97,13 +98,29 @@ function VideoPlayer(props: VideoPlayerProps) {
   const embedded = useEmbeddedSubtitles(file ?? null, { enabled: !stream });
   const containerRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
-  const [url, setUrl] = useState<string | null>(null);
+  // The playback engine turns a File into a <video> url: a plain object URL for
+  // normal files, or an MSE-backed url for a header-less fragmented MP4 (which
+  // the native player would scan the whole file to open). A live stream bypasses
+  // the engine entirely. See player/engine/.
+  const [engineNote, setEngineNote] = useState<string | null>(null);
+  const onEngineDiag = useCallback((event: { phase: string; detail?: unknown }) => {
+    if (import.meta.env.DEV) console.debug('[engine]', event.phase, event.detail ?? '');
+    if (event.phase === 'fail' || event.phase === 'route' || event.phase === 'mse-start' || event.phase === 'mfra') {
+      setEngineNote(`${event.phase}${event.detail != null ? `: ${typeof event.detail === 'string' ? event.detail : JSON.stringify(event.detail)}` : ''}`);
+    }
+  }, []);
+  const playback = usePlaybackSource(file ?? null, { enabled: !stream, onDiag: onEngineDiag });
+  const url = stream ? null : playback.url;
+  const probing = !stream && playback.status === 'probing';
   const [playing, setPlaying] = useState(false);
   const [time, setTime] = useState(0);
   const [duration, setDuration] = useState(Number.NaN);
   // Has the browser read the file's metadata yet? Until then show "Loading…"
   // instead of a silent black frame (mobile showed 00:00 / --:-- forever).
   const [metadataLoaded, setMetadataLoaded] = useState(false);
+  // Buffering after a seek (the frame is frozen until the new position loads).
+  // Shows a "Seeking…" spinner so the wait reads as loading, not a stuck player.
+  const [buffering, setBuffering] = useState(false);
   // If metadata is slow/stuck, surface the video element's own state so a
   // stuck phone shows numbers instead of a black box (2026-10-04 field report:
   // an hour, play pressed, still black, --:--).
@@ -165,18 +182,19 @@ function VideoPlayer(props: VideoPlayerProps) {
   const assScript = chosenAss ? chosenAss.script() : null;
   const assFonts = props.remoteSubtitles?.fonts ?? embedded.fonts;
 
-  // An object URL per File; revoked when the file changes or the tab closes.
+  // When the engine hands us a new url (a new file, or an MSE→native fallback),
+  // reset the "metadata loaded" gate so the Loading overlay shows until it's in.
+  // (The engine owns each url's lifecycle, including revoking it.)
   useEffect(() => {
     setMetadataLoaded(false);
-    if (!file) {
-      setUrl(null);
-      return;
-    }
-    const objectUrl = URL.createObjectURL(file);
-    setUrl(objectUrl);
     setError(null);
-    return () => URL.revokeObjectURL(objectUrl);
-  }, [file]);
+    setBuffering(false); // a new source isn't mid-seek (L1)
+  }, [url]);
+
+  // Wire the MSE source to the element (seeking/buffering); native is a no-op.
+  useEffect(() => {
+    if (playback.source && videoElement) playback.source.attach(videoElement);
+  }, [playback.source, videoElement]);
 
   // While a file is still loading, poll the element so a stuck device reveals
   // what's wrong (readyState/networkState/error). Clears once metadata is in.
@@ -282,6 +300,7 @@ function VideoPlayer(props: VideoPlayerProps) {
   const showPlayOverlay =
     active !== false &&
     !error &&
+    !buffering && // don't stack the ▶ button over a "Seeking…" spinner (L2)
     (needsTap || (!stream && !!url && metadataLoaded && !playing && !remoteControl));
   const shownDuration = props.remote && (stream || locked || remoteControl) ? (props.remote.duration ?? Number.NaN) : duration;
   const shownPlaying = props.remote && (stream || remoteControl) ? props.remote.playing : playing;
@@ -540,7 +559,17 @@ function VideoPlayer(props: VideoPlayerProps) {
               showControls();
             }}
             onPause={() => setPlaying(false)}
-            onTimeUpdate={(event) => setTime(event.currentTarget.currentTime)}
+            // Buffering state for the "Seeking…" spinner: a seek/stall sets it,
+            // and it clears once the new position has data to play.
+            onSeeking={() => setBuffering(true)}
+            onWaiting={() => setBuffering(true)}
+            onSeeked={() => setBuffering(false)}
+            onPlaying={() => setBuffering(false)}
+            onCanPlay={() => setBuffering(false)}
+            onTimeUpdate={(event) => {
+              setTime(event.currentTarget.currentTime);
+              if (buffering) setBuffering(false);
+            }}
             onDurationChange={(event) => setDuration(event.currentTarget.duration)}
             onRateChange={(event) => setSpeed(event.currentTarget.playbackRate)}
             onLoadedMetadata={(event) => {
@@ -566,11 +595,17 @@ function VideoPlayer(props: VideoPlayerProps) {
             }}
           />
         )}
-        {url && !stream && !metadataLoaded && !error && (
+        {(probing || (url && !metadataLoaded)) && !stream && !error && (
           <div className='pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-3 px-6 text-center text-primary-light-gray'>
             <span className='h-7 w-7 animate-spin rounded-full border-2 border-accent/30 border-t-accent' />
-            <span className='text-[13px]'>Loading video…</span>
-            {loadDiag && <span className='font-mono text-[11px] text-primary-light-gray/70'>{loadDiag}</span>}
+            <span className='text-[13px]'>{probing ? 'Opening video…' : 'Loading video…'}</span>
+            {(loadDiag || engineNote) && <span className='font-mono text-[11px] text-primary-light-gray/70'>{loadDiag ?? engineNote}</span>}
+          </div>
+        )}
+        {buffering && metadataLoaded && !error && active !== false && (
+          <div className='pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-3 text-center text-primary-light-gray'>
+            <span className='h-7 w-7 animate-spin rounded-full border-2 border-accent/30 border-t-accent' />
+            <span className='text-[13px]'>{stream ? 'Buffering…' : 'Seeking…'}</span>
           </div>
         )}
         <AssLayer video={videoElement} script={assScript} fonts={assFonts} timeSource={props.mediaTime} />
