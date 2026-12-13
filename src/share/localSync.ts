@@ -4,7 +4,7 @@
  * sharer's last state (driftController.ts, thresholds from research R12).
  */
 import { useEffect, useRef } from 'react';
-import type { ClockEstimate } from '../sync/clockSync';
+import type { ClockEstimate } from '@theclearsky/easy-peer-room';
 import { decideCorrection } from '../sync/driftController';
 import type { Playback } from './protocol';
 

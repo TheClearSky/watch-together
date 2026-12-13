@@ -1,6 +1,9 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { checkRelay, saveRelay, savedRelay, validateRelay } from './relaySettings';
-import type { RelaySetting } from './relaySettings';
+import { checkRelay, validateRelay } from '@theclearsky/easy-peer-room';
+import type { RelaySetting } from '@theclearsky/easy-peer-room';
+import { relaySettings } from './peerConfig';
+
+const { saveRelay, savedRelay } = relaySettings;
 
 /**
  * Settings → Connection: the user's own relay (TURN) server (Q-NET-1 C).

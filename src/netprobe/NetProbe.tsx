@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
-import type { ProbeReport, Tone } from '../nat/analyze';
-import { verdictLines } from '../nat/analyze';
-import { runBurst, runProbe, STUN_SERVERS } from '../nat/probe';
+import type { ProbeReport, Tone } from '@theclearsky/easy-peer-room';
+import { runBurst, runProbe, STUN_SERVERS, verdictLines } from '@theclearsky/easy-peer-room';
 
 /**
  * Hidden page: `…/watch-together/?netprobe`. Measures this network's NAT so we

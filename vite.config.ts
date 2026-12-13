@@ -13,7 +13,7 @@ import tailwindcss from '@tailwindcss/vite';
  * finished writing (the build empties dist/ first).
  */
 function reloadOnLinkedLibraryBuild(): Plugin {
-  const linkedDists = ['easy-folder-management-ui/dist/', 'easy-tutorial-builder/dist/'];
+  const linkedDists = ['easy-folder-management-ui/dist/', 'easy-tutorial-builder/dist/', 'easy-peer-room/dist/'];
   let timer: ReturnType<typeof setTimeout> | undefined;
   return {
     name: 'reload-on-linked-library-build',

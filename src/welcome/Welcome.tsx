@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useId, useRef, useState } from 'react';
-import type { RoomSession, RoomSnapshot } from '../room/session';
-import { newRoomCode, normalizeRoomCode } from '../room/roomCode';
+import type { RoomSession, RoomSnapshot } from '@theclearsky/easy-peer-room';
+import { newRoomCode, normalizeRoomCode } from '@theclearsky/easy-peer-room';
 import { Avatar, AvatarStack, avatarSeed, randomAvatar } from '../social/Avatar';
 import { InviteShare } from '../social/InviteShare';
 import { CurtainCall, EFFECTS_CSS, EmberCard, Embers, GoldCard } from './effects';

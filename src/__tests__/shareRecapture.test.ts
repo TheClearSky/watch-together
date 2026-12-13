@@ -6,9 +6,7 @@
  * subscribes after the end must never get the dead track.
  */
 import { describe, expect, it, vi } from 'vitest';
-import { createEphemeralIdentity } from '../room/identity';
-import { RoomSession } from '../room/session';
-import { createMemoryNetwork } from '../room/transport';
+import { createEphemeralIdentity, createMemoryNetwork, RoomSession } from '@theclearsky/easy-peer-room';
 import { ShareController } from '../share/shareController';
 
 type FakeTrack = { kind: string; id: string; readyState: 'live' | 'ended'; contentHint: string; stop(): void };

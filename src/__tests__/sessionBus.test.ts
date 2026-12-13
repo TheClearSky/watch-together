@@ -6,10 +6,8 @@
  * "My copy" runs on.
  */
 import { describe, expect, it } from 'vitest';
-import { createEphemeralIdentity } from '../room/identity';
-import { RoomSession } from '../room/session';
-import { createMemoryBusNetwork } from '../room/relayBus';
-import type { JoinTransport, TransportRoom } from '../room/transport';
+import { createEphemeralIdentity, createMemoryBusNetwork, RoomSession } from '@theclearsky/easy-peer-room';
+import type { JoinTransport, TransportRoom } from '@theclearsky/easy-peer-room';
 import { RoomChat } from '../room/chat';
 import { ShareController } from '../share/shareController';
 
@@ -111,7 +109,7 @@ describe('relay-bus fallback (no direct WebRTC path)', () => {
   it('a directly-connected pair does not double-handle bus messages', async () => {
     // Two sessions that ARE directly connected (memory WebRTC net) AND share a
     // bus: chat must arrive exactly once (bus copy dropped in favour of direct).
-    const { createMemoryNetwork } = await import('../room/transport');
+    const { createMemoryNetwork } = await import('@theclearsky/easy-peer-room');
     const net = createMemoryNetwork();
     const bus = createMemoryBusNetwork();
     const make = async (name: string) => {
