@@ -4,8 +4,7 @@
  * proved it to be — a message cannot claim another name.
  */
 import { chatMessageSchema } from '../share/protocol';
-import type { RoomSession } from './session';
-import type { TransportRoom } from './transport';
+import type { RoomSession, TransportRoom } from '@theclearsky/easy-peer-room';
 
 /** `unsent`: mine, and nobody in the room was reachable when it was sent; it
  *  goes out again as soon as someone is (the review's UI-8). */

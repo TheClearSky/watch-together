@@ -9,8 +9,8 @@ import type { LocalCopy } from './findLocalCopy';
 import { findLocalCopy, matchesShare } from './findLocalCopy';
 import { useLocalSync } from './localSync';
 import type { ShareController } from './shareController';
-import type { LinkStatus } from '../room/linkStatus';
-import { getLinkStatus, linkStatusVersion, subscribeLinkStatus } from '../room/linkStatus';
+import type { LinkStatus } from '@theclearsky/easy-peer-room';
+import { getLinkStatus, linkStatusVersion, subscribeLinkStatus } from '@theclearsky/easy-peer-room';
 
 /**
  * Someone else's shared tab, as I watch it (Q2: stream OR my own copy).

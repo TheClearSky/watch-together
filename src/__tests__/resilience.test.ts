@@ -6,12 +6,8 @@
  * re-form it, take a member's relay socket offline.
  */
 import { describe, expect, it, vi } from 'vitest';
-import { createEphemeralIdentity } from '../room/identity';
-import type { Identity } from '../room/identity';
-import { RoomSession } from '../room/session';
-import { createMemoryBusNetwork } from '../room/relayBus';
-import { createMemoryNetwork } from '../room/transport';
-import type { JoinTransport, TransportRoom } from '../room/transport';
+import { createEphemeralIdentity, createMemoryBusNetwork, createMemoryNetwork, RoomSession } from '@theclearsky/easy-peer-room';
+import type { Identity, JoinTransport, TransportRoom } from '@theclearsky/easy-peer-room';
 import { RoomChat } from '../room/chat';
 import { ShareController } from '../share/shareController';
 import { capturableVideo, createMediaWire, fakeTrack, installMediaFakes, sleep, until } from './helpers/simulation';
@@ -230,21 +226,6 @@ describe('resilience simulations', () => {
     await until(() => again.shares.view(shareId)?.title === 'film.mp4', 'the new page sees the share', 6000);
     await deepak.session.leave();
     await again.session.leave();
-  }, 20000);
-
-  it('a member whose relay socket was down while the room changed is resynced when back', async () => {
-    const world = await makeWorld({ direct: false });
-    const deepak = await world.add('Deepak');
-    const asha = await world.add('Asha');
-    await admitted(deepak, asha);
-    world.bus.setOffline(1, true); // Asha's socket dies
-    deepak.session.setShareRule(asha.id, 'deny');
-    await sleep(300);
-    expect(asha.session.getSnapshot().room?.shareRules[asha.id]).toBeUndefined(); // she missed it
-    world.bus.setOffline(1, false); // back: she announces herself, Deepak sees she is behind
-    await until(() => asha.session.getSnapshot().room?.shareRules[asha.id] === 'deny', 'Asha resynced', 4000);
-    await deepak.session.leave();
-    await asha.session.leave();
   }, 20000);
 
   it('a sharer that goes quiet shows as lost, ends after the grace, and comes back when it is heard again', async () => {

@@ -4,9 +4,7 @@
  * else — announcements, state, permissions, control — is covered here).
  */
 import { describe, expect, it } from 'vitest';
-import { createEphemeralIdentity } from '../room/identity';
-import { RoomSession } from '../room/session';
-import { createMemoryNetwork } from '../room/transport';
+import { createEphemeralIdentity, createMemoryNetwork, RoomSession } from '@theclearsky/easy-peer-room';
 import { ShareController } from '../share/shareController';
 
 async function until(check: () => boolean, label: string, ms = 3000) {

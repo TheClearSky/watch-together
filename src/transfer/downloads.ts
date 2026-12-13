@@ -16,9 +16,7 @@
  */
 import { z } from 'zod';
 import type { FileLibrary, Workspace } from '@theclearsky/easy-folder-management-ui';
-import type { Room as TrysteroRoom } from '@trystero-p2p/core';
-import type { RoomSession } from '../room/session';
-import type { TransportRoom } from '../room/transport';
+import type { MediaRoom as TrysteroRoom, RoomSession, TransportRoom } from '@theclearsky/easy-peer-room';
 import type { ShareController } from '../share/shareController';
 import type { ByteSink, ChannelLike } from './fileTransfer';
 import { receiveFile, sendFile, TransferError } from './fileTransfer';

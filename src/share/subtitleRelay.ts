@@ -12,8 +12,7 @@
  */
 import { z } from 'zod';
 import type { SubtitlePayload } from '../player/VideoPlayer';
-import type { RoomSession } from '../room/session';
-import type { TransportRoom } from '../room/transport';
+import type { RoomSession, TransportRoom } from '@theclearsky/easy-peer-room';
 import {
   createChunkAssembler,
   fontChunks,

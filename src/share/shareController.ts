@@ -18,15 +18,13 @@
  * grants or revokes it and stays the authority (commands are applied to the
  * sharer's own player, which re-broadcasts the state).
  */
-import type { Room as TrysteroRoom } from '@trystero-p2p/core';
+import type { MediaRoom as TrysteroRoom } from '@theclearsky/easy-peer-room';
 import type { Fingerprint } from '../media/fingerprint';
 import { fingerprintOf } from '../media/fingerprint';
 import { audioRouteFor } from '../player/audioRouting';
 import { debugLog } from '../debuglog/log';
-import type { RoomSession } from '../room/session';
-import { canShare } from '../room/roomModel';
-import type { TransportRoom } from '../room/transport';
-import { ClockEstimate, clockSample } from '../sync/clockSync';
+import type { RoomSession, TransportRoom } from '@theclearsky/easy-peer-room';
+import { canShare, ClockEstimate, clockSample } from '@theclearsky/easy-peer-room';
 import type { ControlCommand, Playback, ShareMessage } from './protocol';
 import { clockMessageSchema, shareMessageSchema } from './protocol';
 

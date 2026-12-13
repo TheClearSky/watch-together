@@ -3,9 +3,7 @@
  * verified fonts, and a move to another video replaces them.
  */
 import { describe, expect, it } from 'vitest';
-import { createEphemeralIdentity } from '../room/identity';
-import { RoomSession } from '../room/session';
-import { createMemoryNetwork } from '../room/transport';
+import { createEphemeralIdentity, createMemoryNetwork, RoomSession } from '@theclearsky/easy-peer-room';
 import { ShareController } from '../share/shareController';
 import { SubtitleRelay } from '../share/subtitleRelay';
 

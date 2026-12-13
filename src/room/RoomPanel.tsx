@@ -1,8 +1,7 @@
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
-import type { RoomSession, RoomSnapshot } from "./session";
-import { canApprove, canShare, shareRuleOf } from "./roomModel";
-import type { Member } from "./roomModel";
+import type { Member, RoomSession, RoomSnapshot } from "@theclearsky/easy-peer-room";
+import { canApprove, canShare, shareRuleOf } from "@theclearsky/easy-peer-room";
 import { Avatar, avatarSeed } from "../social/Avatar";
 import { InviteShare } from "../social/InviteShare";
 

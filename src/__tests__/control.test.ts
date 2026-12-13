@@ -9,10 +9,7 @@
  * - SYNC-8: My copy at its end stays on the last frame.
  */
 import { describe, expect, it, vi } from 'vitest';
-import { createEphemeralIdentity } from '../room/identity';
-import { RoomSession } from '../room/session';
-import { createMemoryBusNetwork } from '../room/relayBus';
-import { createMemoryNetwork } from '../room/transport';
+import { createEphemeralIdentity, createMemoryBusNetwork, createMemoryNetwork, RoomSession } from '@theclearsky/easy-peer-room';
 import { ShareController } from '../share/shareController';
 import { decideCorrection } from '../sync/driftController';
 import { capturableVideo, createMediaWire, fakeTrack, installMediaFakes, sleep, until } from './helpers/simulation';
@@ -236,38 +233,6 @@ describe('states and leaving', () => {
     expect(phone.shares.getSnapshot().shares.some((view) => view.shareId === shareId)).toBe(false);
     await phone.session.leave();
   }, 20000);
-});
-
-describe('a missed handover', () => {
-  it('a member offline during "Make owner" accepts the new owner when back', async () => {
-    const world = await makeWorld();
-    const a = await world.add('Deepak');
-    const c = await world.add('Asha');
-    const d = await world.add('Ravi');
-    await room(a, c, d);
-    // Ravi drops off completely (direct paths and relay socket).
-    world.net.sim.kill(a.selfId(), d.selfId());
-    world.net.sim.kill(c.selfId(), d.selfId());
-    world.bus.setOffline(2, true);
-    await until(() => a.session.routeTo(d.id).length === 0 && c.session.routeTo(d.id).length === 0, 'ravi unreachable', 6000);
-    await a.session.transferOwnership(c.id);
-    await until(() => c.session.getSnapshot().room?.owner === c.id && a.session.getSnapshot().room?.owner === c.id, 'handover done', 6000);
-    // The new owner changes something after the handover (signed by Asha).
-    c.session.setApprover(a.id, true);
-    await sleep(300);
-    expect(d.session.getSnapshot().room?.owner).toBe(a.id);
-    // Ravi is back.
-    world.bus.setOffline(2, false);
-    world.net.sim.heal(a.selfId(), d.selfId());
-    world.net.sim.heal(c.selfId(), d.selfId());
-    await until(() => d.session.getSnapshot().room?.owner === c.id, 'ravi accepts the new owner', 8000);
-    await until(
-      () => d.session.getSnapshot().room?.version === c.session.getSnapshot().room?.version,
-      'ravi has the new owner’s latest state',
-      8000,
-    );
-    await leaveAll(a, c, d);
-  }, 30000);
 });
 
 describe('My copy at its end', () => {
