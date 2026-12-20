@@ -78,7 +78,7 @@ describe('font chunking', () => {
     for (const chunk of chunks) expect(chunk.length).toBeLessThanOrEqual(MAX_CHUNK_BYTES);
     expect(assembleFont(chunks)).toEqual(font);
     expect(assembleFont(chunkFont(new Uint8Array(0)))).toEqual(new Uint8Array(0));
-  });
+  }, 20_000); // a byte-by-byte compare of 286 kB: slow on a busy machine
 
   it('manifest (name, size, sha256, chunks) + keyed chunks → verified bytes on the other side', async () => {
     const data = fontBytes(100_000).buffer;

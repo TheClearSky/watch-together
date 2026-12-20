@@ -3,8 +3,11 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#0a0606" />
+    <meta name="theme-color" content="#05041a" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <!-- The start page's title and kicker faces, fetched before the CSS asks for them. -->
+    <link rel="preload" as="font" type="font/woff2" crossorigin href="/node_modules/@fontsource/shippori-mincho-b1/files/shippori-mincho-b1-latin-800-normal.woff2" />
+    <link rel="preload" as="font" type="font/woff2" crossorigin href="/node_modules/@fontsource/barlow-condensed/files/barlow-condensed-latin-800-normal.woff2" />
     <title>watch-together — movie night, from anywhere</title>
     <meta name="description" content="Private watch parties in your browser: start a room, send the link, watch the same moment together. No accounts, no uploads — videos go peer to peer." />
     <!-- Link previews (WhatsApp, Discord, iMessage, Slack, X…) for invite links. -->
@@ -22,7 +25,7 @@
     <meta name="twitter:description" content="Movie night, from anywhere — no accounts, no uploads." />
     <meta name="twitter:image" content="https://theclearsky.github.io/watch-together/og-card.png" />
   </head>
-  <body>
+  <body class="wt-ui">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

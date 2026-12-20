@@ -1,0 +1,141 @@
+/* The redesign's design tokens.
+ *
+ * ONE source of values: the `--wt-*` variables on :root below (plain CSS, so `ui.css` and any
+ * component can read them with or without Tailwind). The `@theme inline` block maps them to
+ * Tailwind 4 names, so utilities read the same values: `bg-paper`, `text-ink`, `font-display`,
+ * `text-t3`, `shadow-edge-slip`…
+ *
+ * Values are measured from the design and its type ladder, contrast checked.
+ */
+
+:root {
+  /* ---- grounds --------------------------------------------------------------------------- */
+  --wt-black: #000000;
+  --wt-night0: #00001c;
+  --wt-night: #05041a; /* also the bar and dark fields */
+  --wt-night2: #0a0826;
+  --wt-table: #0b0a08;
+
+  /* ---- paper and ink --------------------------------------------------------------------- */
+  --wt-paper: #f4f1e8;
+  --wt-paper-lit: #f6f3eb;
+  --wt-paper-shade: #efece3;
+  --wt-paper2: #ebe7db;
+  --wt-paper-white: #fffdf7; /* the stamp's paper and the paper's lit top edge */
+  --wt-ink: #0b0a08; /* 17.52 on paper */
+  --wt-soft: #2e2b3a; /* 12.21 on paper, 11.67 on paper-shade */
+  --wt-kick-paper: #262433; /* 13.45 on paper: kickers on paper */
+  --wt-red-ink: #8e1b1b; /* 8.01 on paper: destructive WORDS on paper only */
+  --wt-crimson: #c8102e; /* NON-TEXT only: the active tab swash, seals, the hold ring */
+  --wt-wax: #8e1b1b; /* destructive confirm plate; white text 9.04 */
+
+  /* ---- on dark --------------------------------------------------------------------------- */
+  --wt-on-dark: #f4f1e8; /* 18.59 black, 17.90 night, 17.29 night2 */
+  --wt-muted: #c9c6d6; /* 12.53 black, 12.06 night, 11.65 night2 */
+  --wt-gold: #d9a93c; /* marks and hairlines on black only, 9.69 */
+  --wt-gold-text: #e3c46f; /* gold text; the ONE gold primary per screen, 12.39 on black */
+  --wt-on-gold: #0b0a08; /* 11.68 */
+  --wt-crystal: #6fe3ff; /* the focus ring on dark ONLY, 14.11 */
+
+  /* ---- control edges (non-text >= 3:1) --------------------------------------------------- */
+  --wt-edge-dark: #6b6880; /* 3.77 night, 3.92 black, 3.69 table; also the seek track */
+  --wt-edge-paper: #0b0a08;
+
+  /* ---- surfaces -------------------------------------------------------------------------- */
+  --wt-veil: rgba(0, 0, 28, 0.72);
+  --wt-bar: #05041a;
+  --wt-bar-hairline: rgba(217, 169, 60, 0.35);
+  --wt-subtitle-plate: rgba(0, 0, 0, 0.72);
+
+  /* ---- fonts (no Georgia, no font-serif) -------------------------------------------- */
+  --wt-font-ui: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --wt-font-display: 'Shippori Mincho B1', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --wt-font-label: 'Barlow Condensed', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+
+  /* ---- the type ladder (§3.4): desktop 8 sizes ------------------------------------------- */
+  --wt-t1: 11px; /* kickers, roles, counts, the REMOTE credit */
+  --wt-t2: 13px; /* labels, tabs, small buttons, chat names/times */
+  --wt-t3: 15px; /* body, buttons, chat text */
+  --wt-t4: 18px; /* room name, lower-third names, mini-card titles */
+  --wt-t22: 22px; /* strip title, person-card names (the floor for a squeezed title) */
+  --wt-t5: 30px; /* lower-third clock, phone strip title */
+  --wt-t6: 46px; /* band title, position card title, explainer numerals */
+  --wt-t7: 112px; /* hero title, hero numeral, knock clock */
+  --wt-t8: 112px;
+
+  /* ---- the paper's body: a 4-step diagonal edge, warm-neutral to cool grey ---------- */
+  --wt-edge-card: inset 0 1px 0 #fffdf7, 1px 1px 0 #e3e0d8, 2px 2px 0 #d6d3cc, 3px 3px 0 #c9c7c6, 4px 4px 0 #b9b8bd,
+    0 0 0 1px rgba(0, 0, 0, 0.6), 0 30px 60px -18px rgba(0, 0, 0, 0.9);
+  --wt-edge-slip: 0 1px 0 #d6d3cc, 0 2px 0 #b9b8bd, 0 0 0 1px rgba(0, 0, 0, 0.55), 0 12px 20px -6px rgba(0, 0, 0, 0.7);
+  --wt-edge-band: 0 1px 0 #d6d3cc, 0 2px 0 #c9c7c6, 0 3px 0 #b9b8bd, 0 14px 28px -8px rgba(0, 0, 0, 0.9);
+  --wt-grain: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 .07 0'/></filter><rect width='160' height='160' filter='url(%23n)'/></svg>");
+}
+
+/* ---- the phone ladder: 7 sizes (10 13 15 18 22 30 48) ------------------------------------- */
+@media (max-width: 767px) {
+  :root {
+    --wt-t1: 10px;
+    --wt-t5: 22px;
+    --wt-t6: 30px;
+    --wt-t7: 48px;
+    --wt-t8: 48px;
+  }
+}
+/* the same ladder forced on one subtree (the gallery's phone frames; a 390 px preview) */
+.wt-phone {
+  --wt-t1: 10px;
+  --wt-t5: 22px;
+  --wt-t6: 30px;
+  --wt-t7: 48px;
+  --wt-t8: 48px;
+}
+
+/* ---- Tailwind 4 names for the same values ------------------------------------------------- */
+@theme inline {
+  --color-black: var(--wt-black);
+  --color-night0: var(--wt-night0);
+  --color-night: var(--wt-night);
+  --color-night2: var(--wt-night2);
+  --color-table: var(--wt-table);
+  --color-paper: var(--wt-paper);
+  --color-paper-lit: var(--wt-paper-lit);
+  --color-paper-shade: var(--wt-paper-shade);
+  --color-paper2: var(--wt-paper2);
+  --color-paper-white: var(--wt-paper-white);
+  --color-ink: var(--wt-ink);
+  --color-soft: var(--wt-soft);
+  --color-kick-paper: var(--wt-kick-paper);
+  --color-red-ink: var(--wt-red-ink);
+  --color-crimson: var(--wt-crimson);
+  --color-wax: var(--wt-wax);
+  --color-on-dark: var(--wt-on-dark);
+  --color-muted: var(--wt-muted);
+  --color-gold: var(--wt-gold);
+  --color-gold-text: var(--wt-gold-text);
+  --color-on-gold: var(--wt-on-gold);
+  --color-crystal: var(--wt-crystal);
+  --color-edge-dark: var(--wt-edge-dark);
+  --color-edge-paper: var(--wt-edge-paper);
+  --color-veil: var(--wt-veil);
+  --color-bar: var(--wt-bar);
+
+  --font-ui: var(--wt-font-ui);
+  --font-display: var(--wt-font-display);
+  --font-label: var(--wt-font-label);
+
+  --text-t1: var(--wt-t1);
+  --text-t2: var(--wt-t2);
+  --text-t3: var(--wt-t3);
+  --text-t4: var(--wt-t4);
+  --text-t22: var(--wt-t22);
+  --text-t5: var(--wt-t5);
+  --text-t6: var(--wt-t6);
+  --text-t7: var(--wt-t7);
+  --text-t8: var(--wt-t8);
+
+  --shadow-edge-card: var(--wt-edge-card);
+  --shadow-edge-slip: var(--wt-edge-slip);
+  --shadow-edge-band: var(--wt-edge-band);
+
+  --radius-wt: 2px; /* corners <= 3 px (stamps and seals excepted) */
+}

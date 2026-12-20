@@ -21,3 +21,5 @@ playwright-report/
 .playwright-mcp/
 .claude/
 verification/
+review/
+src/ui/gallery/
