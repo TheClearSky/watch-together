@@ -301,22 +301,77 @@
   }
 }
 
-/* ---- recent films ---- */
-.st-recent {
+/* a picked film on its way, or what went wrong with it: in the place of the line above */
+.st-film {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  margin-top: 18px;
+  font: 600 var(--wt-t2) / 1.45 var(--wt-font-ui);
+}
+.st-film[data-tone='alert'] {
+  font-size: var(--wt-t3);
+  font-weight: 700;
+}
+/* back at a room I know, and nobody is in it */
+.st-nobody {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  margin-top: 16px;
+  padding: 14px 20px;
+}
+.st-nobody p {
+  flex: 1 1 420px;
+}
+
+/* ---- the last room and the recent films ---- */
+.st-recents {
   margin-top: 40px;
 }
-.st-recent .st-narrow {
+.st-recents .st-recents-k {
   display: none;
+}
+.st-recents-row {
+  display: grid;
+  gap: 28px;
+}
+.st-recents[data-rooms] .st-recents-row {
+  grid-template-columns: 262px minmax(0, 1fr);
+}
+.st-rooms li:nth-child(n + 2) {
+  display: none;
+}
+.st-rooms .st-cards {
+  grid-template-columns: minmax(0, 1fr);
+}
+.st-rooms .st-cards[data-all] li {
+  display: block;
+}
+.st-rooms .wt-ic {
+  flex: none;
+}
+.st-rooms .st-mini:disabled {
+  cursor: default;
+}
+.st-more-rooms {
+  margin-top: 10px;
+}
+.st-recents[data-rooms] .st-recent:not(.st-rooms) {
+  --st-cards: 3;
 }
 .st-cards {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--st-cards, 4), minmax(0, 1fr));
   gap: 16px;
 }
 .st-page .st-cards {
   margin-top: 12px;
 }
-.st-cards li:nth-child(n + 5) {
+.st-cards li:nth-child(n + 5),
+.st-recents[data-rooms] .st-recent:not(.st-rooms) li:nth-child(n + 4) {
   display: none;
 }
 .st-mini {
@@ -379,7 +434,7 @@
   -webkit-line-clamp: 2;
 }
 .st-page .st-nofilms {
-  margin-top: 40px;
+  align-self: center;
   color: var(--wt-muted);
   font-size: var(--wt-t2);
 }
@@ -545,23 +600,7 @@
   letter-spacing: 0.14em;
   text-transform: uppercase;
 }
-.st-invite {
-  width: min(560px, 100%);
-  margin-top: 24px;
-}
-.st-showing {
-  margin-top: 24px;
-}
-.st-showing ul {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  width: min(560px, 100%);
-}
-.st-page .st-showing ul {
-  margin-top: 12px;
-}
-.st-showing .st-show {
+.st-show.wt-paper {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -618,6 +657,9 @@
   }
   .st-cards {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .st-recents[data-rooms] .st-recent:not(.st-rooms) li:nth-child(n + 3) {
+    display: none;
   }
   .st-stagerow {
     flex-direction: column;
@@ -736,9 +778,12 @@
     margin: 0 0 8px;
   }
 
-  .st-recent {
+  .st-recents {
     order: 1;
     margin-top: 28px;
+  }
+  .st-film {
+    order: 2;
   }
   .st-acts {
     order: 2;
@@ -747,26 +792,31 @@
   .st-page .st-drop {
     display: none;
   }
-  .st-recent .st-wide {
+  /* one sideways row under one line: the last room, the films, then the rooms before it */
+  .st-recents .st-recents-k {
+    display: block;
+  }
+  .st-recent > .wt-kicker,
+  .st-rooms > .st-more-rooms.st-more-rooms {
     display: none;
   }
-  .st-recent .st-narrow {
-    display: inline;
-  }
-  .st-cards {
+  .st-recents-row,
+  .st-recents[data-rooms] .st-recents-row {
     display: flex;
     gap: 10px;
-    margin-inline: -16px;
+    margin: 10px -16px 0;
     padding: 0 16px 8px;
     overflow-x: auto;
     scrollbar-width: none;
   }
-  .st-page .st-cards {
-    margin: 10px -16px 0;
-    padding: 0 16px 8px;
+  .st-recent,
+  .st-cards {
+    display: contents;
   }
-  .st-cards li,
-  .st-cards li:nth-child(n + 5) {
+  .st-rooms li:nth-child(n + 2) {
+    order: 1;
+  }
+  .st-recents .st-recents-row .st-cards li:nth-child(n) {
     display: block;
     flex: none;
     width: 220px;
@@ -830,7 +880,6 @@
   }
   .st-join .wt-btn,
   .st-door .wt-btn,
-  .st-showing .wt-btn,
   .st-roomacts .wt-btn {
     min-height: 48px;
   }

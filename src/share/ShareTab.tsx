@@ -33,8 +33,8 @@ type ShareTabProps = {
   volume: number;
   muted: boolean;
   onVolumeChange(volume: number, muted: boolean): void;
-  /** Toolbar content added by the app (Download button). */
-  extraControls?: React.ReactNode;
+  /** The way to ask for the remote, for the player's bar. */
+  remote?: React.ReactNode;
   /** The sharer's embedded subtitles (stream mode has no file to read). */
   remoteSubtitles?: SubtitlePayload | null;
   /** Ask the sharer for them (called once the stream is watched). */
@@ -241,8 +241,11 @@ function ShareTab(props: ShareTabProps) {
 
   const stream = snapshot.streams.get(shareId) ?? null;
   const waitedLong = mode === 'stream' && !stream && missingSince !== null && Date.now() - missingSince > STREAM_PATIENCE_MS;
-  const controls = hasControl ? 'remote' : 'locked';
-  const onCommand = hasControl ? (command: Parameters<ShareController['sendControl']>[1]) => shares.sendControl(shareId, command) : undefined;
+  // With the sharer out of reach the remote would move nothing.
+  const drives = hasControl && !view.lost;
+  const controls = drives ? 'remote' : 'locked';
+  const barSlots = { left: props.remote };
+  const onCommand = drives ? (command: Parameters<ShareController['sendControl']>[1]) => shares.sendControl(shareId, command) : undefined;
 
   const bar = (
     <div className='flex flex-wrap items-center gap-1 border-b border-secondary-dark-gray bg-secondary-black px-2 py-1 text-[12px] pointer-coarse:text-[14px]'>
@@ -279,41 +282,13 @@ function ShareTab(props: ShareTabProps) {
           My copy
         </button>
       </span>
-      {!hasControl && !snapshot.controlPending.has(shareId) && (
-        <button
-          type='button'
-          data-wt='ask-control'
-          className={BAR_BUTTON}
-          disabled={view.controller !== null && view.controller !== shares.myId}
-          title={view.controller !== null && view.controller !== shares.myId ? 'Someone else has control' : undefined}
-          onClick={() => shares.requestControl(shareId)}
-        >
-          <Icon name='hand' size={14} /> Ask for control
-        </button>
-      )}
-      {!hasControl && snapshot.controlPending.has(shareId) && (
-        <span className='flex items-center gap-1 px-2 text-primary-light-gray'>
-          Asked for control…
-          <button type='button' data-wt='ask-cancel' className={BAR_BUTTON} onClick={() => shares.cancelControlRequest(shareId)}>
-            Cancel
-          </button>
-        </span>
-      )}
-      {!hasControl && !snapshot.controlPending.has(shareId) && snapshot.controlNotes.get(shareId) && (
-        <span role='status' className='flex items-center gap-1 px-2 text-status-errored'>
-          {snapshot.controlNotes.get(shareId)}
-          <button type='button' className={BAR_BUTTON} aria-label='Dismiss' onClick={() => shares.clearControlNote(shareId)}>
-            <Icon name='close' size={14} label='Dismiss' />
-          </button>
-        </span>
-      )}
-      {hasControl && <span data-wt='has-control' className='px-2 text-status-completed'>You have control</span>}
+      {/* Without a player there is no bar to have it in. */}
+      {!picture && props.remote}
       {mode === 'stream' && (
         <button type='button' data-wt='reconnect' className={BAR_BUTTON} title='Ask for a fresh stream' onClick={() => shares.reconnectStream(shareId)}>
           <Icon name='retry' size={14} /> Reconnect
         </button>
       )}
-      {props.extraControls}
     </div>
   );
 
@@ -355,6 +330,7 @@ function ShareTab(props: ShareTabProps) {
             muted={props.muted}
             onVolumeChange={props.onVolumeChange}
             controls={controls}
+            barSlots={barSlots}
             sharerName={view.sharerName}
             onCommand={onCommand}
             remote={remote}
@@ -370,6 +346,7 @@ function ShareTab(props: ShareTabProps) {
             muted={props.muted}
             onVolumeChange={props.onVolumeChange}
             controls={controls}
+            barSlots={barSlots}
             sharerName={view.sharerName}
             onCommand={onCommand}
             remote={remote}

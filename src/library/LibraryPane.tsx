@@ -4,6 +4,7 @@ import { canLinkFolders } from "@theclearsky/easy-folder-management-ui";
 import { FileSidebar, PanelErrorBoundary } from "@theclearsky/easy-folder-management-ui/ui";
 import { toaster } from "../app/toaster";
 import { Icon } from "../ui";
+import { saveToDevice } from "./saveToDevice";
 import type { VideoDocument } from "./videoWorkspace";
 import { videoPolicy } from "./videoWorkspace";
 
@@ -24,23 +25,6 @@ type LibraryPaneProps = {
 function LibraryPane({ snapshot, workspace, library, narrow, onOpenVideo, onLinkFolder, onUnlinkFolder, onOpened }: LibraryPaneProps) {
   const [renameRequest, setRenameRequest] = useState<string | null>(null);
   const tree = snapshot.library.tree;
-
-  /** A file from the in-browser library, handed to the browser's downloads. */
-  const saveToDevice = async (fileId: string) => {
-    try {
-      const file = await library.getFile(fileId);
-      const url = URL.createObjectURL(file);
-      const anchor = document.createElement("a");
-      anchor.href = url;
-      anchor.download = file.name;
-      anchor.click();
-      setTimeout(() => URL.revokeObjectURL(url), 60_000);
-    } catch (error) {
-      toaster.show({
-        message: `Couldn’t save the file: ${error instanceof Error ? error.message : String(error)}`,
-      });
-    }
-  };
 
   return (
     <PanelErrorBoundary resetKey={snapshot.library.mode.kind}>
@@ -101,7 +85,7 @@ function LibraryPane({ snapshot, workspace, library, narrow, onOpenVideo, onLink
                 {
                   id: "save",
                   label: "Save to device…",
-                  onSelect: () => void saveToDevice(ids[0]),
+                  onSelect: () => void saveToDevice(library, ids[0]),
                 },
               ]
             : []

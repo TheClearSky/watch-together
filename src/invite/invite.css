@@ -1,0 +1,259 @@
+/* The invitation: a postcard that copies its link, and the other ways to send it. It lies on the film (docked), on
+ * the page of a room with no film on, and on the paper of the INVITE popover. */
+
+.wt-invitation {
+  display: flex;
+  flex-direction: column;
+  font: 400 var(--wt-t2) / 1.45 var(--wt-font-ui);
+  text-align: left;
+}
+.wt-invitation p {
+  margin: 0;
+}
+.wt-invitation-h {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 24px;
+  margin-bottom: 4px;
+}
+.wt-invitation-h .wt-kicker {
+  color: var(--wt-on-dark);
+}
+.wt-invitation-x {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--wt-on-dark);
+  cursor: pointer;
+}
+
+/* ---- the card ---- */
+.wt-post {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: 200px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+}
+.wt-post-l {
+  position: absolute;
+  inset: 30px 118px 24px 22px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+.wt-post-l .wt-title {
+  max-width: 100%;
+  margin-top: 2px;
+  transform-origin: 0 50%;
+  overflow-wrap: anywhere;
+}
+.wt-post-k.wt-kicker {
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.wt-post-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: auto;
+  font: 700 var(--wt-t2) / 1 var(--wt-font-ui);
+  white-space: nowrap;
+}
+.wt-post-v {
+  position: absolute;
+  inset: 30px 104px 26px auto;
+  border-left: 1px solid var(--wt-ink);
+}
+.wt-post-r {
+  position: absolute;
+  top: 28px;
+  right: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 14px;
+  width: 72px;
+}
+.wt-post-r > i {
+  display: block;
+  width: 72px;
+  border-top: 1px solid var(--wt-ink);
+}
+.wt-post-r > i:first-of-type {
+  margin-top: 6px;
+}
+
+/* ---- below it ---- */
+.wt-invitation-row,
+.wt-invitation-ways {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+.wt-invitation-row .wt-btn {
+  min-height: 36px;
+  padding: 0 12px;
+  font-size: var(--wt-t2);
+}
+.wt-invitation-more.wt-act .wt-ic,
+.wt-invitation-more.wt-act-dark .wt-ic {
+  margin: 0 0 0 4px;
+}
+.wt-invitation-refused {
+  display: grid;
+  gap: 6px;
+  margin-top: 12px;
+}
+.wt-invitation-refused input {
+  width: 100%;
+  box-sizing: border-box;
+}
+.wt-invitation-refused p {
+  font-weight: 700;
+}
+.wt-invitation-qr {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 12px;
+}
+.wt-invitation-qr > div {
+  flex: none;
+  width: 148px;
+  height: 148px;
+}
+.wt-invitation-qr svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.wt-finger {
+  display: none;
+}
+@media (pointer: coarse) {
+  .wt-finger {
+    display: inline;
+  }
+  .wt-mouse {
+    display: none;
+  }
+  .wt-invitation-x {
+    width: 44px;
+    height: 44px;
+    margin: -10px -8px -10px 0;
+  }
+  .wt-invitation-row .wt-btn,
+  .wt-invitation-ways .wt-btn {
+    min-height: 44px;
+  }
+  .wt-invitation-row > .wt-btn {
+    flex: 1;
+  }
+  /* a finger's button, like its neighbours */
+  .wt-invitation-row > .wt-invitation-more {
+    display: inline-flex;
+    flex: 1.4;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    font: 700 var(--wt-t2) / 1 var(--wt-font-ui);
+    text-decoration: none;
+    box-shadow: inset 0 0 0 1px var(--wt-edge-dark);
+  }
+  .wt-invitation[data-ground='dark'] .wt-invitation-more {
+    background: var(--wt-night);
+  }
+  .wt-invitation[data-ground='paper'] .wt-invitation-more {
+    box-shadow: inset 0 0 0 1.5px var(--wt-edge-paper);
+  }
+}
+
+/* ---- docked over my paused film, until it is sent ---- */
+.wt-dock {
+  position: absolute;
+  z-index: 4;
+  left: 24px;
+  bottom: calc(var(--wt-band-h) + var(--wt-bar-up) + var(--wt-safe-b) + 34px);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-sizing: border-box;
+  width: 372px;
+  max-height: calc(100dvh - var(--wt-band-h) - var(--wt-bar-up) - 50px);
+  color: var(--wt-on-dark);
+}
+/* what lies on a light frame of the film still reads */
+.wt-dock .wt-invitation-h .wt-kicker,
+.wt-dock .wt-invitation-x,
+.wt-dock .wt-invitation-more,
+.wt-dock .wt-invitation-qr p {
+  background: var(--wt-veil);
+  box-shadow: 0 0 0 4px var(--wt-veil);
+}
+.wt-dock-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--wt-night);
+  box-shadow: inset 0 0 0 1px var(--wt-edge-dark);
+  font: 600 var(--wt-t2) / 1.4 var(--wt-font-ui);
+}
+.wt-dock-note .wt-ic {
+  flex: none;
+  margin-top: 2px;
+  color: var(--wt-gold);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .wt-dock {
+    animation: wt-dock 0.45s cubic-bezier(0.215, 0.61, 0.355, 1) backwards;
+  }
+}
+@keyframes wt-dock {
+  from {
+    opacity: 0;
+    transform: translate(0, 120px) rotate(-3deg);
+  }
+}
+/* no room beside the Play button: over the picture's head */
+@media (max-width: 1023px) {
+  .wt-dock {
+    top: calc(env(safe-area-inset-top, 0px) + 12px);
+    bottom: auto;
+    left: 16px;
+    width: min(372px, calc(100vw - 32px));
+  }
+  /* shorter, to stay clear of it */
+  .wt-dock .wt-post {
+    height: 160px;
+  }
+  .wt-dock .wt-post-l {
+    top: 24px;
+    bottom: 20px;
+    gap: 3px;
+  }
+}
+/* a phone held sideways: the card alone; INVITE has the rest */
+@media (max-height: 560px) {
+  .wt-dock .wt-post {
+    height: 150px;
+  }
+  .wt-dock :is(.wt-invitation-row, .wt-invitation-ways, .wt-invitation-qr) {
+    display: none;
+  }
+}

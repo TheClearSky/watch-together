@@ -31,6 +31,23 @@
 .wt-stage:is([data-page='empty'], [data-page='share']) .wt-stage-page {
   background: var(--wt-night);
 }
+/* the start page, still lying over the room that was opened from it: in the place it had, over everything but what
+ * is being said (and the dialogs) */
+.wt-stage-page[data-cover] {
+  position: fixed;
+  z-index: 4;
+  inset: 0;
+  height: auto;
+  background: var(--wt-black);
+}
+.wt-stage:has(.wt-stage-page[data-cover]) .wt-lower-zone {
+  z-index: 6;
+}
+@media (max-width: 767px), (max-height: 747px), (pointer: coarse) {
+  .wt-stage-page[data-cover] {
+    padding-top: 44px;
+  }
+}
 /* the band is under the bar, so a notch is the band's business */
 .wt-stage .wt-bar--full {
   padding-bottom: 0;
@@ -213,6 +230,10 @@
 .wt-foot-act.wt-act {
   flex: none;
 }
+/* on my own, the way to a room stands where the count of people would: the line of names is gone there */
+.wt-band .wt-alone--narrow.wt-act {
+  display: none;
+}
 .wt-act[disabled] {
   cursor: default;
   text-decoration: none;
@@ -347,6 +368,13 @@
   align-items: center;
   gap: 6px;
 }
+/* a copy on its way */
+.wt-strip-copy {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
 .wt-strip-tabs.wt-tabs {
   flex: none;
   letter-spacing: 0.16em;
@@ -442,7 +470,7 @@
   background: var(--wt-night);
   color: var(--wt-on-dark);
 }
-.wt-invite-pop .wt-nightbox {
+.wt-invite-pop .wt-invitation {
   margin-bottom: 8px;
 }
 .wt-sheet.wt-stage-sheet {
@@ -614,8 +642,22 @@
   .wt-band-v {
     display: none;
   }
+  .wt-band .wt-alone--narrow.wt-act {
+    position: absolute;
+    top: 12px;
+    right: 16px;
+    display: inline-flex;
+    align-items: center;
+  }
 }
 @media (max-width: 767px) {
+  /* level with the line over the title, which may need the whole width */
+  .wt-band .wt-alone--narrow.wt-act {
+    top: 0;
+    align-items: flex-start;
+    min-height: 44px;
+    padding-top: 11px;
+  }
   .wt-band-kicker {
     left: 16px;
     right: 88px;

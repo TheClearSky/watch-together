@@ -133,6 +133,70 @@ describe('asking for control', () => {
   }, 20000);
 });
 
+describe('what the pages show of an ask', () => {
+  it('both sides count down from when it was asked; the same ask twice keeps its time', async () => {
+    const world = await makeWorld();
+    const pc = await world.add('Dev');
+    const phone = await world.add('Asha');
+    await room(pc, phone);
+    const shareId = share(pc);
+    await until(() => !!phone.shares.view(shareId), 'share seen');
+    const before = Date.now();
+    phone.shares.requestControl(shareId);
+    const askedAt = phone.shares.getSnapshot().controlPending.get(shareId)!;
+    expect(askedAt).toBeGreaterThanOrEqual(before);
+    await until(() => pc.shares.getSnapshot().mine[0]?.controlRequests.length === 1, 'request arrives');
+    const { since } = pc.shares.getSnapshot().mine[0].controlRequests[0];
+    expect(since).toBeGreaterThanOrEqual(askedAt);
+    await sleep(30);
+    const handle = (pc.shares as unknown as { onShareMessage(data: unknown, peerId: string): void }).onShareMessage.bind(pc.shares);
+    handle({ t: 'control-request', shareId }, pc.session.routeTo(phone.id)[0]);
+    expect(pc.shares.getSnapshot().mine[0].controlRequests).toEqual([{ memberId: phone.id, name: 'Asha', since }]);
+    await until(() => phone.shares.getSnapshot().controlEnds.get(shareId)?.why === 'unanswered', 'time is up', 4000);
+    await leaveAll(pc, phone);
+  }, 20000);
+
+  it('two ask: the one who gets it ends both asks, and the other is told', async () => {
+    const world = await makeWorld();
+    const pc = await world.add('Dev');
+    const phone = await world.add('Asha');
+    const tablet = await world.add('Ravi');
+    await room(pc, phone, tablet);
+    const shareId = share(pc);
+    await until(() => !!phone.shares.view(shareId) && !!tablet.shares.view(shareId), 'share seen');
+    phone.shares.requestControl(shareId);
+    tablet.shares.requestControl(shareId);
+    await until(() => pc.shares.getSnapshot().mine[0]?.controlRequests.length === 2, 'both arrive');
+    pc.shares.grantControl(shareId, phone.id);
+    expect(pc.shares.getSnapshot().mine[0].controlRequests).toEqual([]);
+    await until(() => phone.shares.hasControl(shareId), 'Asha has it');
+    await until(() => tablet.shares.getSnapshot().controlEnds.get(shareId)?.why === 'refused', 'Ravi is told');
+    expect(tablet.shares.view(shareId)?.controller).toBe(phone.id);
+    expect(phone.shares.getSnapshot().controlEnds.has(shareId)).toBe(false);
+    // Taken back: she is told, without a note about an ask.
+    pc.shares.grantControl(shareId, null);
+    await until(() => phone.shares.getSnapshot().controlEnds.get(shareId)?.why === 'returned', 'Asha is told');
+    expect(phone.shares.getSnapshot().controlNotes.has(shareId)).toBe(false);
+    phone.shares.clearControlNote(shareId);
+    expect(phone.shares.getSnapshot().controlEnds.size).toBe(0);
+    await leaveAll(pc, phone, tablet);
+  }, 30000);
+
+  it('the end of the share ends the ask', async () => {
+    const world = await makeWorld();
+    const pc = await world.add('Dev');
+    const phone = await world.add('Asha');
+    await room(pc, phone);
+    const shareId = share(pc);
+    await until(() => !!phone.shares.view(shareId), 'share seen');
+    phone.shares.requestControl(shareId);
+    pc.shares.stopShare(shareId);
+    await until(() => phone.shares.view(shareId)?.ended !== false, 'ended');
+    expect(phone.shares.getSnapshot().controlPending.size + phone.shares.getSnapshot().controlEnds.size).toBe(0);
+    await leaveAll(pc, phone);
+  }, 20000);
+});
+
 describe('a controller who goes away', () => {
   it('loses control at once when they leave the room', async () => {
     const world = await makeWorld();

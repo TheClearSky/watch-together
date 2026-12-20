@@ -5,13 +5,15 @@ type RecentFilm = { id: string; name: string; detail: string };
 
 type RecentFilmsProps = {
   films: readonly RecentFilm[];
+  /** The line over them: what a click does here. */
+  title: string;
   onOpen(id: string): void;
   /** Only where the browser can link folders. */
   onLinkFolder?: () => void;
 };
 
 /** The films watched last, newest first; before there are any, the way to a whole folder of them. */
-function RecentFilms({ films, onOpen, onLinkFolder }: RecentFilmsProps) {
+function RecentFilms({ films, title: heading, onOpen, onLinkFolder }: RecentFilmsProps) {
   if (films.length === 0) {
     if (!onLinkFolder) return null;
     return (
@@ -26,8 +28,7 @@ function RecentFilms({ films, onOpen, onLinkFolder }: RecentFilmsProps) {
   return (
     <section className="st-recent" aria-labelledby="start-recent">
       <Kicker as="h2" id="start-recent">
-        <span className="st-wide">Recently watched · Click to show it tonight</span>
-        <span className="st-narrow">Recent · Tap to show it tonight</span>
+        {heading}
       </Kicker>
       <ul className="st-cards">
         {films.slice(0, 6).map((film) => {

@@ -15,7 +15,7 @@ const SELECTORS = {
   stage: '[data-band]',
   headerLibrary: '[data-wt="library"]',
   headerWelcome: '[data-wt="welcome"]',
-  headerOpen: '[data-wt="open-video"], [data-wt="pick-film"]',
+  headerOpen: '[data-wt="open-video"], [data-wt="pick-film"], [data-wt="show-film"]',
   headerFilm: '[data-wt="film-title"], [data-wt="open-films"]',
   headerRoom: '[data-wt="people"]',
   roomLabel: '[data-wt="room"]',
@@ -61,6 +61,9 @@ const SELECTORS = {
   shareRadios: '#content [role="radiogroup"][aria-label="Source"] [role="radio"]',
   contentButtons: '#content button',
   saveCopy: '[data-wt="save-copy"]',
+  askRemote: '[data-wt="ask-control"]',
+  askRemoteCancel: '[data-wt="ask-cancel"]',
+  haveRemote: '[data-wt="has-control"]',
 } as const;
 
 type SelectorName = keyof typeof SELECTORS;

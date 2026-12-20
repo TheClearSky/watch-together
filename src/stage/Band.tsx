@@ -18,6 +18,10 @@ type BandView = {
   onTakeBack?: () => void;
   /** People at the door, waiting for my answer. */
   knocks: number;
+  /** People in the room who wait for my answer: the remote, a copy. */
+  asks: number;
+  /** A copy on its way, for the strip. */
+  copying: { label: string; percent: number } | null;
   unread: number;
   /** How many stream MY film on screen; null when I am not showing it. */
   viewers: number | null;
@@ -25,8 +29,8 @@ type BandView = {
   clock: FilmClock | null;
   /** On someone else's film: what I can do with it. */
   aside?: ReactNode;
-  /** Without a room: the way to one. */
-  alone?: { label: string; run(): void };
+  /** Without a room: the way to one. `busy`: it is being opened. */
+  alone?: { label: string; busy?: boolean; run(): void };
 };
 
 type BandProps = {
@@ -40,7 +44,19 @@ type BandProps = {
   credsRef: Ref<HTMLDivElement>;
   /** People asking for something, printed under the line of names. */
   requests: ReactNode;
+  /** The invitation lies on the film already: INVITE puts it away. */
+  inviteOut: boolean;
+  onInviteAway(): void;
 };
+
+/** On my own film without a room: the one way on that matters. */
+function Alone({ alone, className }: { alone: NonNullable<BandView['alone']>; className?: string }) {
+  return (
+    <Button variant='act' cap iconAfter='chevr' data-wt='to-the-door' className={cx('wt-foot-act wt-alone', className)} disabled={alone.busy} aria-busy={alone.busy || undefined} onClick={alone.run}>
+      {alone.label}
+    </Button>
+  );
+}
 
 function Count({ n, label, hook }: { n: number; label: string; hook?: string }) {
   if (n <= 0) return null;
@@ -49,6 +65,12 @@ function Count({ n, label, hook }: { n: number; label: string; hook?: string }) 
       {n}
     </span>
   );
+}
+
+/** Everyone who waits for my answer. */
+function AsksCount({ view }: { view: BandView }) {
+  const { knocks, asks } = view;
+  return <Count n={knocks + asks} label={asks === 0 ? 'at the door' : 'waiting for your answer'} hook={knocks > 0 ? 'knocks' : 'asks'} />;
 }
 
 function HereCount({ here, clock }: { here: number; clock: FilmClock | null }) {
@@ -66,7 +88,7 @@ function HereCount({ here, clock }: { here: number; clock: FilmClock | null }) {
 }
 
 /** The paper band under the film: what is on, who is here, and every way on from it. */
-function Band({ view, folded, ref, anchors, sheet, onSheet, credsRef, requests }: BandProps) {
+function Band({ view, folded, ref, anchors, sheet, onSheet, credsRef, requests, inviteOut, onInviteAway }: BandProps) {
   const title = usePopover(POPOVER.title);
   const invite = usePopover(POPOVER.invite);
   const chat = usePopover(POPOVER.chat);
@@ -106,12 +128,12 @@ function Band({ view, folded, ref, anchors, sheet, onSheet, credsRef, requests }
           <Tabs label={inRoom ? 'Room' : 'Film'} layout='band' className='wt-band-tabs'>
             {inRoom && (
               <>
-                <Tab ref={anchors.invite} data-wt='invite' on={invite.open} {...popoverAnchorProps(POPOVER.invite, invite.open)} onClick={invite.toggle}>
+                <Tab ref={anchors.invite} data-wt='invite' on={invite.open || inviteOut} {...popoverAnchorProps(POPOVER.invite, invite.open)} onClick={inviteOut ? onInviteAway : invite.toggle}>
                   INVITE
                 </Tab>
                 <Tab data-wt='people' on={sheet === 'room'} aria-haspopup='dialog' onClick={() => onSheet('room')}>
                   PEOPLE
-                  <Count n={view.knocks} label='at the door' hook='knocks' />
+                  <AsksCount view={view} />
                 </Tab>
                 <Tab ref={anchors.chat} data-wt='chat' data-part='chat' on={chat.open} {...popoverAnchorProps(POPOVER.chat, chat.open)} onClick={chat.toggle}>
                   CHAT
@@ -143,15 +165,12 @@ function Band({ view, folded, ref, anchors, sheet, onSheet, credsRef, requests }
                   </Kicker>
                 </>
               )}
-              {view.alone && (
-                <Button variant='act' cap data-wt='to-the-door' className='wt-foot-act' onClick={view.alone.run}>
-                  {view.alone.label}
-                </Button>
-              )}
+              {view.alone && <Alone alone={view.alone} />}
             </span>
           </div>
           {requests}
         </div>
+        {view.alone && <Alone alone={view.alone} className='wt-alone--narrow' />}
         {inRoom && (
           <>
             <i className='wt-band-v' aria-hidden='true' />
@@ -175,5 +194,5 @@ function Band({ view, folded, ref, anchors, sheet, onSheet, credsRef, requests }
   );
 }
 
-export { Band, Count };
+export { AsksCount, Band, Count };
 export type { BandView };

@@ -8,6 +8,8 @@ type ActionRowProps = {
   ready: boolean;
   /** The room name on the card is valid. */
   canStart: boolean;
+  /** A picked film is being opened, and its room. */
+  filmComing: boolean;
   action: DoorAction;
   onPickFilm(): void;
   onStartWithoutFilm(): void;
@@ -17,7 +19,7 @@ type ActionRowProps = {
 };
 
 /** What you can do tonight: pick a film, open the room first, watch alone, or join someone. */
-function ActionRow({ ready, canStart, action, onPickFilm, onStartWithoutFilm, onWatchAlone, onJoin, onHowItWorks }: ActionRowProps) {
+function ActionRow({ ready, canStart, filmComing, action, onPickFilm, onStartWithoutFilm, onWatchAlone, onJoin, onHowItWorks }: ActionRowProps) {
   const { pending, failure } = action;
   const [joinText, setJoinText] = useState('');
   // Phones fold the join field behind "Join by link"; wide pages always show it.
@@ -31,7 +33,7 @@ function ActionRow({ ready, canStart, action, onPickFilm, onStartWithoutFilm, on
   return (
     <div className="st-acts">
       <div className="st-row" data-join-open={joinOpen || undefined}>
-        <Button variant="gold" icon="projector" className="st-pick" data-tour="open-file" data-wt="pick-film" onClick={onPickFilm}>
+        <Button variant="gold" icon="projector" className="st-pick" data-tour="open-file" data-wt="pick-film" disabled={starting} aria-busy={filmComing || undefined} onClick={onPickFilm}>
           Pick a film…
         </Button>
         <Button
@@ -39,7 +41,7 @@ function ActionRow({ ready, canStart, action, onPickFilm, onStartWithoutFilm, on
           className="st-start"
           data-tour="start-room"
           data-wt="start"
-          disabled={!ready || !canStart || pending !== null}
+          disabled={!ready || !canStart || filmComing || pending !== null}
           aria-busy={!ready || starting || undefined}
           onClick={onStartWithoutFilm}
         >
@@ -83,7 +85,7 @@ function ActionRow({ ready, canStart, action, onPickFilm, onStartWithoutFilm, on
             spellCheck={false}
             onChange={(event) => setJoinText(event.currentTarget.value)}
           />
-          <Button type="submit" variant="dark" data-tour="join-submit" data-wt="join-submit" disabled={!ready || !joinCode || pending !== null} aria-busy={pending === 'join' || undefined}>
+          <Button type="submit" variant="dark" data-tour="join-submit" data-wt="join-submit" disabled={!ready || !joinCode || filmComing || pending !== null} aria-busy={pending === 'join' || undefined}>
             {pending === 'join' && <i className="st-busy" aria-hidden="true" />}
             {pending === 'join' ? 'Joining…' : 'Join'}
           </Button>

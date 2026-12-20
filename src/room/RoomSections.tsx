@@ -1,33 +1,25 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { ShareController } from '../share/shareController';
-import type { Downloads } from '../transfer/downloads';
-import { TransferRow } from '../transfer/TransferRow';
 import { Avatar } from '../social/Avatar';
 import type { RoomChat } from './chat';
 
 const SMALL_BUTTON =
   'cursor-pointer rounded px-2 py-1 text-[12px] hover:bg-secondary-dark-gray disabled:cursor-default disabled:opacity-40 pointer-coarse:px-3 pointer-coarse:py-2 pointer-coarse:text-[14px]';
 const SECTION_TITLE = 'mb-2 text-[11px] font-semibold tracking-[0.12em] text-primary-light-gray uppercase';
-const noop = () => () => {};
-const emptyTransfers = () => [] as const;
 
 /** What is being shared in the room, and my own shares with their controls. */
 function SharesSection({
   shares,
-  downloads,
   nameOf,
   onWatch,
   onGoToTab,
 }: {
   shares: ShareController;
-  downloads?: Downloads | null;
   nameOf(memberId: string): string;
   onWatch(shareId: string): void;
   onGoToTab(tabId: string): void;
 }) {
   const snapshot = useSyncExternalStore(shares.subscribe, shares.getSnapshot);
-  const transfers = useSyncExternalStore(downloads?.subscribe ?? noop, downloads?.getSnapshot ?? emptyTransfers);
-  const outgoing = transfers.filter((transfer) => transfer.direction === 'out');
   return (
     <>
       {snapshot.mine.length > 0 && (
@@ -55,27 +47,6 @@ function SharesSection({
                     Stop sharing
                   </button>
                 </div>
-                {outgoing
-                  .filter((transfer) => transfer.shareId === share.shareId)
-                  .map((transfer) => (
-                    <TransferRow key={transfer.id} transfer={transfer} downloads={downloads!} />
-                  ))}
-                {share.controlRequests.map((request) => (
-                  <div key={request.memberId} className='flex items-center gap-2 rounded bg-status-warning/10 px-2 py-1'>
-                    <span className='flex-1'>✋ {request.name} asks for control</span>
-                    <button type='button' data-wt='control-no' className={SMALL_BUTTON} onClick={() => shares.denyControl(share.shareId, request.memberId)}>
-                      No
-                    </button>
-                    <button
-                      type='button'
-                      data-wt='control-allow'
-                      className={`${SMALL_BUTTON} bg-accent text-primary-black`}
-                      onClick={() => shares.grantControl(share.shareId, request.memberId)}
-                    >
-                      Allow
-                    </button>
-                  </div>
-                ))}
               </li>
             ))}
           </ul>

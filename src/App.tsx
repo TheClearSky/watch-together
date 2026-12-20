@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useParams } from "react-router";
 import {
   canLinkFolders,
@@ -31,26 +31,40 @@ import { LibraryPane } from "./library/LibraryPane";
 import { createVideoWorkspace } from "./library/videoWorkspace";
 import { ShowControls } from "./player/ShowControls";
 import { VideoPlayer } from "./player/VideoPlayer";
-import { rememberAvatar, rememberName } from "./room/useRoom";
+import { getRoomSession, rememberAvatar, rememberName } from "./room/useRoom";
 import { avatarSeed } from "./social/Avatar";
 import { stageTheme } from "./theme/stageTheme";
 import { StartPage } from "./start/StartPage";
+import type { DoorHandle } from "./start/StartPage";
+import { FilmFirstLine, filmWords } from "./start/FilmFirstLine";
+import type { FilmWay } from "./start/FilmFirstLine";
+import { isUnderWay } from "./start/filmFirst";
+import { filmLabel } from "./start/filmLabel";
+import { RecentFilms } from "./start/RecentFilms";
+import { useFilmFirst } from "./start/useFilmFirst";
+import type { AppFilm } from "./start/useFilmFirst";
+import { useRecentRooms } from "./start/useRecentRooms";
 import { ConnectionSettings } from "./room/ConnectionSettings";
+import type { Ask } from "./requests/model";
+import { useLines } from "./requests/useLines";
 import { useRequests } from "./requests/useRequests";
+import { useRemote } from "./remote/useRemote";
 import { RoomPanel } from "./room/RoomPanel";
 import { ChatSection, SharesSection } from "./room/RoomSections";
 import { ShareTab } from "./share/ShareTab";
-import { InviteShare } from "./social/InviteShare";
+import { Invitation } from "./invite/Invitation";
+import { InviteDock, useInvitationOut } from "./invite/InviteDock";
 import type { BandView } from "./stage/Band";
 import { bandWords, lineOfNames } from "./stage/bandModel";
 import type { FilmActions } from "./stage/FilmMenu";
+import { EmptyStage } from "./stage/EmptyStage";
 import { MoreSheet } from "./stage/MoreSheet";
 import type { MoreItem } from "./stage/MoreSheet";
 import { Stage } from "./stage/Stage";
 import { POPOVER, useStage } from "./stage/useStage";
 import { Button, Icon, popovers } from "./ui";
-import { TransferRow } from "./transfer/TransferRow";
-import { canShare, normalizeRoomCode } from "@theclearsky/easy-peer-room";
+import { useCopies } from "./transfer/useCopies";
+import { canShare, newRoomCode, normalizeRoomCode } from "@theclearsky/easy-peer-room";
 import { useWakeLock } from "./room/useWakeLock";
 import { isTouchDevice } from "./player/fullscreen";
 import type { TutorialContext } from "./tutorials/context";
@@ -63,6 +77,10 @@ const NARROW_QUERY = "(max-width: 767px)";
 /** A second click within this long is still the same double click: a sheet
  *  that closed on the first would let the second one land on the film. */
 const DOUBLE_CLICK_MS = 260;
+
+/** After a film on its own became a room, the invitation stays up this long
+ *  even while the film plays on. */
+const INVITE_MS = 12_000;
 
 function App() {
   const { code: linkCode } = useParams();
@@ -132,11 +150,11 @@ function App() {
     profile: { name: string; avatar: number },
     code: string,
   ) => {
-    if (!room) throw new Error("still getting ready, try again in a moment");
+    const session = await getRoomSession();
     rememberName(profile.name);
     rememberAvatar(profile.avatar);
-    await room.rename(profile.name, profile.avatar);
-    await room.create(code);
+    await session.rename(profile.name, profile.avatar);
+    await session.create(code);
   };
   const joinRoom = async (
     profile: { name: string; avatar: number },
@@ -165,8 +183,7 @@ function App() {
           .filter((p) => p?.kind === "opened")
           .map((p) => p!.key),
       );
-      for (const id of openedFiles.ids())
-        if (!keep.has(id)) void openedFiles.forget(id);
+      openedFiles.forgetLeftovers(keep);
     });
     return () => {
       cancelled = true;
@@ -180,6 +197,38 @@ function App() {
 
   // Both pickers need the click's user activation: call them FIRST.
   const openVideoFile = () => void openedFiles.pick().then(openIds);
+  const openFilm = async ({ tabId: id, behind = [] }: AppFilm) => {
+    for (const other of behind) await workspace.openTab(other);
+    const tab = parseTabId(id);
+    if (workspace.getSnapshot().tabs.active !== id) {
+      if (tab?.kind === "file") await workspace.openFile(tab.key);
+      else await workspace.openTab(id);
+    }
+    stage.closeSheet();
+  };
+  /** A file just picked or dropped, as a film to show. */
+  const openedFilm = (id: string): AppFilm => {
+    const { name, size } = openedFiles.get(id)!;
+    return {
+      tabId: tabId("opened", id),
+      name,
+      resumeKey: `opened:${name}:${size}`,
+      read: async () => {
+        const file = openedFiles.get(id)?.file;
+        if (!file) throw new Error("it needs to be picked again");
+        return file;
+      },
+    };
+  };
+  /** Several at once: the first is tonight's film, the others open behind it. */
+  const tonightsFilm = (ids: string[]): AppFilm | null =>
+    ids.length === 0 ? null : { ...openedFilm(ids[0]), behind: ids.slice(1).map((id) => tabId("opened", id)) };
+  const libraryFilm = (id: string): AppFilm => ({
+    tabId: tabId("file", id),
+    name: tree.nodes[id].name,
+    resumeKey: pathOf(tree, id).join("/"),
+    read: () => library.getFile(id),
+  });
   const linkFolder = async () => {
     // Read-only or read & write? (The owner: "even that should ask, when
     // clicking link folder".) The picker then runs from the dialog button's
@@ -258,6 +307,68 @@ function App() {
     fullscreenTarget: document.body,
     subtitleLift: stage.subtitleLift,
   });
+  // ── film first: a picked film opens its room ──────────────────────────
+  const door = useRef<DoorHandle>(null);
+  const filmFirst = useFilmFirst({
+    session: getRoomSession,
+    createRoom: () => {
+      const card = door.current?.values();
+      const me = roomSnapshot?.me;
+      const profile = card?.profile ?? { name: me?.name ?? "Guest", avatar: me?.avatar ?? 0 };
+      return createRoom(profile, card?.code ?? newRoomCode());
+    },
+    openFilm,
+    activeSource,
+    elementOf: (id) => elements.current.get(id) ?? null,
+    share: startSharing,
+    onFilm: page === "video",
+    inRoom,
+    paper: stage.sizes,
+  });
+  const filmComing = filmFirst.state;
+  const alone = inRoom && roomSnapshot?.online.size === 1;
+  const invitation = useInvitationOut(inRoom ? (roomSnapshot?.code ?? null) : null, alone);
+  const pickFilm = (origin: "start" | "room") =>
+    void filmFirst.pick(origin, async () => tonightsFilm(await openedFiles.pick()));
+  /** The film in hand, without a room. */
+  const watchAlone = () => {
+    if (filmComing.step === "idle") return;
+    const { film } = filmComing;
+    filmFirst.cancel();
+    void openFilm(film as AppFilm);
+  };
+  const onFilmWay = (way: FilmWay) => {
+    if (way === "cancel") filmFirst.cancel();
+    else if (way === "retry") filmFirst.retry();
+    else if (way === "another") pickFilm(inRoom ? "room" : "start");
+    else watchAlone();
+  };
+  const makeItARoom = () => {
+    if (!activeSource) return goToTicket();
+    const source = activeSource;
+    filmFirst.show({ tabId: source.tabId, name: source.title, read: async () => source.file }, "film");
+  };
+  // The invitation comes up with the room, over a film that may be playing.
+  const { wake } = stage;
+  const becameRoom = filmComing.step === "shown" && filmComing.origin === "film";
+  useEffect(() => {
+    if (becameRoom) wake(INVITE_MS);
+  }, [becameRoom, wake]);
+  // The pages without a film print what went wrong themselves; over a film it
+  // is a notice. (Not being allowed to show films has been said already.)
+  const trouble = filmComing.step === "failed" && page !== "welcome" ? filmComing.why : null;
+  const troubleWords = trouble && trouble.kind !== "not-allowed" ? filmWords(filmComing)!.text : null;
+  const { cancel: dropFilmFirst, retry: retryFilmFirst } = filmFirst;
+  useEffect(() => {
+    if (!trouble) return;
+    if (!troubleWords) {
+      dropFilmFirst();
+      return;
+    }
+    const id = toaster.show({ message: troubleWords, action: { label: "Try again", run: retryFilmFirst } });
+    return () => toaster.dismiss(id);
+  }, [trouble, troubleWords, dropFilmFirst, retryFilmFirst]);
+  const { rooms: recentRooms, forget: forgetRoom } = useRecentRooms(roomSnapshot);
   useNotices({
     room,
     roomSnapshot,
@@ -265,9 +376,27 @@ function App() {
     workspace,
     watchingShare: active?.kind === "share" ? active.key : null,
   });
+  // ── the remote and copies: asked of me, and asked by me ───────────────
+  const remote = useRemote({
+    room,
+    roomSnapshot,
+    shares,
+    snapshot: shareSnapshot,
+    watching: page === "share" && active ? active.key : null,
+    activeTabId,
+  });
+  const copies = useCopies({ room, features, library, workspace: app.workspace });
+  const others = useMemo(() => [...remote.asks, ...copies.asks], [remote.asks, copies.asks]);
+  const answerAsk = ({ kind, about, from }: Ask, yes: boolean) => {
+    if (kind === "remote") return yes ? shares?.grantControl(about!, from) : shares?.denyControl(about!, from);
+    return yes ? downloads?.accept(about!) : downloads?.decline(about!);
+  };
+  const lines = useLines([...remote.lines, ...copies.lines]);
   const requests = useRequests({
     session: room,
     snapshot: roomSnapshot,
+    others,
+    onAnswer: (ask, yes) => void answerAsk(ask, yes),
     onSettled: (message) => toaster.show({ message }),
   });
 
@@ -295,6 +424,7 @@ function App() {
       subtitles={source.subtitles}
       onNext={source.onNext}
       barSlots={{ left: shareControls(source) }}
+      startLabel={alone && shareOf(source.tabId) ? "Start when your people are in" : undefined}
       {...onStage(source.tabId)}
       onElement={(element) => {
         elements.current.set(source.tabId, element);
@@ -313,38 +443,40 @@ function App() {
     />
   );
 
+  const recentFilms = snapshot.recentFiles
+    .filter((id) => tree.nodes[id])
+    .map((id) => ({
+      id,
+      name: tree.nodes[id].name,
+      detail: pathOf(tree, id).slice(0, -1).join("/"),
+    }));
   const welcome = (
     <StartPage
+      ref={door}
       session={room}
       snapshot={roomSnapshot}
       inviteCode={roomStatus === "idle" ? inviteCode : null}
       onDismissInvite={() => setInviteCode(null)}
-      onPickFilm={openVideoFile}
-      onWatchAlone={openVideoFile}
+      onPickFilm={() => pickFilm("start")}
+      film={filmFirst.covered && filmComing.step === "shown" ? { ...filmComing, step: "sharing", slow: false } : filmComing}
+      onFilmWay={onFilmWay}
+      onWatchAlone={() => {
+        filmFirst.cancel();
+        openVideoFile();
+      }}
       onStartRoom={(profile, code) => createRoom(profile, code)}
       onJoin={(profile, code) => joinRoom(profile, code)}
       onOpenRoom={() => stage.openSheet("room")}
       onOpenConnection={() => setConnectionOpen(true)}
-      shares={shareSnapshot.shares
-        .filter((share) => !share.ended)
-        .map((share) => ({
-          shareId: share.shareId,
-          title: share.title,
-          sharerName: share.sharerName,
-          sharerSeed: avatarSeed(room?.avatarOf(share.sharer), share.sharer),
-        }))}
-      onWatch={(shareId) => void workspace.openTab(tabId("share", shareId))}
       onLinkFolder={() => void linkFolder()}
       canLinkFolders={canLinkFolders()}
-      recent={snapshot.recentFiles
-        .filter((id) => tree.nodes[id])
-        .map((id) => ({
-          id,
-          name: tree.nodes[id].name,
-          detail: pathOf(tree, id).slice(0, -1).join("/"),
-        }))}
-      onOpenRecent={(id) => void workspace.openFile(id)}
-      onNotice={(message) => toaster.show({ message })}
+      recentRooms={recentRooms}
+      onForgetRoom={forgetRoom}
+      recent={recentFilms}
+      onOpenRecent={(id, alone) => {
+        if (alone) void workspace.openFile(id);
+        else filmFirst.show(libraryFilm(id), "start");
+      }}
     />
   );
 
@@ -368,7 +500,7 @@ function App() {
       (transfer) =>
         transfer.direction === "in" &&
         transfer.shareId === shareId &&
-        (transfer.status === "asking" || transfer.status === "transferring"),
+        (transfer.status === "asking" || transfer.status === "transferring" || transfer.status === "saving"),
     );
   const saveCopy =
     active?.kind === "share" && downloads && shares?.view(active.key)?.ended === false
@@ -378,8 +510,56 @@ function App() {
         }
       : undefined;
 
+  // ── the invitation: on the empty stage, over my film, behind INVITE ───
+  const isOwner = tutorialContext.isOwner;
+  const invite =
+    inRoom && roomSnapshot?.code && roomSnapshot.link
+      ? {
+          invite: { code: roomSnapshot.code, link: roomSnapshot.link, from: roomSnapshot.me.name },
+          seed: avatarSeed(roomSnapshot.me.avatar, roomSnapshot.me.memberId),
+          owner: isOwner,
+          onSent: invitation.sent,
+          onNotice: (message: string) => void toaster.show({ message }),
+        }
+      : null;
+  const filmLine = filmWords(filmComing);
+  const myShare = shareSnapshot.mine[0] ?? null;
+  const emptyStage = roomSnapshot?.room && (
+    <EmptyStage
+      owner={isOwner}
+      ownerName={room?.nameOf(roomSnapshot.room.owner) ?? "The host"}
+      sharers={shareSnapshot.shares.filter((share) => !share.ended).map((share) => share.sharerName)}
+      mine={myShare?.title ?? null}
+      shares={shareSnapshot.shares
+        .filter((share) => !share.ended)
+        .map((share) => ({
+          shareId: share.shareId,
+          title: share.title,
+          sharerName: share.sharerName,
+          sharerSeed: avatarSeed(room?.avatarOf(share.sharer), share.sharer),
+        }))}
+      onWatch={(shareId) => void workspace.openTab(tabId("share", shareId))}
+      onBack={() => myShare && void workspace.activateTab(myShare.tabId)}
+      onPick={isOwner ? () => pickFilm("room") : openVideoFile}
+      busy={isUnderWay(filmComing)}
+      film={filmLine && <FilmFirstLine words={filmLine} onWay={onFilmWay} />}
+      invitation={invite && <Invitation {...invite} ground="dark" heading />}
+      recent={
+        <div className="st-recents">
+          <RecentFilms
+            films={recentFilms}
+            title={isOwner ? "Recently watched · Click to show it to the room" : "Recently watched · Click to open it for yourself"}
+            onOpen={(id) => (isOwner ? filmFirst.show(libraryFilm(id), "room") : void workspace.openFile(id))}
+            onLinkFolder={canLinkFolders() ? () => void linkFolder() : undefined}
+          />
+        </div>
+      }
+    />
+  );
+
   let content;
-  if (page === "welcome") content = welcome;
+  if (filmFirst.covered) content = welcome;
+  else if (page === "welcome") content = inRoom ? emptyStage : welcome;
   else if (activeSource)
     content = null; // rendered by the player list below
   else if (active?.kind === "share" && shares) {
@@ -395,23 +575,7 @@ function App() {
         onVolumeChange={changeVolume}
         remoteSubtitles={subtitleRelay?.subtitlesFor(active.key) ?? null}
         onRequestSubtitles={() => subtitleRelay?.request(active.key)}
-        extraControls={
-          downloads &&
-          transfers
-            .filter(
-              (transfer) =>
-                transfer.direction === "in" && transfer.shareId === active.key,
-            )
-            .slice(-1)
-            .map((transfer) => (
-              <TransferRow
-                key={transfer.id}
-                transfer={transfer}
-                downloads={downloads}
-                compact
-              />
-            ))
-        }
+        remote={remote.button}
         stage={onStage(activeTabId!)}
         shown={!stage.folded}
       />
@@ -500,7 +664,9 @@ function App() {
         onTakeBack: mine?.controller
           ? () => shares?.grantControl(mine.shareId, null)
           : undefined,
-        knocks: requests.all.length,
+        knocks: requests.all.filter((ask) => ask.kind === "door").length,
+        asks: requests.all.filter((ask) => ask.kind !== "door").length,
+        copying: copies.print,
         unread: chatSnapshot.unread,
         viewers: mine ? mine.streamViewers : null,
         clock: !activeTabId || page === "welcome" || page === "empty"
@@ -538,7 +704,11 @@ function App() {
         ),
         alone: inRoom
           ? undefined
-          : { label: roomStatus === "idle" || roomStatus === "connecting" ? "Start a room" : "Back to the door", run: goToTicket },
+          : filmComing.step === "opening" && filmComing.origin === "film"
+            ? { label: "Opening the room…", busy: true, run: makeItARoom }
+            : roomStatus !== "idle" && roomStatus !== "connecting"
+              ? { label: "Back to the door", run: goToTicket }
+              : { label: activeSource ? "Make it a room" : "Start a room", run: makeItARoom },
       }
     : null;
 
@@ -648,7 +818,6 @@ function App() {
         shares && (
           <SharesSection
             shares={shares}
-            downloads={downloads}
             nameOf={(memberId) => room.nameOf(memberId)}
             onWatch={(shareId) => {
               void workspace.openTab(tabId("share", shareId));
@@ -699,6 +868,8 @@ function App() {
     { icon: "book", label: "Tutorials", run: () => { closeSheet(); popovers.open(POPOVER.tutorials); } },
   ];
 
+  /** On the start card: a film dropped here opens a room, like a picked one. */
+  const filmFirstHere = mode === "start";
   return (
     <FolderThemeProvider theme={stageTheme}>
       <Stage
@@ -708,19 +879,26 @@ function App() {
         band={band}
         films={films}
         requests={requests}
+        lines={lines}
         tutorials={tutorialContext}
-        invite={
-          code && roomSnapshot?.link ? (
-            <div className="wt-nightbox">
-              <InviteShare
-                code={code}
-                link={roomSnapshot.link}
-                from={roomSnapshot.me.name}
-                onNotice={(message) => toaster.show({ message })}
-              />
-            </div>
+        invite={invite && <Invitation {...invite} ground="paper" />}
+        dock={
+          invite && invitation.out && mine && page === "video" ? (
+            <InviteDock
+              note={
+                filmComing.step === "shown" && !filmComing.streams
+                  ? `This browser can’t stream the film to others. Friends will need their own copy of ${filmLabel(mine.title).title}.`
+                  : undefined
+              }
+              onPutAway={invitation.putAway}
+            >
+              <Invitation {...invite} ground="dark" heading onPutAway={invitation.putAway} />
+            </InviteDock>
           ) : null
         }
+        onDockAway={invitation.putAway}
+        covered={filmFirst.covered}
+        dropWords={filmFirstHere ? "Drop a film to show it tonight" : "Drop a film to open it"}
         chat={
           chat && inRoom ? (
             <ChatSection
@@ -740,7 +918,10 @@ function App() {
               toaster.show({ message: "Only video files can be opened." });
               return;
             }
-            await openIds(await openedFiles.add(items));
+            const ids = await openedFiles.add(items);
+            const film = filmFirstHere ? tonightsFilm(ids) : null;
+            if (film) filmFirst.show(film, "start");
+            else await openIds(ids);
           })
         }
         dialogs={
@@ -755,7 +936,9 @@ function App() {
           </>
         }
       >
-        <div className="wt-stage-page">{content}</div>
+        <div className="wt-stage-page" data-cover={filmFirst.covered || undefined} inert={filmFirst.covered}>
+          {content}
+        </div>
         {playerSources.map((source) => (
           <div
             key={source.tabId}

@@ -1,0 +1,93 @@
+/* A room with no film on screen. Wide: the way to a film beside the invitation, the recent films under both. The page
+ * itself (ground, container, cards) is the start page's, see start.css. */
+
+.wt-empty-in {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 372px;
+  align-content: start;
+  gap: 0 72px;
+  box-sizing: border-box;
+  min-height: 100%;
+  padding: clamp(24px, (100cqh - 480px) / 2, 120px) 0 24px;
+}
+.wt-empty-pick {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+}
+.wt-empty-pick .wt-empty-t {
+  color: var(--wt-on-dark);
+  overflow-wrap: anywhere;
+  transform-origin: 0 50%;
+  text-wrap: balance;
+}
+.wt-empty-pick p {
+  max-width: 60ch;
+  color: var(--wt-muted);
+}
+/* level with the line over the title */
+.wt-empty-invite .wt-invitation-h {
+  min-height: 0;
+  margin-bottom: 12px;
+}
+.st-page .wt-empty-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 16px;
+}
+.st-page .wt-empty-shows {
+  display: grid;
+  gap: 12px;
+  width: min(460px, 100%);
+  margin-top: 12px;
+}
+.wt-empty .st-film {
+  margin-top: 4px;
+}
+.wt-empty .st-recents {
+  grid-column: 1 / -1;
+  margin-top: 44px;
+}
+.st-page .wt-empty-keep {
+  display: none;
+  color: var(--wt-muted);
+  font-size: var(--wt-t2);
+}
+@media (pointer: coarse) {
+  .st-page .wt-empty-keep {
+    display: block;
+    grid-column: 1 / -1;
+    margin-top: 20px;
+  }
+}
+@container start (max-width: 1009px) {
+  .wt-empty-in {
+    gap: 0 36px;
+  }
+}
+@container start (max-width: 819px) {
+  .wt-empty-in {
+    grid-template-columns: minmax(0, 1fr);
+    padding-top: 24px;
+  }
+  .wt-empty-invite {
+    margin-top: 32px;
+    width: min(420px, 100%);
+  }
+}
+@container start (max-width: 719px) {
+  .st-page .wt-empty-acts {
+    width: 100%;
+  }
+  .wt-empty-acts > .wt-btn {
+    flex: 1 1 100%;
+    min-height: 52px;
+  }
+  .wt-empty .st-recents {
+    margin-top: 28px;
+  }
+}

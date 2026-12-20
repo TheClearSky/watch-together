@@ -1,7 +1,7 @@
 import type { RoomStatus } from '@theclearsky/easy-peer-room';
 
-/** What the front page shows: the start card, or one step on the way into a room. */
-type DoorView = 'start' | 'invited' | 'knocking' | 'closed' | 'in-room';
+/** What the start page shows: the start card, or one step on the way into a room. */
+type DoorView = 'start' | 'invited' | 'knocking' | 'closed';
 
 type DoorInput = {
   room: RoomStatus['kind'];
@@ -18,7 +18,8 @@ type DoorInput = {
 function doorView({ room, invited, opening }: DoorInput): DoorView {
   switch (room) {
     case 'in-room':
-      return 'in-room';
+      // Only for the moment the room takes over from the card it was opened from.
+      return 'start';
     case 'connecting':
       return opening ? 'start' : 'knocking';
     case 'waiting':

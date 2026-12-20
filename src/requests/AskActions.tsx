@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 import type { ButtonProps } from '../ui';
-import { ASK_WORDS } from './kinds';
+import { ASK_WORDS, askSentence } from './kinds';
 import type { Ask } from './model';
 import { askId } from './model';
 import { SettledButton } from './SettledButton';
@@ -62,27 +62,35 @@ type AskActionsProps = {
   clock?: ReactNode;
 };
 
-/** Yes, not now, no. */
+/** Yes, not now, no. Where it cannot wait there is no "not now", and no is a button like yes. */
 function AskActions({ ask, desk, place, size, aside = false, clock }: AskActionsProps) {
   const ref = useCarriedFocus(askId(ask));
   const words = ASK_WORDS[ask.kind];
   const at = `${askId(ask)} ${place}`;
   return (
     <span ref={ref} className='wt-ask-acts'>
-      <SettledButton place={at} variant='ink' size={size} cap data-wt='let-in' data-answer='yes' aria-label={`${words.yes} ${ask.name}`} onClick={() => desk.answer(ask, true)}>
+      <SettledButton place={at} variant='ink' size={size} cap data-wt={words.hooks.yes} data-answer='yes' aria-label={ask.kind === 'door' ? `${words.yes} ${ask.name}` : `${words.yes}, ${askSentence(ask)}`} onClick={() => desk.answer(ask, true)}>
         {words.yes}
       </SettledButton>
-      {!aside && (
+      {words.later !== undefined && !aside && (
         <SettledButton place={at} variant='line' size={size} cap data-wt='not-now' data-answer='later' aria-label={`${words.later}, ${ask.name}`} onClick={() => desk.later(ask)}>
           {words.later}
         </SettledButton>
       )}
-      {clock}
-      <SettledButton place={at} variant='act' data-wt='decline' data-answer='no' className='wt-foot-act' aria-label={`${words.no} ${ask.name}`} onClick={() => desk.answer(ask, false)}>
+      {words.later !== undefined && clock}
+      <SettledButton
+        place={at}
+        {...(words.later === undefined ? { variant: 'line', size, cap: true } : { variant: 'act', className: 'wt-foot-act' })}
+        data-wt={words.hooks.no}
+        data-answer='no'
+        aria-label={words.later === undefined ? `${words.no}, ${askSentence(ask)}` : `${words.no} ${ask.name}`}
+        onClick={() => desk.answer(ask, false)}
+      >
         {words.no}
       </SettledButton>
+      {words.later === undefined && clock}
     </span>
   );
 }
 
-export { AskActions };
+export { AskActions, useCarriedFocus };

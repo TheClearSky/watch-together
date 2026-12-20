@@ -4,7 +4,7 @@ import type { AppTutorial } from '../kit';
 const createRoom: AppTutorial = {
   format: 1,
   id: 'create-room',
-  revision: 2,
+  revision: 3,
   title: 'Create a room and invite',
   summary: 'Start a room, send the link, and decide who gets in.',
   estimatedMinutes: 2,
@@ -40,7 +40,7 @@ const createRoom: AppTutorial = {
       type: 'point',
       target: { name: 'welcome.createRoom' },
       allow: [{ name: 'welcome.ticket' }],
-      lines: [{ say: 'Now one click: **Start a room**. No video needed yet.', mood: 'pointing' }],
+      lines: [{ say: 'Now one click: **Start without a film**. The film can come later.', mood: 'pointing' }],
       advance: [
         { when: { pred: 'room.in' }, goto: 'invite' },
         { when: { not: { pred: 'welcome.ticketShown' } }, goto: 'go-welcome' },
@@ -54,7 +54,7 @@ const createRoom: AppTutorial = {
       checkpoint: true,
       lines: [
         { say: 'Your room is ready! 🎉', mood: 'excited' },
-        { say: '**Share invite** sends the link with your phone’s share sheet — or copies it. WhatsApp, Telegram, email and a QR code are right below.' },
+        { say: 'This is the invitation. Click the card to **copy its link**, or send it with **Share**. WhatsApp, Telegram, email and a QR code are under it too.' },
       ],
       advance: [{ on: { event: 'clicked', args: { target: 'welcome.shareInvite' } }, goto: 'next' }],
       assist: { name: 'openWelcome', label: 'Go to Welcome' },
@@ -88,7 +88,7 @@ const createRoom: AppTutorial = {
       type: 'end',
       lines: [
         { say: 'You run the room now. 🎉', mood: 'celebrate' },
-        { say: 'Open a video and press **📡 Share** to watch it together.' },
+        { say: '**Pick a film to show the room** puts it on for everyone.' },
       ],
     },
   ],

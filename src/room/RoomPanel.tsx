@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import type { Member, RoomSession, RoomSnapshot } from "@theclearsky/easy-peer-room";
 import { canShare, shareRuleOf } from "@theclearsky/easy-peer-room";
 import { Avatar, avatarSeed } from "../social/Avatar";
-import { InviteShare } from "../social/InviteShare";
+import { Invitation } from "../invite/Invitation";
 
 /**
  * Everything about the current room: the invite, who is here, the owner's
@@ -168,7 +168,12 @@ function RoomPanel({
               — send the link, or let them scan it.
             </p>
             <div className="wt-nightbox">
-              <InviteShare code={code} link={link!} from={snapshot.me.name} />
+              <Invitation
+                invite={{ code, link: link!, from: me.name }}
+                seed={avatarSeed(me.avatar, me.memberId)}
+                owner={me.memberId === room.owner}
+                ground="dark"
+              />
             </div>
           </section>
 
