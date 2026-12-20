@@ -1,0 +1,73 @@
+/* The films of this browser or of a linked folder, on the paper of the room's card. The list has no scroll of its
+ * own: however long the folder is, the card around it is the one thing that scrolls. (The rest of the look is
+ * in theme/stageTheme.ts.) */
+.wt-lib.efm-paper {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: 14px;
+  background: none;
+}
+.wt-lib .wt-lib-side {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  justify-self: stretch;
+}
+
+/* the folder's name: the library prints a picture character before it; ours is drawn */
+.wt-lib:is([data-mode='folder'], [data-mode='reconnect']) .wt-lib-place {
+  padding-left: 22px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%230b0a08' stroke-width='1.6' stroke-linejoin='round'%3E%3Cpath d='M2.5 6V5a1.5 1.5 0 0 1 1.5-1.5h3.2l1.8 2h7A1.5 1.5 0 0 1 17.5 7v7.5A1.5 1.5 0 0 1 16 16H4a1.5 1.5 0 0 1-1.5-1.5z'/%3E%3Cpath d='M2.5 8h15'/%3E%3C/svg%3E") 0 50% / 16px no-repeat;
+}
+.wt-lib:is([data-mode='folder'], [data-mode='reconnect']) .wt-lib-place::first-letter {
+  font-size: 0;
+}
+
+/* Rename and Delete stay in reach, and so does what went wrong, however far down the list is */
+.wt-lib .wt-lib-bar,
+.wt-lib .wt-lib-word {
+  position: sticky;
+  z-index: 2;
+  top: var(--wt-page-top, 0);
+  /* the same paper as the card, so that nothing shows through and no edge is seen */
+  background: var(--wt-grain), linear-gradient(100deg, var(--wt-paper-lit) 0%, var(--wt-paper) 45%, var(--wt-paper-shade) 100%);
+}
+.wt-lib .wt-lib-bar {
+  min-height: 34px;
+  border-bottom: 1px solid rgb(11 10 8 / 0.22);
+}
+.wt-lib .wt-lib-word {
+  z-index: 1;
+  top: calc(var(--wt-page-top, 0px) + 35px);
+  padding: 8px 12px;
+  box-shadow: inset 0 0 0 1.5px var(--wt-ink);
+}
+.wt-lib .wt-lib-tree {
+  order: 1;
+}
+
+.wt-lib .wt-lib-row {
+  /* rows far off the screen cost nothing */
+  content-visibility: auto;
+  contain-intrinsic-height: auto 32px;
+  border-bottom: 1px solid rgb(11 10 8 / 0.1);
+}
+/* Marked rows: what Rename and Delete will take. */
+.wt-lib [aria-selected='true'] {
+  box-shadow: inset 3px 0 0 var(--wt-ink);
+}
+.wt-lib .wt-lib-on {
+  box-shadow: inset 3px 0 0 var(--wt-crimson);
+}
+/* The library brings the film that is on into view each time the list changes. Here that would move the whole
+ * page under somebody's hands, so it counts as in view already; the keyboard still gets there. */
+.wt-lib .wt-lib-on:not(:focus) {
+  scroll-margin-block: 100000px;
+}
+@media (pointer: coarse) {
+  .wt-lib .wt-lib-row {
+    contain-intrinsic-height: auto 44px;
+  }
+}

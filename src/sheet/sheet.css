@@ -4,6 +4,9 @@
 .wt-sheet.wt-stage-sheet {
   --wt-head-h: 58px;
   --wt-head-y: -30px; /* up over the sheet's own padding */
+  --wt-tabs-h: 39px;
+  /* where the page begins, under the head and the tabs that stay */
+  --wt-page-top: calc(var(--wt-head-h) + var(--wt-head-y) + var(--wt-tabs-h));
   display: flex;
   flex-direction: column;
   padding-bottom: 24px;
@@ -44,12 +47,6 @@
 .wt-sheet-page {
   padding-top: 20px;
 }
-.wt-sheet-page[data-page='films'],
-.wt-sheet-page[data-page='films'] > * {
-  flex: 1 0 auto;
-  display: flex;
-  flex-direction: column;
-}
 /* clear of what stands at the foot, when the keyboard walks down the page */
 .wt-sheet-page :is(button, a, input) {
   scroll-margin: 130px 0 120px;
@@ -59,6 +56,7 @@
 .wt-card-sec {
   position: relative;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   margin-top: 18px;
   padding-top: 16px;
@@ -365,7 +363,9 @@
   align-items: center;
   gap: 8px 16px;
   padding: 10px 0 12px;
-  border-bottom: 1px solid rgb(11 10 8 / 0.22);
+}
+.wt-shown li + li {
+  border-top: 1px solid rgb(11 10 8 / 0.22);
 }
 .wt-shown-t {
   flex: 1 0 100%;
@@ -390,8 +390,16 @@
   align-items: center;
   gap: 8px 14px;
 }
-.wt-card-sec + .wt-library {
-  margin-top: 18px;
+/* (first on the page where there is no room) */
+.wt-card-page > .wt-card-sec:first-child::before {
+  display: none;
+}
+.wt-card-page > .wt-card-sec:first-child {
+  border-top: 0;
+}
+.wt-opened.efm-paper {
+  min-width: 0;
+  background: none;
 }
 
 /* ---- Help and About ---- */
@@ -427,6 +435,44 @@
 .wt-lessons small {
   font: 500 var(--wt-t2) / 1.4 var(--wt-font-ui);
   color: var(--wt-soft);
+}
+.wt-lesson-on {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 18px;
+  padding: 10px 14px;
+  box-shadow: inset 0 0 0 1.5px var(--wt-ink);
+}
+.wt-lesson-on b {
+  color: var(--wt-ink);
+}
+/* Somebody who opens Help during a tutorial wants out of it, or another one:
+   its dimmer lies over the whole page and would take every press. */
+body:has(.wt-lesson-on) svg[data-easy-tutorial='spotlight'] {
+  visibility: hidden;
+}
+.wt-evening {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: line;
+}
+.wt-evening li {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  padding: 9px 0 10px;
+  border-bottom: 1px solid rgb(11 10 8 / 0.22);
+  font: 500 var(--wt-t3) / 1.4 var(--wt-font-ui);
+  counter-increment: line;
+}
+.wt-evening li::before {
+  content: counter(line);
+  flex: none;
+  width: 14px;
+  font: 800 var(--wt-t4) / 1 var(--wt-font-label);
 }
 .wt-about {
   display: flex;
@@ -494,6 +540,9 @@
 }
 /* too low for anything but the page itself */
 @media (max-height: 480px) {
+  .wt-sheet.wt-stage-sheet {
+    --wt-page-top: 0px;
+  }
   .wt-stage-sheet .wt-sheet-h,
   .wt-stage-sheet > .wt-tabs {
     position: relative;
@@ -517,5 +566,8 @@
   .wt-sheet-page .wt-act {
     display: inline-flex;
     align-items: center;
+  }
+  .wt-about .wt-act {
+    gap: 5px;
   }
 }

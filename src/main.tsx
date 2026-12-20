@@ -1,14 +1,11 @@
+// First, before anything else of the app runs: the log has the errors of the start, too.
+import './debuglog/capture';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createHashRouter, RouterProvider } from 'react-router';
 import { routes } from './routes';
-import { captureConsole } from './debuglog/log';
 import { DebugLogButton } from './debuglog/DebugLogButton';
 import './index.css';
-
-// Console and connection events into one buffer, for when a room will not
-// connect; MORE on the stage copies it.
-captureConsole();
 
 // Hash routing: GitHub Pages has no SPA fallback, and a room link
 // (`…/watch-together/#/room/lunar-otter-4821`) must open the app, not a 404.
@@ -28,6 +25,7 @@ if (new URLSearchParams(location.search).has('netprobe')) {
     root.render(
       <StrictMode>
         <NetProbe />
+        {/* (This page has no room's card to find the log in.) */}
         <DebugLogButton />
       </StrictMode>,
     ),

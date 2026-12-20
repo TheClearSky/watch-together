@@ -44,7 +44,7 @@ import { RecentFilms } from "./start/RecentFilms";
 import { useFilmFirst } from "./start/useFilmFirst";
 import type { AppFilm } from "./start/useFilmFirst";
 import { useRecentRooms } from "./start/useRecentRooms";
-import { ConnectionSettings } from "./room/ConnectionSettings";
+import { useUnsavedRelay } from "./connection/useUnsavedRelay";
 import type { Ask } from "./requests/model";
 import { useLines } from "./requests/useLines";
 import { useRequests } from "./requests/useRequests";
@@ -103,7 +103,6 @@ function App() {
   const [inviteCode, setInviteCode] = useState<string | null>(() =>
     linkCode ? normalizeRoomCode(linkCode) : null,
   );
-  const [connectionOpen, setConnectionOpen] = useState<"with-sheet" | "over-sheet" | null>(null);
   // ONE library + workspace for the app's lifetime (useState, never useMemo).
   const [app] = useState(createVideoWorkspace);
   const { library, openVideo, openedFiles, prompts } = app;
@@ -332,18 +331,8 @@ function App() {
     if (!inRoom && sheet === "people") closeSheet();
   }, [inRoom, sheet, closeSheet]);
   const tutorial = useTutorial(stage.setTour);
-  /** The relay's dialog lies over the Connection page, and takes it along when it closes
-   *  unless it was opened from there. */
-  const openConnection = () => {
-    if (sheet === null) {
-      stage.openSheet("connection");
-      setConnectionOpen("with-sheet");
-    } else setConnectionOpen("over-sheet");
-  };
-  const closeConnection = () => {
-    if (connectionOpen === "with-sheet") closeSheet();
-    setConnectionOpen(null);
-  };
+  const openConnection = () => stage.openSheet("connection");
+  useUnsavedRelay(sheet === "connection", openConnection);
   /** A film was picked in the library sheet: show it. */
   const closeSheetSoon = () => window.setTimeout(closeSheet, DOUBLE_CLICK_MS);
   /** For every player: its part in the fold. */
@@ -884,6 +873,7 @@ function App() {
   // ── the films that are open ───────────────────────────────────────────
   const tabLabel = (id: string) => {
     const parsed = parseTabId(id);
+    if (parsed?.kind === "welcome") return "Start page";
     if (parsed?.kind !== "share") return workspace.label(id);
     const view = shares?.view(parsed.key);
     return view ? `${view.title} — ${view.sharerName}` : "Shared video";
@@ -928,59 +918,57 @@ function App() {
     onStart: page === "welcome" ? undefined : goToTicket,
   };
 
-  const libraryBody = (
-    <div className="wt-nightbox wt-library">
-      {snapshot.tabs.order.length > 0 && (
-        <TabStrip
-          order={snapshot.tabs.order}
-          active={snapshot.tabs.active}
-          preview={snapshot.tabs.preview}
-          label={tabLabel}
-          status={(id) => {
-            if (workspace.isTabMissing(id)) return "missing";
-            const parsed = parseTabId(id);
-            if (parsed?.kind === "share") {
-              const view = shares?.view(parsed.key);
-              return !view || view.ended ? "ended" : view.lost ? "loading" : "ok";
-            }
-            return parsed?.kind === "opened" && !openedFiles.get(parsed.key)?.file
-              ? "ended"
-              : "ok";
-          }}
-          renderIcon={(id) => {
-            const kind = parseTabId(id)?.kind;
-            if (shareOf(id)) return <Icon name="projector" size={14} label="Showing" />;
-            return kind === "opened" ? (
-              <Icon name="file" size={14} />
-            ) : kind === "share" ? (
-              <Icon name="link" size={14} />
-            ) : null;
-          }}
-          onActivate={(id) => {
-            void workspace.activateTab(id);
-            closeSheetSoon();
-          }}
-          onClose={(ids) => void closeTabs(ids)}
-          onReorder={(id, toIndex) => workspace.reorderTab(id, toIndex)}
-          onPromote={(id) => workspace.promoteTab(id)}
-          onCloseOthers={(id) => void closing(tabOrder.filter((other) => other !== id), () => workspace.closeOtherTabs(id))}
-          onCloseRight={(id) => void closing(tabOrder.slice(tabOrder.indexOf(id) + 1), () => workspace.closeTabsToTheRight(id))}
-          onCloseAll={() => void closing(tabOrder, () => workspace.closeAllTabs())}
-          onReopen={() => void workspace.reopenClosedTab()}
-          panelId="content"
-        />
-      )}
-      <LibraryPane
-        snapshot={snapshot}
-        workspace={workspace}
-        library={library}
-        narrow={narrow}
-        onOpenVideo={openVideoFile}
-        onLinkFolder={() => void linkFolder()}
-        onUnlinkFolder={unlinkFolder}
-        onOpened={closeSheetSoon}
-      />
-    </div>
+  const openFilms = snapshot.tabs.order.length > 0 && (
+    <TabStrip
+      order={snapshot.tabs.order}
+      active={snapshot.tabs.active}
+      preview={snapshot.tabs.preview}
+      label={tabLabel}
+      status={(id) => {
+        if (workspace.isTabMissing(id)) return "missing";
+        const parsed = parseTabId(id);
+        if (parsed?.kind === "share") {
+          const view = shares?.view(parsed.key);
+          return !view || view.ended ? "ended" : view.lost ? "loading" : "ok";
+        }
+        return parsed?.kind === "opened" && !openedFiles.get(parsed.key)?.file
+          ? "ended"
+          : "ok";
+      }}
+      renderIcon={(id) => {
+        const kind = parseTabId(id)?.kind;
+        if (shareOf(id)) return <Icon name="projector" size={14} label="Showing" />;
+        return kind === "opened" ? (
+          <Icon name="file" size={14} />
+        ) : kind === "share" ? (
+          <Icon name="link" size={14} />
+        ) : null;
+      }}
+      onActivate={(id) => {
+        void workspace.activateTab(id);
+        closeSheetSoon();
+      }}
+      onClose={(ids) => void closeTabs(ids)}
+      onReorder={(id, toIndex) => workspace.reorderTab(id, toIndex)}
+      onPromote={(id) => workspace.promoteTab(id)}
+      onCloseOthers={(id) => void closing(tabOrder.filter((other) => other !== id), () => workspace.closeOtherTabs(id))}
+      onCloseRight={(id) => void closing(tabOrder.slice(tabOrder.indexOf(id) + 1), () => workspace.closeTabsToTheRight(id))}
+      onCloseAll={() => void closing(tabOrder, () => workspace.closeAllTabs())}
+      onReopen={() => void workspace.reopenClosedTab()}
+      panelId="content"
+    />
+  );
+  const libraryPane = (
+    <LibraryPane
+      snapshot={snapshot}
+      workspace={workspace}
+      library={library}
+      narrow={narrow}
+      onOpenVideo={openVideoFile}
+      onLinkFolder={() => void linkFolder()}
+      onUnlinkFolder={unlinkFolder}
+      onOpened={closeSheetSoon}
+    />
   );
 
   // ── the room's card ───────────────────────────────────────────────────
@@ -1033,10 +1021,18 @@ function App() {
                 }
               : null
           }
-          library={libraryBody}
+          open={openFilms}
+          recent={{
+            films: recentFilms,
+            onOpen: (id) => {
+              void workspace.openFile(id);
+              closeSheetSoon();
+            },
+          }}
+          library={libraryPane}
         />
       ),
-      connection: <ConnectionTab onSettings={openConnection} />,
+      connection: <ConnectionTab session={room} snapshot={roomSnapshot} />,
       help: (
         <HelpTab
           context={tutorialContext}
@@ -1100,12 +1096,6 @@ function App() {
         dialogs={
           <>
             {dialog.element}
-            {connectionOpen !== null && (
-              <ConnectionSettings
-                inRoom={inRoom}
-                onClose={closeConnection}
-              />
-            )}
             {tutorial.element}
           </>
         }

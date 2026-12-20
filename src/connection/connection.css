@@ -1,0 +1,199 @@
+/* The Connection page: the test card, and the relay server's form. */
+
+/* ---- the test card: an ink edge, corner marks and a strip of grey squares ---- */
+.wt-tcard {
+  position: relative;
+  padding: 22px 26px 12px;
+  box-shadow: inset 0 0 0 1px var(--wt-ink);
+  background: var(--wt-paper-lit);
+  color: var(--wt-ink);
+}
+.wt-tcard-crops {
+  --c: var(--wt-ink);
+  position: absolute;
+  inset: 8px;
+  pointer-events: none;
+  background:
+    linear-gradient(var(--c) 0 0) 0 0 / 14px 1px, linear-gradient(var(--c) 0 0) 0 0 / 1px 14px,
+    linear-gradient(var(--c) 0 0) 100% 0 / 14px 1px, linear-gradient(var(--c) 0 0) 100% 0 / 1px 14px,
+    linear-gradient(var(--c) 0 0) 0 100% / 14px 1px, linear-gradient(var(--c) 0 0) 0 100% / 1px 14px,
+    linear-gradient(var(--c) 0 0) 100% 100% / 14px 1px, linear-gradient(var(--c) 0 0) 100% 100% / 1px 14px;
+  background-repeat: no-repeat;
+}
+.wt-tcard-strip {
+  position: absolute;
+  right: 28px;
+  top: 22px;
+  width: 80px;
+  height: 10px;
+  background: repeating-linear-gradient(90deg, #6b6880 0 10px, transparent 10px 20px);
+  box-shadow: inset 0 0 0 1px #6b6880;
+}
+.wt-tcard-lines {
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.wt-tcard-lines li {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 8px 0;
+  border-top: 1px solid rgb(11 10 8 / 0.18);
+  font: 500 var(--wt-t3) / 1.35 var(--wt-font-ui);
+}
+.wt-tcard-sq {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+}
+[data-mark='ok'] > .wt-tcard-sq {
+  background: var(--wt-ink);
+  color: var(--wt-paper);
+}
+[data-mark='bad'] > .wt-tcard-sq {
+  box-shadow: inset 0 0 0 1.5px var(--wt-ink);
+}
+[data-mark='dash'] > .wt-tcard-sq::before {
+  content: '';
+  width: 12px;
+  height: 2px;
+  background: var(--wt-ink);
+}
+.wt-tcard-t {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.wt-tcard-t small {
+  display: block;
+  margin-top: 2px;
+  font: 500 var(--wt-t2) / 1.45 var(--wt-font-ui);
+  color: var(--wt-soft);
+}
+
+/* ---- the relay server ---- */
+.wt-conn-intro {
+  margin-top: 14px;
+  text-wrap: pretty;
+}
+.wt-relay {
+  display: grid;
+  gap: 10px;
+  margin-top: 16px;
+}
+.wt-relay-two {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 10px 14px;
+}
+.wt-relay-f label {
+  display: block;
+  font: 600 var(--wt-t1) / 1 var(--wt-font-label);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--wt-kick-paper);
+}
+.wt-relay-f .wt-field-paper {
+  width: 100%;
+  height: 34px;
+  font-weight: 600;
+}
+.wt-relay-f .wt-field-paper::placeholder {
+  font-weight: 400;
+}
+.wt-relay-f .wt-field-paper[aria-invalid] {
+  border-bottom: 2px solid var(--wt-red-ink);
+}
+.wt-relay-why {
+  display: flex;
+  gap: 6px;
+  margin: 6px 0 0;
+  font: 600 var(--wt-t2) / 1.4 var(--wt-font-ui);
+  color: var(--wt-red-ink);
+  overflow-wrap: anywhere;
+}
+.wt-relay-why > span {
+  min-width: 0;
+}
+.wt-relay-why .wt-ic {
+  flex: none;
+  margin-top: 2px;
+}
+.wt-relay-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin-top: 4px;
+}
+.wt-relay-said {
+  flex: 1 1 0;
+  min-width: 0;
+  font: 500 var(--wt-t2) / 1.4 var(--wt-font-ui);
+  color: var(--wt-soft);
+  overflow-wrap: anywhere;
+}
+.wt-relay-said:not(:empty) {
+  flex-basis: 200px;
+}
+.wt-relay-said b {
+  display: block;
+  font-weight: 700;
+  color: var(--wt-ink);
+}
+.wt-relay-said[data-kind='bad'] b {
+  color: var(--wt-red-ink);
+}
+.wt-relay-said .wt-ic {
+  vertical-align: -2px;
+}
+.wt-relay-said small {
+  font-size: inherit;
+}
+.wt-relay-saved {
+  margin: 0;
+  font: 500 var(--wt-t2) / 1.5 var(--wt-font-ui);
+  color: var(--wt-soft);
+}
+.wt-relay-saved:empty {
+  display: none;
+}
+[data-wt='rejoin-line'] {
+  margin-top: 8px;
+}
+.wt-netcheck {
+  margin-top: 14px;
+}
+.wt-card-sec > .wt-netcheck {
+  margin-top: 0;
+}
+.wt-netcheck .wt-ic {
+  vertical-align: -2px;
+}
+
+@media (max-width: 767px) {
+  .wt-tcard {
+    padding: 20px 18px 8px;
+  }
+  .wt-tcard-strip {
+    right: 20px;
+    top: 20px;
+    width: 60px;
+  }
+  .wt-relay-said:not(:empty) {
+    order: 1;
+    flex-basis: 100%;
+  }
+  .wt-relay-said:not(:empty) ~ [data-wt='relay-save'] {
+    margin-left: auto;
+  }
+}
+@media (pointer: coarse) {
+  .wt-relay-f .wt-field-paper {
+    height: 44px;
+  }
+}

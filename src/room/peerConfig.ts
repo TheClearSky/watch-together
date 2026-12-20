@@ -10,6 +10,7 @@
  *   TURN server       localStorage `watch-together.relay`
  */
 import { createIndexedDbStore, createLocalPreferences, createRelaySettings, createSessionRoomStorage } from '@theclearsky/easy-peer-room';
+import { createRelayUse } from '../connection/relayUse';
 
 const ROOM_NAMESPACE = 'watch-together';
 
@@ -17,7 +18,8 @@ const identityStore = () => createIndexedDbStore(`${ROOM_NAMESPACE}.identity`);
 
 const tabStorage = createSessionRoomStorage(`${ROOM_NAMESPACE}.room`);
 
-/** The user's own TURN server (Settings → Connection). */
+/** The user's own TURN server (the Connection page), and the one the room is using. */
 const relaySettings = createRelaySettings(createLocalPreferences(ROOM_NAMESPACE));
+const relayUse = createRelayUse(relaySettings);
 
-export { identityStore, relaySettings, ROOM_NAMESPACE, tabStorage };
+export { identityStore, relaySettings, relayUse, ROOM_NAMESPACE, tabStorage };

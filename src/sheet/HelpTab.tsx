@@ -47,9 +47,11 @@ function HelpTab({ context, running, onStart, onStop }: HelpTabProps) {
   return (
     <div className='wt-card-page' data-wt='help-page'>
       {running && (
-        <p className='wt-card-p'>
-          “{TUTORIAL_META[running].title}” is going on.{' '}
-          <Button variant='act' danger data-wt='tutorial-stop' onClick={onStop}>
+        <p className='wt-card-p wt-lesson-on'>
+          <span>
+            <b>{TUTORIAL_META[running].title}</b> is going on.
+          </span>
+          <Button variant='line' size='sm' icon='stop' data-wt='tutorial-stop' onClick={onStop}>
             Stop it
           </Button>
         </p>
