@@ -1,0 +1,235 @@
+/* Requests: a line in the open band, a slip above the folded strip, the foot of a sheet. And the notices that
+ * stand where the slips do. */
+
+/* yes, not now, the time, no */
+.wt-ask-acts {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.wt-ask-acts .wt-act,
+.wt-notice .wt-act {
+  position: relative;
+}
+/* a word is small to hit: 40 px, as the small buttons have */
+.wt-ask-acts .wt-act::before,
+.wt-notice .wt-act::before {
+  content: '';
+  position: absolute;
+  inset: -11px -5px;
+}
+
+/* ---- in the band: a raised line under the line of names ---------------------------------------------------- */
+.wt-cred.wt-ask {
+  height: 33px;
+}
+.wt-ask-n {
+  position: relative;
+  flex: 1;
+  box-sizing: border-box;
+  min-width: 0;
+  height: 33px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 10px 0 8px;
+  margin-left: -4px;
+  background: var(--wt-paper-lit);
+  box-shadow: inset 0 0 0 1px rgb(11 10 8 / 0.14), 0 1px 0 #d6d3cc, 0 2px 0 #b9b8bd;
+}
+.wt-ask-n::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  box-sizing: border-box;
+  height: 4px;
+  border-top: 2px solid var(--wt-ink);
+  border-bottom: 1px solid var(--wt-ink);
+}
+.wt-ask-n .wt-name {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.wt-ask-n .wt-name b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.3;
+}
+
+/* ---- the slip ----------------------------------------------------------------------------------------------- */
+.wt-lower.wt-ask-slip {
+  width: 508px;
+}
+.wt-ask-slip .wt-ask-acts {
+  margin: 4px 4px 0 0;
+}
+.wt-ask-slip .wt-btn {
+  margin-top: 0;
+}
+/* a phone's slip has a line of its own for the buttons: the name is read whole, and each is wide enough to hit */
+@media (max-width: 767px) {
+  .wt-lower.wt-ask-slip {
+    width: auto;
+    height: auto;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    padding: 10px 12px 12px;
+  }
+  .wt-ask-slip .wt-ask-acts {
+    order: 1;
+    flex: 1 0 100%;
+    margin: 0;
+  }
+  .wt-ask-slip .wt-btn {
+    flex: 1;
+  }
+}
+
+/* ---- at the foot of a sheet, over the end of its page: nothing on it moves when somebody comes ---------------- */
+.wt-ask-foot.wt-paper {
+  position: sticky;
+  z-index: 3;
+  bottom: -24px;
+  flex: none;
+  box-sizing: border-box;
+  max-height: 216px;
+  margin: auto -40px -24px;
+  padding: 5px 40px 14px;
+  overflow-y: auto;
+  border-top: 2px solid var(--wt-ink);
+  box-shadow: 0 -14px 24px -12px rgb(0 0 0 / 0.45), inset 0 2px 0 var(--wt-paper), inset 0 3px 0 var(--wt-ink);
+}
+.wt-ask-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+}
+.wt-ask-row + .wt-ask-row {
+  border-top: 1px solid rgb(11 10 8 / 0.18);
+}
+.wt-ask-who {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+.wt-ask-who b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 800 var(--wt-t4) / 1.15 var(--wt-font-display);
+  color: var(--wt-ink);
+}
+@media (max-width: 767px) {
+  .wt-ask-foot.wt-paper {
+    margin-inline: -16px;
+    padding-inline: 16px;
+  }
+  .wt-ask-row {
+    flex-wrap: wrap;
+    gap: 8px 12px;
+  }
+  .wt-ask-row .wt-ask-acts {
+    flex: 1 0 100%;
+  }
+  .wt-ask-row .wt-btn {
+    flex: 1;
+  }
+}
+
+/* ---- notices ------------------------------------------------------------------------------------------------- */
+.wt-notice {
+  position: relative;
+  box-sizing: border-box;
+  width: fit-content;
+  max-width: min(500px, 100%);
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 14px 7px;
+  font: 600 var(--wt-t3) / 1.4 var(--wt-font-ui);
+  color: var(--wt-ink);
+  box-shadow: inset 0 1px 0 var(--wt-paper-white), 0 0 0 1px rgb(0 0 0 / 0.6), 0 16px 30px -10px rgb(0 0 0 / 0.95);
+}
+.wt-notice::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  box-sizing: border-box;
+  height: 5px;
+  border-top: 2px solid var(--wt-ink);
+  border-bottom: 1px solid var(--wt-ink);
+}
+.wt-notice-t {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.wt-notice .wt-btn {
+  flex: none;
+}
+.wt-notice-x {
+  margin: 0 -8px 0 -6px;
+}
+/* words with an answer of their own among them */
+.wt-notice-ask {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .wt-notice {
+    animation: wt-rise 0.34s cubic-bezier(0.215, 0.61, 0.355, 1) both;
+  }
+}
+
+/* ---- where they stand ------------------------------------------------------------------------------------------ */
+.wt-stage-lower {
+  --wt-lower-above: calc(var(--wt-strip-h) + var(--wt-safe-b) + 16px);
+  max-width: calc(100vw - 48px);
+  pointer-events: none;
+}
+.wt-stage-lower > * {
+  pointer-events: auto;
+}
+.wt-stage-lower[data-spot='up'] {
+  --wt-lower-above: calc(var(--wt-band-h) + var(--wt-bar-up) + var(--wt-safe-b) + 16px);
+}
+.wt-stage-lower[data-spot='page'] {
+  --wt-lower-above: calc(var(--wt-safe-b) + 16px);
+}
+/* a popover stands where they would: beside it, or over it where there is no room beside it */
+.wt-stage-lower[data-spot='beside'] {
+  --wt-lower-above: calc(var(--wt-band-h) + var(--wt-bar-up) + var(--wt-safe-b) + 16px);
+  left: 510px;
+  max-width: calc(100vw - 534px);
+}
+.wt-lower-zone.wt-stage-lower[data-spot='top'] {
+  top: calc(env(safe-area-inset-top, 0px) + 8px);
+  bottom: auto;
+  z-index: 7;
+  flex-direction: column;
+}
+/* over an open sheet and its veil */
+.wt-lower-zone.wt-stage-lower[data-spot='sheet'] {
+  --wt-lower-above: calc(var(--wt-safe-b) + 24px);
+  z-index: 21;
+}
+@media (max-width: 767px) {
+  .wt-lower-zone.wt-stage-lower {
+    max-width: none;
+  }
+}
+@media (pointer: coarse) {
+  .wt-ask-row .wt-btn,
+  .wt-notice .wt-btn {
+    min-height: 44px;
+  }
+  .wt-notice-x {
+    width: 44px;
+    height: 44px;
+  }
+}

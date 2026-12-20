@@ -2,8 +2,8 @@ import type { Ref } from 'react';
 import { Button, cx, Icon, Numeral, Plate, popoverAnchorProps, Tab, Tabs, Title, usePopover } from '../ui';
 import type { BandView } from './Band';
 import { Count } from './Band';
+import { LineOfNames } from '../names/LineOfNames';
 import { showingPlate } from './bandModel';
-import { Names } from './Names';
 import { useProgress } from './useProgress';
 import { POPOVER } from './useStage';
 import type { SheetName } from './useStage';
@@ -58,24 +58,23 @@ function FoldedStrip({ view, folded, ref, chatRef, onSheet, onTitle, onHelp, onU
             {showingPlate(view.viewers)}
           </Plate>
         )}
-        {inRoom && (
-          <>
-            <i className='wt-strip-v wt-strip-wide' aria-hidden='true' />
-            <span className='wt-strip-names wt-strip-wide'>
-              <Names context='strip' people={view.people} holder={view.holder} onTakeBack={view.onTakeBack} />
-            </span>
-            <i className='wt-strip-v wt-strip-wide' aria-hidden='true' />
-            <span className='wt-strip-here'>
-              <Numeral size='t22' tight>
-                {view.people.length}
-              </Numeral>
-              <span className='wt-kicker'>
-                <span className='wt-sr'>{view.people.length} </span>Here
+        {inRoom && <i className='wt-strip-v wt-strip-wide' aria-hidden='true' />}
+        <span className='wt-strip-who'>
+          {inRoom && (
+            <>
+              <LineOfNames context='strip' people={view.people} holder={view.holder} onTakeBack={view.onTakeBack} onAll={() => onSheet('room')} />
+              <i className='wt-strip-v wt-strip-wide' aria-hidden='true' />
+              <span className='wt-strip-here'>
+                <Numeral size='t22' tight>
+                  {view.people.length}
+                </Numeral>
+                <span className='wt-kicker'>
+                  <span className='wt-sr'>{view.people.length} </span>Here
+                </span>
               </span>
-            </span>
-          </>
-        )}
-        <span className='wt-strip-gap' />
+            </>
+          )}
+        </span>
         <Tabs label={inRoom ? 'Room' : 'Film'} layout='strip' className='wt-strip-tabs'>
           {inRoom && (
             <Tab ref={chatRef} data-part='chat' on={chat.open} {...popoverAnchorProps(POPOVER.chat, chat.open)} onClick={chat.toggle}>

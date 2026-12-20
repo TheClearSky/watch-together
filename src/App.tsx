@@ -36,6 +36,7 @@ import { avatarSeed } from "./social/Avatar";
 import { stageTheme } from "./theme/stageTheme";
 import { StartPage } from "./start/StartPage";
 import { ConnectionSettings } from "./room/ConnectionSettings";
+import { useRequests } from "./requests/useRequests";
 import { RoomPanel } from "./room/RoomPanel";
 import { ChatSection, SharesSection } from "./room/RoomSections";
 import { ShareTab } from "./share/ShareTab";
@@ -66,8 +67,12 @@ const DOUBLE_CLICK_MS = 260;
 function App() {
   const { code: linkCode } = useParams();
   const { session: room, snapshot: roomSnapshot } = useRoom();
-  // An invite link's code, shown on the start page as "You're invited".
-  const [inviteCode, setInviteCode] = useState<string | null>(null);
+  // An invite link's code, shown on the start page as "You're invited". Read
+  // at once, not when the room is ready: a guest would see the host's card
+  // first, and lose what they had started to type when it changed.
+  const [inviteCode, setInviteCode] = useState<string | null>(() =>
+    linkCode ? normalizeRoomCode(linkCode) : null,
+  );
   const [connectionOpen, setConnectionOpen] = useState(false);
   // ONE library + workspace for the app's lifetime (useState, never useMemo).
   const [app] = useState(createVideoWorkspace);
@@ -112,8 +117,10 @@ function App() {
   useEffect(() => {
     const code = linkCode ? normalizeRoomCode(linkCode) : null;
     if (!code || !roomSnapshot) return;
-    if (roomSnapshot.code === code && roomSnapshot.status.kind !== "idle")
+    if (roomSnapshot.code === code && roomSnapshot.status.kind !== "idle") {
+      setInviteCode(null);
       return;
+    }
     setInviteCode(code);
     void workspace.openTab("welcome:");
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per link, when the session is ready
@@ -252,11 +259,16 @@ function App() {
     subtitleLift: stage.subtitleLift,
   });
   useNotices({
+    room,
     roomSnapshot,
     features,
     workspace,
     watchingShare: active?.kind === "share" ? active.key : null,
-    openRoomPanel: () => stage.openSheet("room"),
+  });
+  const requests = useRequests({
+    session: room,
+    snapshot: roomSnapshot,
+    onSettled: (message) => toaster.show({ message }),
   });
 
   const shareControls = (source: PlayerSource) => {
@@ -488,7 +500,7 @@ function App() {
         onTakeBack: mine?.controller
           ? () => shares?.grantControl(mine.shareId, null)
           : undefined,
-        knocks: roomSnapshot?.requests.length ?? 0,
+        knocks: requests.all.length,
         unread: chatSnapshot.unread,
         viewers: mine ? mine.streamViewers : null,
         clock: !activeTabId || page === "welcome" || page === "empty"
@@ -695,6 +707,7 @@ function App() {
         page={page}
         band={band}
         films={films}
+        requests={requests}
         tutorials={tutorialContext}
         invite={
           code && roomSnapshot?.link ? (

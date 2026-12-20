@@ -43,7 +43,7 @@ const ownerControls: AppTutorial = {
     {
       id: 'let-in',
       type: 'point',
-      target: { name: 'room.section', args: { title: 'Wants to join' } },
+      target: { name: 'room.door' },
       allow: [{ name: 'header.room' }],
       lines: [
         { say: 'Someone is waiting to get in!', mood: 'surprised' },
@@ -59,7 +59,7 @@ const ownerControls: AppTutorial = {
       target: { name: 'room.section', args: { title: 'Invite' } },
       allow: [{ name: 'header.room' }],
       lines: [
-        { say: 'When someone uses your code or link, they show up under **Wants to join**.', mood: 'pointing' },
+        { say: 'When someone uses your code or link, they are **at the door**, at the foot of the screen.', mood: 'pointing' },
         { say: 'A 🔔 lands on the Room button too, wherever you are in the app.' },
       ],
       advance: [{ when: { pred: 'room.hasRequests' }, goto: 'let-in' }],

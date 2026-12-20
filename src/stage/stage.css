@@ -202,40 +202,13 @@
   text-align: right;
   color: var(--wt-kick-paper);
 }
-/* a long line of people scrolls sideways; nobody is cut off for good */
-.wt-cred-n,
-.wt-strip-names {
+.wt-cred-n {
+  flex: 1;
   min-width: 0;
   display: flex;
   align-items: center;
   gap: 10px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.wt-cred-n {
   padding: 3px 4px;
-}
-.wt-names {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.wt-name {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  white-space: nowrap;
-}
-.wt-name b {
-  font: 700 var(--wt-t2) / 1 var(--wt-font-label);
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-}
-.wt-name-you {
-  font: 600 var(--wt-t1) / 1 var(--wt-font-label);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--wt-soft);
 }
 .wt-foot-act.wt-act {
   flex: none;
@@ -360,17 +333,19 @@
   height: 22px;
   background: var(--wt-ink);
 }
-.wt-strip-names {
-  flex: 0 1 auto;
+/* the names, how many there are, and the space after them */
+.wt-strip-who {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 14px;
 }
 .wt-strip-here {
   flex: none;
   display: flex;
   align-items: center;
   gap: 6px;
-}
-.wt-strip-gap {
-  flex: 1;
 }
 .wt-strip-tabs.wt-tabs {
   flex: none;
@@ -397,15 +372,6 @@
 }
 .wt-stage[data-band='folded'] .wt-stage-edge {
   bottom: calc(var(--wt-strip-h) + var(--wt-safe-b));
-}
-.wt-lower-zone.wt-stage-lower {
-  --wt-lower-above: calc(var(--wt-strip-h) + var(--wt-safe-b) + 16px);
-}
-.wt-lower-zone.wt-stage-lower--up {
-  --wt-lower-above: calc(var(--wt-band-h) + var(--wt-bar-up) + var(--wt-safe-b) + 16px);
-}
-.wt-stage-lower:empty {
-  display: none;
 }
 /* someone else's film: where it comes from, over the picture's head, with the bar */
 .wt-share-top {
@@ -632,8 +598,12 @@
   .wt-cred-k {
     flex-basis: auto;
   }
-  .wt-strip-wide {
+  .wt-strip-wide,
+  .wt-strip-who .wt-names {
     display: none;
+  }
+  .wt-strip-who {
+    flex: 1 0 auto;
   }
 }
 @media (max-width: 899px) {
@@ -726,11 +696,6 @@
     min-height: 44px;
   }
   :is(.wt-library, .wt-oldpaper, .wt-share-top, .wt-chat-pop) :is(button, [role='tab'], label:has(input[type='radio'], input[type='checkbox'])) {
-    min-width: 44px;
-    min-height: 44px;
-  }
-  /* a toast's close button, drawn by the folder library */
-  .wt-stage button[aria-label='Dismiss'] {
     min-width: 44px;
     min-height: 44px;
   }

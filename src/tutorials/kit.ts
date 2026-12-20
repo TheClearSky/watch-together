@@ -70,7 +70,9 @@ const plainTargets = {
   'room.panel': () => shown('roomPanel'),
   /** The room panel's "Share invite" / "Copy invite link" button. */
   'room.copyLink': () => shown('roomShareInvite'),
-  'room.letIn': () => withText('roomButtons', 'Let in'),
+  'room.letIn': () => shown('letIn'),
+  /** Who is at the door, with the answers. */
+  'room.door': () => shown('knock'),
   'share.source': () => shown('shareSource'),
   'share.stream': () => withText('shareRadios', 'Stream'),
   'share.myCopy': () => withText('shareRadios', 'My copy'),
@@ -93,7 +95,7 @@ function str(args: JsonArgs, key: string): string {
 const tutorialKit = defineKit({
   targets: {
     ...plainTargets,
-    /** A section of the room panel by its title: Invite, Wants to join,
+    /** A section of the room panel by its title: Invite,
      *  People, Who can share a tab, Shared in the room, You are sharing, Chat. */
     'room.section': (args: JsonArgs) => roomSection(str(args, 'title')),
   },
