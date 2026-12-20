@@ -1,6 +1,6 @@
 import type { Ref } from 'react';
 import { Button, Icon, Kicker, Numeral, Paper, Title } from '../ui';
-import stageDrawing from './stage.svg';
+import { StageFigure } from './StageFigure';
 
 const LINES = [
   "Pick a film. Its title is printed on tonight's card.",
@@ -20,12 +20,7 @@ function HowItGoes({ ref, onBackToCard }: { ref?: Ref<HTMLElement>; onBackToCard
           How the evening goes
         </Kicker>
         <div className="st-stagerow">
-          <figure className="st-fig" data-slot="start-stage">
-            <img src={stageDrawing} width={360} height={202} loading="lazy" decoding="async" alt="The stage: a small cinema showing tonight's film" />
-            <figcaption>
-              <Kicker as="span">The stage</Kicker>
-            </figcaption>
-          </figure>
+          <StageFigure />
           <ol className="st-deck">
             {LINES.map((line, index) => (
               <Paper as="li" body="slip" key={line} className="st-line">

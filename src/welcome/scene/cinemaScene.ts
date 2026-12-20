@@ -1,26 +1,15 @@
 /**
- * The Welcome page's backdrop: a film reel unspooling its strip beside an
- * overflowing popcorn bucket, under a theatre spotlight. Everything is
- * built procedurally (props.ts, textures.ts) — no model or image files.
+ * The stage below the start card: a film reel unspooling its strip beside a
+ * full popcorn bucket, under moonlight. Everything is built procedurally
+ * (props.ts, textures.ts): no model or image files.
  *
- * NO SEAM. The scene is rendered against pure black, tone-mapped and
- * converted to sRGB, and faded to black towards every edge. It then meets
- * the page by SCREEN blending, which leaves the page untouched wherever the
- * scene is black:
+ * The scene is rendered against black, tone-mapped, converted to sRGB, and
+ * then screened onto the page's night colour by the last pass:
  *
- *     out = 1 − (1 − page) · (1 − scene · edgeMask)
+ *     out = 1 - (1 - page) * (1 - scene * edgeMask)
  *
- *  - blend 'baked' (default): the last pass does that blend itself against
- *    `background` — the canvas is opaque, and every empty or edge pixel IS
- *    the page colour, byte for byte;
- *  - blend 'transparent': the canvas is transparent and outputs the scene
- *    premultiplied, with alpha = its brightest channel. Ordinary "over"
- *    compositing then gives  page·(1 − max(scene)) + scene  — visually the
- *    same screen blend, and EXACTLY the page wherever the scene is black —
- *    against whatever is really behind the canvas (a gradient, embers), so
- *    the seam vanishes on any backdrop, not just a flat colour. (CSS
- *    mix-blend-mode: screen was tried first: Chrome composited the WebGL
- *    canvas as black — the scene vanished.)
+ * so wherever nothing is lit, the picture IS the page colour. The canvas is
+ * opaque.
  */
 
 import * as THREE from 'three';
@@ -31,62 +20,32 @@ import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { breathe } from './breathe';
 import { makeBucket, makeFilmStrip, makePopcorn, makeReel, makeTicket, REEL } from './props';
+import { NOISE } from '../../start/stage3d/gl';
 import { floorRoughness, radialFade, seeded } from './textures';
 
 export type CinemaScene = {
   /** CSS pixel size of the canvas. */
   resize(width: number, height: number): void;
-  /** Kept for compatibility: the camera no longer follows the cursor. */
-  setPointer(x: number, y: number): void;
-
   pause(): void;
   resume(): void;
   dispose(): void;
 };
 
-export type EdgeFade = {
-  /** Fraction of the canvas width/height over which each edge fades out. */
-  left: number;
-  right: number;
-  top: number;
-  bottom: number;
-};
-
 export type CinemaSceneOptions = {
   /** prefers-reduced-motion: one still frame, no animation loop. */
   reducedMotion: boolean;
-  /** The page colour behind the canvas, as CSS hex (#rrggbb). */
+  /** The page colour the scene stands on, as CSS hex (#rrggbb). */
   background: string;
-  /** How the render meets the page (see the file header). Default 'baked'. */
-  blend?: 'baked' | 'transparent';
-  /** Edge fade widths; the default fades the right edge (towards the page's
-   *  content) the most. */
-  edgeFade?: Partial<EdgeFade>;
-  /** Upper bound for the device pixel ratio (default 1.75). */
+  /** Upper bound for the device pixel ratio (default 2). */
   maxPixelRatio?: number;
 };
 
-const DEFAULT_FADE: EdgeFade = { left: 0.12, right: 0.3, top: 0.14, bottom: 0.16 };
+/** How far in from each edge the light fades, as a share of the picture: left, right, top, bottom. */
+const EDGE_FADE = [0.015, 0.015, 0.025, 0.025] as const;
 
 // ── shaders ─────────────────────────────────────────────────────────────
-
-const NOISE = /* glsl */ `
-  float hash3(vec3 p) {
-    p = fract(p * 0.3183099 + 0.1);
-    p *= 17.0;
-    return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
-  }
-  float noise3(vec3 x) {
-    vec3 i = floor(x);
-    vec3 f = fract(x);
-    f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(mix(hash3(i), hash3(i + vec3(1, 0, 0)), f.x),
-                   mix(hash3(i + vec3(0, 1, 0)), hash3(i + vec3(1, 1, 0)), f.x), f.y),
-               mix(mix(hash3(i + vec3(0, 0, 1)), hash3(i + vec3(1, 0, 1)), f.x),
-                   mix(hash3(i + vec3(0, 1, 1)), hash3(i + vec3(1, 1, 1)), f.x), f.y), f.z);
-  }
-`;
 
 /** A light shaft: an open cone, brightest where the eye looks through the
  *  most of it (the middle), with slowly drifting haze. Additive. */
@@ -117,7 +76,7 @@ const shaftFragment = /* glsl */ `
     vec3 view = normalize(cameraPosition - vWorld);
     float through = pow(abs(dot(normalize(vNormal), view)), 1.8);
     vec3 drift = vec3(0.0, uTime * 0.05, uTime * 0.03);
-    float haze = noise3(vWorld * 1.7 + drift) * 0.6 + noise3(vWorld * 4.3 - drift * 1.7) * 0.4;
+    float haze = vnoise3(vWorld * 1.7 + drift) * 0.6 + vnoise3(vWorld * 4.3 - drift * 1.7) * 0.4;
     haze = 0.45 + 0.75 * haze;
     float ends = smoothstep(0.0, 0.18, along) * (1.0 - smoothstep(0.62, 1.0, along));
     // Fade out well above the floor: the cone must not draw its footprint.
@@ -126,71 +85,12 @@ const shaftFragment = /* glsl */ `
   }
 `;
 
-/*
- * Floating motes (2026-10-03: "bigger particles that slowly disappear and
- * reappear moving in a flowy way", then "make the particles sharper, brighter
- * and smaller and more numerous … increase the speed"). Small sharp specks —
- * never sub-pixel, so they cannot shimmer — each living a smooth cycle: fade
- * in, drift along a flowing current, fade out, come back somewhere else. No
- * twinkle: brightness only ever changes through those slow fades.
- */
-const dustVertex = /* glsl */ `
-  uniform float uTime;
-  uniform float uPixelRatio;
-  attribute float aSeed;
-  attribute vec3 aDrift;
-  varying float vGlow;
-  varying float vTint;
-  void main() {
-    float period = 6.0 + 5.0 * fract(aSeed * 7.13);
-    float cycle = uTime / period + aSeed * 3.7;
-    float life = fract(cycle);
-    float generation = floor(cycle);
-    // A new home each time it comes back (pseudo-random per generation).
-    vec3 home = position + vec3(
-      sin(generation * 12.9898 + aSeed * 78.233) * 0.55,
-      sin(generation * 4.1414 + aSeed * 31.4) * 0.35,
-      cos(generation * 7.3333 + aSeed * 19.1) * 0.45);
-    // Flowing drift: layered slow sines that depend on position — a soft
-    // current rather than a wobble — plus a gentle rise over the life.
-    float t = uTime * 0.3;
-    vec3 p = home;
-    p.x += sin(t * aDrift.x + home.y * 1.7 + aSeed * 6.0) * 0.32 + sin(t * 0.43 + home.z * 2.1) * 0.12;
-    p.z += cos(t * aDrift.z + home.x * 1.3 + aSeed * 4.0) * 0.28;
-    p.y += life * (0.7 + 0.6 * aDrift.y) + sin(t * 0.7 + home.x * 1.9 + aSeed * 9.0) * 0.08;
-    vec4 view = modelViewMatrix * vec4(p, 1.0);
-    float fade = smoothstep(0.0, 0.3, life) * (1.0 - smoothstep(0.62, 1.0, life));
-    vGlow = fade * (0.35 + 0.65 * fract(aSeed * 5.3));
-    vTint = fract(aSeed * 11.7);
-    // Small but never sub-pixel (sub-pixel points shimmer as they move).
-    gl_PointSize = max(2.5 * uPixelRatio, (4.5 + fract(aSeed * 3.1) * 6.5) * uPixelRatio * (4.0 / -view.z));
-    gl_Position = projectionMatrix * view;
-  }
-`;
-
-const dustFragment = /* glsl */ `
-  uniform vec3 uColor;
-  varying float vGlow;
-  varying float vTint;
-  void main() {
-    float d = length(gl_PointCoord - 0.5) * 2.0;
-    // A sharp bright speck: tight core, a short halo, a crisp (antialiased) edge.
-    float core = exp(-d * d * 10.0);
-    float disc = (core + 0.25 * exp(-d * d * 3.0)) * (1.0 - smoothstep(0.8, 1.0, d));
-    vec3 ember = vec3(0.86, 0.28, 0.24);
-    vec3 color = mix(uColor, ember, step(0.82, vTint) * 0.7);
-    gl_FragColor = vec4(color * disc * vGlow * 0.55, 1.0);
-  }
-`;
-
 /** Last pass: screen the (sRGB) render onto the page colour, edge-faded. */
 const SeamShader = {
   uniforms: {
     tDiffuse: { value: null as THREE.Texture | null },
     uPage: { value: new THREE.Vector3() },
-    uBaked: { value: 1 },
     uFade: { value: new THREE.Vector4() },
-    uTime: { value: 0 },
   },
   vertexShader: /* glsl */ `
     varying vec2 vUv;
@@ -202,9 +102,7 @@ const SeamShader = {
   fragmentShader: /* glsl */ `
     uniform sampler2D tDiffuse;
     uniform vec3 uPage;
-    uniform float uBaked;
     uniform vec4 uFade; // left, right, top, bottom
-    uniform float uTime;
     varying vec2 vUv;
     float ease(float x) { return x * x * x * (x * (x * 6.0 - 15.0) + 10.0); }
     void main() {
@@ -217,24 +115,17 @@ const SeamShader = {
       vec2 q = (vUv - 0.5) * vec2(1.25, 1.0);
       mask *= 1.0 - 0.45 * smoothstep(0.32, 0.72, length(q));
       scene *= mask;
-      vec3 outColor = mix(scene, 1.0 - (1.0 - uPage) * (1.0 - scene), uBaked);
-      float alpha = 1.0;
       // (No film grain: re-randomised every frame it read as flicker.)
-      outColor = clamp(outColor, 0.0, 1.0);
-      // Transparent mode: premultiplied colour, alpha = brightest channel.
-      if (uBaked < 0.5) alpha = max(outColor.r, max(outColor.g, outColor.b));
-      gl_FragColor = vec4(outColor, alpha);
+      gl_FragColor = vec4(clamp(1.0 - (1.0 - uPage) * (1.0 - scene), 0.0, 1.0), 1.0);
     }
   `,
 };
 
 // ── environment ─────────────────────────────────────────────────────────
 
-/** A dark theatre for the metals to reflect: a warm softbox overhead, red
- *  velvet glows to the sides, a gold strip, a cool panel behind. */
 /**
  * Compile the PMREM generator's two blur shaders in the background first
- * (2026-12-12: the GGX one alone held the page ~0.5 s inside fromScene()).
+ * (the GGX one alone held the page ~0.5 s inside fromScene()).
  * three has no public hook for this, so it reaches into the generator's
  * internals — guarded: if they change, fromScene() simply compiles them
  * itself, as before.
@@ -273,11 +164,13 @@ async function warmPmrem(renderer: THREE.WebGLRenderer, pmrem: THREE.PMREMGenera
   quad.dispose();
 }
 
+/** The night for the metals to reflect: the moon as a softbox overhead, navy curtains to the sides,
+ *  a pale strip in front. */
 async function makeEnvironment(renderer: THREE.WebGLRenderer): Promise<THREE.Texture> {
   const room = new THREE.Scene();
   const disposables: { dispose(): void }[] = [];
   const sphere = new THREE.SphereGeometry(20, 32, 16);
-  const dark = new THREE.MeshBasicMaterial({ color: 0x030101, side: THREE.BackSide });
+  const dark = new THREE.MeshBasicMaterial({ color: 0x010103, side: THREE.BackSide });
   room.add(new THREE.Mesh(sphere, dark));
   disposables.push(sphere, dark);
   const panel = (w: number, h: number, color: THREE.Color, position: THREE.Vector3) => {
@@ -289,11 +182,11 @@ async function makeEnvironment(renderer: THREE.WebGLRenderer): Promise<THREE.Tex
     room.add(mesh);
     disposables.push(geometry, material);
   };
-  panel(4, 3, new THREE.Color(7, 5.6, 4), new THREE.Vector3(2, 12, 4));
-  panel(7, 9, new THREE.Color(0.3, 0.012, 0.02), new THREE.Vector3(-11, 2, 3));
-  panel(7, 9, new THREE.Color(0.22, 0.01, 0.016), new THREE.Vector3(11, 2, -2));
-  panel(10, 1.2, new THREE.Color(2.2, 1.6, 0.8), new THREE.Vector3(6, 3, 9));
-  panel(24, 24, new THREE.Color(0.02, 0.01, 0.008), new THREE.Vector3(0, -12, 0));
+  panel(4, 3, new THREE.Color(5.2, 5.4, 6.2), new THREE.Vector3(2, 12, 4));
+  panel(7, 9, new THREE.Color(0.05, 0.055, 0.3), new THREE.Vector3(-11, 2, 3));
+  panel(7, 9, new THREE.Color(0.04, 0.04, 0.22), new THREE.Vector3(11, 2, -2));
+  panel(10, 1.2, new THREE.Color(1.5, 1.55, 1.9), new THREE.Vector3(6, 3, 9));
+  panel(24, 24, new THREE.Color(0.008, 0.008, 0.024), new THREE.Vector3(0, -12, 0));
   const pmrem = new THREE.PMREMGenerator(renderer);
   try {
     await warmPmrem(renderer, pmrem, 256);
@@ -308,7 +201,7 @@ async function makeEnvironment(renderer: THREE.WebGLRenderer): Promise<THREE.Tex
 
 function parseHex(hex: string): THREE.Vector3 {
   const match = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
-  const value = match ? parseInt(match[1], 16) : 0x0a0606;
+  const value = match ? parseInt(match[1], 16) : 0x05041a;
   return new THREE.Vector3(((value >> 16) & 255) / 255, ((value >> 8) & 255) / 255, (value & 255) / 255);
 }
 
@@ -334,14 +227,10 @@ async function precompileAll(
   // (normals are part of a program's cache key).
   const quad = new THREE.PlaneGeometry(2, 2);
   quad.deleteAttribute('normal');
-  const holder = (materials: THREE.Material[]) => {
-    const group = new THREE.Scene();
-    for (const material of materials) {
-      const mesh = new THREE.Mesh(quad, material);
-      mesh.frustumCulled = false;
-      group.add(mesh);
-    }
-    return group;
+  const onQuad = (material: THREE.Material) => {
+    const mesh = new THREE.Mesh(quad, material);
+    mesh.frustumCulled = false;
+    return mesh;
   };
   const passes = composer.passes.filter((pass) => pass.enabled);
   // The output pass picks its defines at its first render (from the
@@ -362,49 +251,79 @@ async function precompileAll(
     if (name) defines[name] = '';
     pass.material.defines = defines;
   }
-  const previous = renderer.getRenderTarget();
-  const waits: Promise<unknown>[] = [];
-  try {
-    // compileAsync starts every compile at once (synchronously) and then
-    // polls for completion without blocking: the render target only has to
-    // be set while each call starts.
-    renderer.setRenderTarget(target);
-    waits.push(renderer.compileAsync(scene, camera));
-    waits.push(renderer.compileAsync(holder(passes.flatMap(passMaterials)), camera));
-    renderer.setRenderTarget(null);
-    const last = passes.at(-1);
-    if (last) waits.push(renderer.compileAsync(holder(passMaterials(last)), camera));
-  } finally {
-    renderer.setRenderTarget(previous);
-  }
-  await Promise.all(waits);
+  // One object at a time, each finished before the next starts: handed over
+  // all at once they fill the graphics process's queue, and the page stands
+  // still until it has caught up. compileAsync starts the compile at once and
+  // then polls without blocking, so the render target only has to be set
+  // while the call starts.
+  const compile = async (object: THREE.Object3D, into: THREE.WebGLRenderTarget | null, lights?: THREE.Scene) => {
+    const previous = renderer.getRenderTarget();
+    let compiled: Promise<unknown>;
+    try {
+      renderer.setRenderTarget(into);
+      compiled = renderer.compileAsync(object, camera, lights);
+    } finally {
+      renderer.setRenderTarget(previous);
+    }
+    await compiled;
+    await breathe();
+  };
+  for (const mesh of oneOfEach(scene)) await compile(mesh, target, scene);
+  for (const material of passes.flatMap(passMaterials)) await compile(onQuad(material), target);
+  for (const material of passMaterials(passes.at(-1)!)) await compile(onQuad(material), null);
   quad.dispose();
 }
 
-/** Let the page handle input between the heavy build steps (each texture is
- *  a per-pixel loop; on a phone the whole build was one 3 s freeze that ate
- *  taps on the Start button — 2026-12-12). */
-function yieldToPage(): Promise<void> {
-  const scheduler = (globalThis as { scheduler?: { yield?: () => Promise<void> } }).scheduler;
-  if (scheduler?.yield) return scheduler.yield();
-  return new Promise((resolve) => setTimeout(resolve, 0));
+/** One of each material in the scene. */
+function oneOfEach(scene: THREE.Scene): THREE.Mesh[] {
+  const found: THREE.Mesh[] = [];
+  scene.traverse((child) => {
+    const mesh = child as THREE.Mesh;
+    if (mesh.isMesh && !found.some((other) => other.material === mesh.material)) found.push(mesh);
+  });
+  return found;
 }
 
-export async function createCinemaScene(canvas: HTMLCanvasElement, options: CinemaSceneOptions): Promise<CinemaScene> {
-  const transparent = options.blend === 'transparent';
-  const renderer = new THREE.WebGLRenderer({
-    canvas,
-    antialias: false, // SMAA in the composer instead
-    alpha: transparent,
-    premultipliedAlpha: true,
-    stencil: false,
-    // A backdrop: never wake a laptop's discrete GPU for it.
-    powerPreference: 'low-power',
+/**
+ * Draws one thing of each material alone, into a 1 x 1 px target, with a
+ * breath after each. A shader's first use is slow (its inputs are looked up,
+ * its shadow twin is compiled), and all of them in the first frame is a hitch.
+ */
+async function firstUse(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, target: THREE.WebGLRenderTarget): Promise<void> {
+  const all: THREE.Object3D[] = [];
+  scene.traverse((child) => {
+    if ((child as THREE.Mesh).isMesh) all.push(child);
   });
-  const maxPixelRatio = Math.min(window.devicePixelRatio || 1, options.maxPixelRatio ?? 1.75);
+  for (const mesh of all) mesh.visible = false;
+  for (const mesh of oneOfEach(scene)) {
+    mesh.visible = true;
+    renderer.shadowMap.needsUpdate = true;
+    renderer.setRenderTarget(target);
+    renderer.render(scene, camera);
+    renderer.setRenderTarget(null);
+    mesh.visible = false;
+    await breathe();
+  }
+  for (const mesh of all) mesh.visible = true;
+  renderer.shadowMap.needsUpdate = true;
+}
+
+/** Null where WebGL is missing or only emulated. */
+export async function createCinemaScene(canvas: HTMLCanvasElement, options: CinemaSceneOptions): Promise<CinemaScene | null> {
+  const gl = canvas.getContext('webgl2', {
+    alpha: false,
+    antialias: false, // SMAA in the composer instead
+    depth: true,
+    stencil: false,
+    powerPreference: 'low-power', // never wake a laptop's discrete GPU for it
+    failIfMajorPerformanceCaveat: true,
+  });
+  if (!gl) return null;
+  const renderer = new THREE.WebGLRenderer({ canvas, context: gl });
+  const maxPixelRatio = Math.min(window.devicePixelRatio || 1, options.maxPixelRatio ?? 2);
   let pixelRatio = maxPixelRatio;
   renderer.setPixelRatio(pixelRatio);
-  renderer.setClearColor(0x000000, transparent ? 0 : 1);
+  renderer.setClearColor(0x000000, 1);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 0.95;
   renderer.shadowMap.enabled = true;
@@ -417,21 +336,22 @@ export async function createCinemaScene(canvas: HTMLCanvasElement, options: Cine
   // Count every pass of a frame, not just the last one (read in DEV by
   // the verification page).
   renderer.info.autoReset = false;
+  renderer.debug.checkShaderErrors = import.meta.env.DEV; // the driver's remarks are for us, not for the visitor's console
   // Read by the verification page (DEV only): per-frame render stats.
   if (import.meta.env.DEV) (canvas as HTMLCanvasElement & { __cinemaInfo?: THREE.WebGLInfo }).__cinemaInfo = renderer.info;
 
   const scene = new THREE.Scene();
   scene.fog = new THREE.FogExp2(0x000000, 0.075);
-  await yieldToPage();
+  await breathe();
   const environment = await makeEnvironment(renderer);
   scene.environment = environment;
-  await yieldToPage();
+  await breathe();
   scene.environmentIntensity = 0.7;
   const textures: THREE.Texture[] = [];
   const time = { value: 0 };
 
-  // Glossy black stage floor; only the spotlight's pool shows.
-  const floorRough = floorRoughness(anisotropy);
+  // Glossy dark stage floor; only the spotlight's pool shows.
+  const floorRough = await floorRoughness(anisotropy);
   floorRough.repeat.set(3, 3);
   textures.push(floorRough);
   // The stage dissolves radially: its colour fades to nothing between
@@ -442,7 +362,7 @@ export async function createCinemaScene(canvas: HTMLCanvasElement, options: Cine
   const floor = new THREE.Mesh(
     new THREE.CircleGeometry(8, 96),
     new THREE.MeshStandardMaterial({
-      color: 0x2c1915,
+      color: 0x201f4a,
       map: floorFadeColor,
       roughness: 0.6,
       roughnessMap: floorRough,
@@ -465,22 +385,22 @@ export async function createCinemaScene(canvas: HTMLCanvasElement, options: Cine
   floor.rotation.x = -Math.PI / 2;
   floor.receiveShadow = true;
   scene.add(floor);
-  await yieldToPage();
+  await breathe();
 
   // The hero group.
   const hero = new THREE.Group();
   scene.add(hero);
 
   const bucketPosition = new THREE.Vector3(0.45, 0, 0.35);
-  const bucket = makeBucket(anisotropy);
-  await yieldToPage();
+  const bucket = await makeBucket(anisotropy);
+  await breathe();
   bucket.group.position.copy(bucketPosition);
   bucket.group.rotation.y = -0.35;
   hero.add(bucket.group);
   textures.push(...bucket.textures);
 
-  const reel = makeReel(anisotropy);
-  await yieldToPage();
+  const reel = await makeReel(anisotropy);
+  await breathe();
   reel.group.position.set(-0.6, 1.22, -0.5);
   reel.group.rotation.set(0.04, 0.58, -0.06);
   hero.add(reel.group);
@@ -500,7 +420,7 @@ export async function createCinemaScene(canvas: HTMLCanvasElement, options: Cine
   const axle = new THREE.Vector3(0, 0, 1).applyQuaternion(reelQuaternion);
   const up = new THREE.Vector3(0, 1, 0);
   const layBack = new THREE.Vector3(0, 0, -1);
-  const strip = makeFilmStrip(
+  const strip = await makeFilmStrip(
     {
       points: [
         p0,
@@ -525,27 +445,27 @@ export async function createCinemaScene(canvas: HTMLCanvasElement, options: Cine
   hero.add(strip.mesh);
   textures.push(...strip.textures);
 
-  await yieldToPage();
-  const popcorn = makePopcorn(bucketPosition, strip.floorPoints);
+  await breathe();
+  const popcorn = await makePopcorn(bucketPosition, strip.floorPoints);
   hero.add(popcorn.group);
 
   const tickets = [
-    { variant: 'red' as const, serial: 7, curl: 0.05, position: new THREE.Vector3(1.0, 0.006, 0.62), turn: 0.9 },
-    { variant: 'ivory' as const, serial: 12, curl: 0.035, position: new THREE.Vector3(1.12, 0.012, 0.78), turn: 0.45 },
+    { variant: 'navy' as const, serial: 7, curl: 0.05, position: new THREE.Vector3(1.0, 0.006, 0.62), turn: 0.9 },
+    { variant: 'paper' as const, serial: 12, curl: 0.035, position: new THREE.Vector3(1.12, 0.012, 0.78), turn: 0.45 },
   ];
   for (const ticket of tickets) {
-    const made = makeTicket(anisotropy, ticket.variant, ticket.serial, ticket.curl);
+    const made = await makeTicket(anisotropy, ticket.variant, ticket.serial, ticket.curl);
     made.mesh.position.copy(ticket.position);
     made.mesh.rotation.y = ticket.turn;
     hero.add(made.mesh);
     textures.push(...made.textures);
-    await yieldToPage();
+    await breathe();
   }
 
   // ── lights ──
   const keyPosition = new THREE.Vector3(1.1, 5.4, 2.0);
   const keyTarget = new THREE.Vector3(0.0, 0.45, 0.35);
-  const key = new THREE.SpotLight(0xffdcae, 90, 0, 0.3, 0.85, 2);
+  const key = new THREE.SpotLight(0xf6f3f0, 52, 0, 0.3, 0.85, 2);
   key.position.copy(keyPosition);
   key.target.position.copy(keyTarget);
   key.castShadow = true;
@@ -563,24 +483,24 @@ export async function createCinemaScene(canvas: HTMLCanvasElement, options: Cine
   back.position.set(-0.9, 0.5, -4.2);
   back.target.position.set(-0.3, 2.0, 0.2);
   scene.add(back, back.target);
-  // Warm gold rims from behind right and low left.
-  const rimRight = new THREE.SpotLight(0xffc27a, 30, 0, 0.4, 0.9, 2);
+  // A blue rim from behind right.
+  const rimRight = new THREE.SpotLight(0x9fabff, 30, 0, 0.4, 0.9, 2);
   rimRight.position.set(3.0, 2.4, -2.2);
   rimRight.target.position.set(0.2, 1.0, 0.2);
   scene.add(rimRight, rimRight.target);
   // A soft kicker from the camera's upper left: draws the radial streak
   // across the spun aluminium and a glint along the film.
-  const kicker = new THREE.SpotLight(0xfff0dc, 26, 0, 0.32, 1, 2);
+  const kicker = new THREE.SpotLight(0xf4f4ff, 26, 0, 0.32, 1, 2);
   kicker.position.set(-1.6, 2.8, 4.2);
   kicker.target.position.set(-0.55, 1.1, -0.4);
   scene.add(kicker, kicker.target);
-  // A gentle warm fill from the camera's right for the bucket's print.
-  const fill = new THREE.SpotLight(0xffe4c4, 9, 0, 0.3, 1, 2);
+  // A gentle fill from the camera's right for the bucket's print.
+  const fill = new THREE.SpotLight(0xe4e6ff, 9, 0, 0.3, 1, 2);
   fill.position.set(2.4, 1.6, 4.4);
   fill.target.position.set(0.45, 0.6, 0.35);
   scene.add(fill, fill.target);
 
-  // ── light shafts and dust ──
+  // ── light shafts ──
   const shafts: THREE.Mesh[] = [];
   const shaft = (apex: THREE.Vector3, target: THREE.Vector3, radius: number, color: THREE.Color, strength: number) => {
     const length = apex.distanceTo(target) * 1.08;
@@ -603,40 +523,10 @@ export async function createCinemaScene(canvas: HTMLCanvasElement, options: Cine
     shafts.push(mesh);
     return { mesh, length };
   };
-  shaft(keyPosition, new THREE.Vector3(0.0, 0, 0.4), 1.75, new THREE.Color(1.0, 0.8, 0.56), 0.04);
-  shaft(keyPosition, new THREE.Vector3(0.0, 0, 0.4), 1.1, new THREE.Color(1.0, 0.86, 0.66), 0.024);
+  shaft(keyPosition, new THREE.Vector3(0.0, 0, 0.4), 1.75, new THREE.Color(0.6, 0.66, 1.0), 0.016);
+  shaft(keyPosition, new THREE.Vector3(0.0, 0, 0.4), 1.1, new THREE.Color(0.7, 0.75, 1.0), 0.011);
   // A faint projector beam crossing high behind the reel.
-  shaft(new THREE.Vector3(-4.2, 3.6, -3.4), new THREE.Vector3(2.6, 1.4, 0.4), 1.0, new THREE.Color(0.95, 0.82, 0.62), 0.014);
-
-  const DUST = 260;
-  const dustRandom = seeded(77);
-  const dustPositions = new Float32Array(DUST * 3);
-  const dustSeeds = new Float32Array(DUST);
-  const dustDrift = new Float32Array(DUST * 3);
-  for (let i = 0; i < DUST; i++) {
-    // A loose cloud around the reel and bucket, mostly in the light.
-    const a = dustRandom() * Math.PI * 2;
-    const r = 0.3 + Math.sqrt(dustRandom()) * 2.1;
-    dustPositions.set([Math.cos(a) * r * 1.2, 0.15 + dustRandom() * 2.4, 0.4 + Math.sin(a) * r * 0.8], i * 3);
-    dustSeeds[i] = dustRandom();
-    dustDrift.set([0.6 + dustRandom() * 0.8, dustRandom(), 0.5 + dustRandom() * 0.8], i * 3);
-  }
-  const dustGeometry = new THREE.BufferGeometry();
-  dustGeometry.setAttribute('position', new THREE.BufferAttribute(dustPositions, 3));
-  dustGeometry.setAttribute('aSeed', new THREE.BufferAttribute(dustSeeds, 1));
-  dustGeometry.setAttribute('aDrift', new THREE.BufferAttribute(dustDrift, 3));
-  const dustMaterial = new THREE.ShaderMaterial({
-    uniforms: { uTime: time, uPixelRatio: { value: pixelRatio }, uColor: { value: new THREE.Color(1.0, 0.85, 0.6) } },
-    vertexShader: dustVertex,
-    fragmentShader: dustFragment,
-    transparent: true,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-  });
-  const dust = new THREE.Points(dustGeometry, dustMaterial);
-  dust.frustumCulled = false;
-  dust.renderOrder = 11;
-  scene.add(dust);
+  shaft(new THREE.Vector3(-4.2, 3.6, -3.4), new THREE.Vector3(2.6, 1.4, 0.4), 1.0, new THREE.Color(0.66, 0.7, 1.0), 0.007);
 
   // ── camera and post ──
   const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 40);
@@ -644,9 +534,9 @@ export async function createCinemaScene(canvas: HTMLCanvasElement, options: Cine
   const DISTANCE = 6.1;
   const BASE_AZIMUTH = 0.3; // from +z towards +x
   const BASE_ELEVATION = 0.15;
-  const FRAME = 0.265;
+  const FRAME = 0.238;
   // Not a multisampled target: on ANGLE/D3D11 a HalfFloat MSAA target
-  // came back empty (measured 2026-10-03). SMAA after the output pass.
+  // came back empty (measured). SMAA after the output pass.
   const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
   const composer = new EffectComposer(renderer, target);
   composer.addPass(new RenderPass(scene, camera));
@@ -674,18 +564,16 @@ export async function createCinemaScene(canvas: HTMLCanvasElement, options: Cine
       `,
     }),
   );
-  const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.3, 0.55, 0.92);
+  const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.2, 0.45, 0.95);
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
   const smaa = new SMAAPass();
   composer.addPass(smaa);
   const seam = new ShaderPass(SeamShader);
   seam.uniforms.uPage.value = parseHex(options.background);
-  seam.uniforms.uBaked.value = transparent ? 0 : 1;
-  const fade = { ...DEFAULT_FADE, ...options.edgeFade };
-  seam.uniforms.uFade.value.set(fade.left, fade.right, fade.top, fade.bottom);
+  seam.uniforms.uFade.value.set(...EDGE_FADE);
   composer.addPass(seam);
-  await yieldToPage();
+  await breathe();
   // DEV-only: switch passes off to bisect rendering problems (?scenePasses=-bloom,-smaa).
   if (import.meta.env.DEV) {
     const off = new URLSearchParams(location.search).get('scenePasses') ?? '';
@@ -695,10 +583,7 @@ export async function createCinemaScene(canvas: HTMLCanvasElement, options: Cine
   }
 
   /*
-   * The camera (2026-10-03: "have the camera take a quick fly around the
-   * scene once in a while and usually do an idle slow zoom, and rotation
-   * changes keeping the camera in the front of the scene" — no cursor
-   * tracking). Idle: a slow breathing zoom and gentle angle changes inside a
+   * The camera. Idle: a slow breathing zoom and gentle angle changes inside a
    * front arc. Every 30–45 s: one eased orbit all the way round (it ends
    * exactly where it started, so the idle path continues seamlessly).
    */
@@ -719,8 +604,7 @@ export async function createCinemaScene(canvas: HTMLCanvasElement, options: Cine
     return null;
   };
   const smoother = (u: number) => u * u * u * (u * (u * 6 - 15) + 10);
-  // ── the visitor's hand (2026-10-03: "dont have the button, let user
-  // rotate if they drag or pinch or scroll and drag on the canvas") ──
+  // ── the visitor's hand ──
   // Drag turns, pinch / Ctrl-wheel zooms; a plain wheel and vertical swipes
   // still scroll the PAGE. Left alone for a few seconds, the camera glides
   // back onto its own path.
@@ -768,9 +652,8 @@ export async function createCinemaScene(canvas: HTMLCanvasElement, options: Cine
   const autoTarget = lookAt.clone();
 
   /*
-   * The idle shot tour (2026-10-03: "when idle, rotate the scene around
-   * slowly between a few cinematic points in the front of the scene, should
-   * be distinct scenes"). Each shot is held with a slow push-in, then the
+   * The idle shot tour: a few distinct framings from the front, visited
+   * slowly. Each shot is held with a slow push-in, then the
    * camera eases to the next — always from the front half.
    */
   type Shot = { azimuth: number; elevation: number; distance: number; target: THREE.Vector3 };
@@ -885,7 +768,6 @@ export async function createCinemaScene(canvas: HTMLCanvasElement, options: Cine
   let clock = 0;
   const pose = (t: number) => {
     time.value = t;
-    seam.uniforms.uTime.value = t;
     reel.spinner.rotation.z = SPIN * t;
     strip.advance(-SPIN * REEL.pack * t);
     strip.update(t);
@@ -952,7 +834,6 @@ export async function createCinemaScene(canvas: HTMLCanvasElement, options: Cine
     renderer.setSize(width, height, false);
     composer.setPixelRatio(pixelRatio);
     composer.setSize(width, height);
-    dustMaterial.uniforms.uPixelRatio.value = pixelRatio;
   };
   /** Draw the current moment right now. A canvas resize CLEARS it; waiting
    *  for the next animation frame showed one dark frame (a visible blink). */
@@ -989,10 +870,9 @@ export async function createCinemaScene(canvas: HTMLCanvasElement, options: Cine
     running = false;
     renderer.setAnimationLoop(null);
   };
-  // Compile every shader in the background BEFORE the first frame (2026-12-12:
-  // the first frame compiled ~40 programs synchronously — a 5–7 s freeze of
-  // the whole page on a laptop's integrated GPU, during which "Start a room"
-  // could not be clicked). Each program must be compiled in the state it is
+  // Compile every shader in the background BEFORE the first frame:
+  // otherwise it compiles ~40 programs synchronously, a 5-7 s freeze of
+  // the whole page on a laptop's integrated GPU. Each program must be compiled in the state it is
   // drawn in, or it is compiled again at the first frame: the scene and the
   // passes draw into the composer's off-screen target (no tone mapping,
   // linear colour), the last pass onto the screen.
@@ -1001,13 +881,19 @@ export async function createCinemaScene(canvas: HTMLCanvasElement, options: Cine
   } catch {
     // compiled on first render instead
   }
+  // Likewise the textures: sent to the GPU one at a time, not all within the first frame.
+  for (const texture of textures) {
+    renderer.initTexture(texture);
+    await breathe();
+  }
+  pose(STILL_AT);
+  await firstUse(renderer, scene, camera, target);
+  composer.render(0); // the passes' own first use, still at 1 x 1 px
+  await breathe();
   start();
 
   return {
     resize,
-    setPointer() {
-      // No cursor tracking any more (the camera moves on its own).
-    },
     pause: stop,
     resume: start,
     dispose() {

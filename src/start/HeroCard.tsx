@@ -2,6 +2,7 @@ import { Diamond, Icon, Kicker, Numeral, Paper, Title } from '../ui';
 import { EditInPlace } from './EditInPlace';
 import { HostName } from './HostName';
 import type { ProfileState } from './useProfile';
+import { useWetTitle } from './useWetTitle';
 
 /** The title's element id: stable, so an effect can be drawn over the real heading. */
 const START_TITLE_ID = 'start-title';
@@ -17,8 +18,10 @@ type HeroCardProps = {
 
 /** Tonight's card: who hosts, the title, how many are here, and the room's name. */
 function HeroCard({ profile, roomCode, onRoomCode, onNewRoomCode, roomCodeValid }: HeroCardProps) {
+  const { card, paper, titleBox, ink } = useWetTitle();
   return (
-    <Paper as="section" rules className="st-hero" aria-labelledby={START_TITLE_ID}>
+    <Paper ref={card} as="section" rules className="st-hero" aria-labelledby={START_TITLE_ID}>
+      <div ref={paper} className="st-ink" aria-hidden="true" />
       <div className="wt-kicker st-k">
         <span className="st-k-lead">Watch together · Tonight</span>
         <span className="st-dot st-dot--wide" aria-hidden="true">
@@ -27,7 +30,7 @@ function HeroCard({ profile, roomCode, onRoomCode, onNewRoomCode, roomCodeValid 
         <span>Hosted by</span>
         <HostName profile={profile} owner />
       </div>
-      <div className="st-titlebox" data-slot="start-title">
+      <div ref={titleBox} className="st-titlebox" data-slot="start-title" data-ink={ink}>
         <Title as="h1" size="t7" print id={START_TITLE_ID} className="st-title">
           Pick tonight's film
         </Title>
