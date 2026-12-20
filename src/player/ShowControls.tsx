@@ -1,29 +1,34 @@
+import { toaster } from '../app/toaster';
 import { Button, Icon, Plate } from '../ui';
 
 type ShowControlsProps = {
   /** How many watch my stream of this film; null while it is not shown. */
   viewers: number | null;
-  inRoom: boolean;
+  /** Why I may not show it; null: I may. */
+  why: string | null;
   onShow(): void;
   onStop(): void;
 };
 
-/** In the bar of a film of mine: show it to the room, or that it is showing. */
-function ShowControls({ viewers, inRoom, onShow, onStop }: ShowControlsProps) {
+/** In the bar of a film of mine, in a room: show it to the others, or that it is showing. */
+function ShowControls({ viewers, why, onShow, onStop }: ShowControlsProps) {
   if (viewers === null) {
     return (
-      <Button
-        variant='dark'
-        size='sm'
-        icon='projector'
-        data-wt='share'
-        aria-label='Share with the room'
-        title={inRoom ? 'Share this video with the room' : 'Create or join a room to share'}
-        className='wt-show-btn'
-        onClick={onShow}
-      >
-        <span className='wt-show-words'>Share</span>
-      </Button>
+      <span className='wt-show'>
+        <Button
+          variant='dark'
+          size='sm'
+          icon='projector'
+          data-wt='share'
+          title={why ?? 'The others in the room see it as you play it'}
+          aria-disabled={why !== null || undefined}
+          className='wt-show-btn'
+          onClick={() => (why === null ? onShow() : void toaster.show({ message: why }))}
+        >
+          <span className='wt-show-words'>Show to the room</span>
+        </Button>
+        {why !== null && <span className='wt-show-why'>{why}</span>}
+      </span>
     );
   }
   return (
@@ -35,9 +40,9 @@ function ShowControls({ viewers, inRoom, onShow, onStop }: ShowControlsProps) {
           {viewers > 0 && <span className='wt-show-words'> on stream</span>}
         </span>
       </Plate>
-      <Button variant='act-dark' cap data-wt='share-stop' aria-label='Stop showing' title='Stop showing this film to the room' className='wt-show-stop' onClick={onStop}>
+      <Button variant='act-dark' cap data-wt='share-stop' title='Stop showing this film to the room' className='wt-show-stop' onClick={onStop}>
         <Icon name='stop' className='wt-narrow-only' />
-        <span className='wt-show-words'>Stop showing</span>
+        <span className='wt-show-words'>Stop showing…</span>
       </Button>
     </span>
   );

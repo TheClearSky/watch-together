@@ -41,8 +41,8 @@ const watchShare: AppTutorial = {
       target: { name: 'share.source' },
       checkpoint: true,
       lines: [
-        { say: "**Stream** plays the sharer's video live — nothing needed on your side.", mood: 'pointing' },
-        { say: '**My copy** plays your own copy of the same file in full quality, kept in sync.' },
+        { say: "**Their stream** plays the sharer's video live — nothing needed on your side.", mood: 'pointing' },
+        { say: '**My own copy** plays your own file of the same film in full quality, kept in sync.' },
       ],
       advance: [{ on: { event: 'clicked', args: { target: 'share.myCopy' } }, goto: 'next' }],
       next: true,
@@ -64,7 +64,7 @@ const watchShare: AppTutorial = {
       target: { name: 'share.saveCopy' },
       skipIf: { not: { pred: 'shown', args: { target: 'share.saveCopy' } } },
       lines: [
-        { say: '**Save a copy** downloads the video from the sharer — next time, choose **My copy**.', mood: 'pointing' },
+        { say: '**Save a copy** downloads the video from the sharer — next time, choose **My own copy**.', mood: 'pointing' },
       ],
       advance: [{ on: { event: 'clicked', args: { target: 'share.saveCopy' } }, goto: 'next' }],
       next: true,

@@ -63,9 +63,26 @@ function audioRouteFor(element: HTMLMediaElement): AudioRoute {
   return route;
 }
 
-/** Resume the shared context (it can suspend when the tab is hidden). */
+/** Longer than a context takes to start where it may. */
+const START_MS = 250;
+
+/**
+ * Resume the shared context (it can suspend when the tab is hidden). Before the
+ * page was ever pressed a browser may keep it waiting for that: nobody waits
+ * along, and the sound comes with the first press or key, wherever it lands.
+ */
 async function resumeAudio(): Promise<void> {
-  if (sharedContext && sharedContext.state !== 'running') await sharedContext.resume().catch(() => {});
+  const context = sharedContext;
+  if (!context || context.state === 'running') return;
+  const resumed = context.resume().catch(() => {});
+  await Promise.race([resumed, new Promise((done) => setTimeout(done, START_MS))]);
+  if (String(context.state) === 'running') return;
+  const kinds = ['pointerup', 'keydown'];
+  const press = () => {
+    for (const kind of kinds) window.removeEventListener(kind, press, true);
+    void context.resume().catch(() => {});
+  };
+  for (const kind of kinds) window.addEventListener(kind, press, true);
 }
 
 export { audioRouteFor, resumeAudio };

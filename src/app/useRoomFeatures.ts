@@ -2,6 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import type { FileLibrary, Workspace } from "@theclearsky/easy-folder-management-ui";
 import type { RoomSession } from "@theclearsky/easy-peer-room";
 import type { VideoDocument } from "../library/videoWorkspace";
+import { NO_CHAT } from "../chat/model";
 import { RoomChat } from "../room/chat";
 import { ShareController } from "../share/shareController";
 import type { ShareSnapshot } from "../share/shareController";
@@ -17,7 +18,6 @@ const EMPTY_SHARES: ShareSnapshot = {
   controlEnds: new Map(),
   controlNotes: new Map(),
 };
-const EMPTY_CHAT = { lines: [], unread: 0 };
 const EMPTY_TRANSFERS: readonly TransferView[] = [];
 const noopSubscribe = () => () => {};
 
@@ -36,7 +36,7 @@ function useRoomFeatures(room: RoomSession | null, library: FileLibrary, workspa
     const shareController = new ShareController(room);
     setFeatures({
       shares: shareController,
-      chat: new RoomChat(room),
+      chat: new RoomChat(room, shareController),
       downloads: new Downloads(room, shareController, library, workspace),
       subtitles: new SubtitleRelay(room, shareController),
     });
@@ -59,7 +59,7 @@ function useRoomFeatures(room: RoomSession | null, library: FileLibrary, workspa
   );
   const chatSnapshot = useSyncExternalStore(
     chat?.subscribe ?? noopSubscribe,
-    chat?.getSnapshot ?? (() => EMPTY_CHAT),
+    chat?.getSnapshot ?? (() => NO_CHAT),
   );
   return { shares, chat, downloads, subtitleRelay, transfers, shareSnapshot, chatSnapshot };
 }

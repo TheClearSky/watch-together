@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { Button, Icon } from '../ui';
+import { Button, Icon, Kicker, Title } from '../ui';
 import type { IconName } from '../ui';
 import { formatTime } from './time';
 
@@ -32,6 +32,24 @@ function PlayDisc({ label, onPlay }: { label?: string; onPlay(): void }) {
         {label && <span className='wt-film-plate'>{label}</span>}
       </div>
     </>
+  );
+}
+
+/** Back at somebody's film that runs, and the browser wants a press before it gives it sound: the one thing to do. */
+function RejoinCard({ sharer, onPlay }: { sharer: string; onPlay(): void }) {
+  return (
+    <div className='wt-film-rejoin'>
+      <button type='button' data-wt='rejoin' className='wt-paper wt-paper--slip' onClick={onPlay}>
+        <Kicker as='span'>{sharer} is showing</Kicker>
+        <span className='wt-film-rejoin-t'>
+          <Icon name='play' size={24} />
+          <Title as='span' size='t5'>
+            Tap to rejoin the film
+          </Title>
+        </span>
+        <span className='wt-film-rejoin-n'>It goes on where they are. The browser wants a press before it plays sound.</span>
+      </button>
+    </div>
   );
 }
 
@@ -84,5 +102,5 @@ function Ripple({ side, playing, onDone }: { side: RippleSide; playing: boolean;
   );
 }
 
-export { ErrorPlate, FullscreenOffer, PlayDisc, ResumedPlate, Ripple, WaitingPlate };
+export { ErrorPlate, FullscreenOffer, PlayDisc, RejoinCard, ResumedPlate, Ripple, WaitingPlate };
 export type { RippleSide };

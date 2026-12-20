@@ -22,16 +22,18 @@ function requestPlace({ sheet, band, folded, finger, credsWidth }: PlaceInput): 
 
 /**
  * Where the slips stand: above the strip, above the open band and the player's
- * bar, at the foot of a page with neither, or out of the way of a popover.
+ * bar, at the foot of a page with neither, out of the way of a popover, or over
+ * the film's foot where the chat lies under the film.
  */
-type Spot = 'strip' | 'up' | 'page' | 'beside' | 'top' | 'sheet';
+type Spot = 'strip' | 'up' | 'page' | 'beside' | 'top' | 'film' | 'sheet';
 
-type SpotInput = { sheet: boolean; band: boolean; folded: boolean; wide: boolean; popover: boolean };
+type SpotInput = { sheet: boolean; band: boolean; folded: boolean; wide: boolean; popover: boolean; under?: boolean };
 
-function zoneSpot({ sheet, band, folded, wide, popover }: SpotInput): Spot {
+function zoneSpot({ sheet, band, folded, wide, popover, under }: SpotInput): Spot {
   if (sheet) return 'sheet';
   if (!band) return 'page';
   if (popover && !wide) return 'top';
+  if (under) return 'film';
   if (folded) return 'strip';
   return popover ? 'beside' : 'up';
 }

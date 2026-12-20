@@ -33,10 +33,13 @@ function useNotices({ room, roomSnapshot, features, workspace, watchingShare }: 
 
   // A new share in the room. Its notice goes away once you are watching it
   // (from anywhere) or the share ends.
+  // (The first word of one can come just before I am let in: not at the door.)
+  const inRoom = roomSnapshot?.status.kind === "in-room";
   const [shareToasts] = useState(() => new Map<string, number>());
   useEffect(() => {
     for (const view of shareSnapshot.shares) {
       if (
+        !inRoom ||
         shareToasts.has(view.shareId) ||
         view.ended ||
         view.shareId === watchingShare
@@ -57,7 +60,7 @@ function useNotices({ room, roomSnapshot, features, workspace, watchingShare }: 
       );
       if (shareId === watchingShare || !view || view.ended) toaster.dismiss(id);
     }
-  }, [shareSnapshot.shares, shareToasts, workspace, watchingShare]);
+  }, [shareSnapshot.shares, shareToasts, workspace, watchingShare, inRoom]);
 }
 
 export { useNotices };

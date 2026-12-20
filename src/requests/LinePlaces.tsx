@@ -99,8 +99,8 @@ function BandLines({ desk, room, onAll }: { desk: LineDesk; room: number; onAll(
 }
 
 /** Over the film's foot, where there is no open band to print them in. */
-function SlipLines({ desk, folded, named, spot, onAll }: { desk: LineDesk; folded: boolean; named: boolean; spot: string; onAll(): void }) {
-  const { printed, more } = pickLines(desk.lines, desk.quiet, { place: 'slip', folded, named }, SLIPS);
+function SlipLines({ desk, folded, named, yields, spot, onAll }: { desk: LineDesk; folded: boolean; named: boolean; yields: boolean; spot: string; onAll(): void }) {
+  const { printed, more } = pickLines(desk.lines, desk.quiet, { place: 'slip', folded, named, yields }, SLIPS);
   return printed.map((line, index) => (
     <div key={line.topic} className='wt-paper wt-paper--slip wt-notice wt-line-slip' role='group' aria-label={line.kicker} data-wt={line.hook} {...holdProps(line, desk)}>
       {line.person && <Stamp name={line.person.name} seed={line.person.seed} />}

@@ -13,6 +13,8 @@ type FoldedStripProps = {
   folded: boolean;
   ref: Ref<HTMLElement>;
   chatRef: Ref<HTMLButtonElement>;
+  /** Not where the chat lies under the film already. */
+  chatTab: boolean;
   onSheet(name: SheetName): void;
   onTitle(): void;
   onHelp(): void;
@@ -31,7 +33,7 @@ function ProgressRule({ clock }: { clock: BandView['clock'] }) {
 
 /** The band folded to 40 px while the film plays. A press on the paper itself
  *  unfolds it; the title, the tabs and Take back work from here. */
-function FoldedStrip({ view, folded, ref, chatRef, onSheet, onTitle, onHelp, onUnfold }: FoldedStripProps) {
+function FoldedStrip({ view, folded, ref, chatRef, chatTab, onSheet, onTitle, onHelp, onUnfold }: FoldedStripProps) {
   const chat = usePopover(POPOVER.chat);
   const inRoom = view.roomLabel !== null;
   return (
@@ -58,6 +60,11 @@ function FoldedStrip({ view, folded, ref, chatRef, onSheet, onTitle, onHelp, onU
             {showingPlate(view.viewers)}
           </Plate>
         )}
+        {view.onShowToRoom && (
+          <Button variant='act' cap icon='projector' data-wt='strip-show' className='wt-foot-act wt-strip-show' onClick={view.onShowToRoom}>
+            <span>Show to the room</span>
+          </Button>
+        )}
         {inRoom && <i className='wt-strip-v wt-strip-wide' aria-hidden='true' />}
         <span className='wt-strip-who'>
           {inRoom && (
@@ -82,7 +89,7 @@ function FoldedStrip({ view, folded, ref, chatRef, onSheet, onTitle, onHelp, onU
           </span>
         )}
         <Tabs label={inRoom ? 'Room' : 'Film'} layout='strip' className='wt-strip-tabs'>
-          {inRoom && (
+          {inRoom && chatTab && (
             <Tab ref={chatRef} data-part='chat' on={chat.open} {...popoverAnchorProps(POPOVER.chat, chat.open)} onClick={chat.toggle}>
               CHAT
               <Count n={view.unread} label='unread messages' />

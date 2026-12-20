@@ -48,14 +48,21 @@ type Line = {
 const BAND_LINES = 2;
 const SLIPS = 2;
 
-type Spot = { place: 'band' | 'slip' | 'sheet'; folded: boolean; named: boolean };
+type Spot = {
+  place: 'band' | 'slip' | 'sheet';
+  folded: boolean;
+  named: boolean;
+  /** Something to read lies there, or the band never folds: what was read makes way. */
+  yields?: boolean;
+};
 
 /** What is printed where, and how many more there are. News before what runs along by itself. */
-function pickLines(lines: readonly Line[], quiet: ReadonlySet<string>, { place, folded, named }: Spot, room: number): { printed: Line[]; more: number } {
+function pickLines(lines: readonly Line[], quiet: ReadonlySet<string>, { place, folded, named, yields }: Spot, room: number): { printed: Line[]; more: number } {
   const here = lines.filter((line) => {
     if (line.unlessNamed && (place !== 'slip' || named)) return false;
-    if (place !== 'slip' || !folded) return true;
-    return line.folded === 'stays' || (line.folded === 'a-while' && !quiet.has(line.id));
+    if (place !== 'slip' || !(folded || yields)) return true;
+    if (line.folded === 'never') return !folded;
+    return line.folded === 'stays' || !quiet.has(line.id);
   });
   const sorted = [...here.filter((line) => line.folded !== 'never'), ...here.filter((line) => line.folded === 'never')];
   const printed = sorted.slice(0, Math.max(0, room));

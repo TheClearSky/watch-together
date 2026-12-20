@@ -46,6 +46,7 @@ const plainTargets = {
   'welcome.joinRoom': () => shown('welcomeJoinCode'),
   'welcome.joinSubmit': () => shown('welcomeJoinSubmit'),
   'welcome.name': () => shown('welcomeName'),
+  'welcome.knock': () => shown('knockSteps'),
   'welcome.inRoom': () => shown('welcomeInRoom'),
   'welcome.shareInvite': () => shown('welcomeShareInvite'),
   'welcome.openFile': () => shown('welcomeOpenFile'),
@@ -64,7 +65,7 @@ const plainTargets = {
   'player.settingsPanel': () => shown('settingsPanel'),
   'player.fullscreen': () => shown('fullscreen'),
   'player.share': () => shown('shareButton'),
-  /** "📡 Sharing · 2" and its stop button. */
+  /** "Showing · 2 on stream" and its stop button. */
   'player.sharing': () => shown('stopShare')?.parentElement ?? null,
   'room.panel': () => shown('roomPanel'),
   /** The room panel's invitation. */
@@ -73,8 +74,8 @@ const plainTargets = {
   /** Who is at the door, with the answers. */
   'room.door': () => shown('knock'),
   'share.source': () => shown('shareSource'),
-  'share.stream': () => withText('shareRadios', 'Stream'),
-  'share.myCopy': () => withText('shareRadios', 'My copy'),
+  'share.stream': () => shown('shareStream'),
+  'share.myCopy': () => shown('shareCopy'),
   'share.askControl': () => {
     const ask = shown('askRemote') ?? shown('askRemoteCancel');
     // Off while somebody else has the remote.
@@ -98,7 +99,7 @@ const tutorialKit = defineKit({
   targets: {
     ...plainTargets,
     /** A section of the room panel by its title: Invite,
-     *  People, Who can share a tab, Shared in the room, You are sharing, Chat. */
+     *  People, Who can share a tab, Shared in the room, You are sharing. */
     'room.section': (args: JsonArgs) => roomSection(str(args, 'title')),
   },
   events: ['clicked', 'video.play', 'video.pause', 'video.volume', 'fullscreen.changed'],
@@ -139,7 +140,7 @@ const tutorialKit = defineKit({
     'share.open': () => currentPage() === 'share',
     /** `{mode}`: stream | local. */
     'share.mode': (args: JsonArgs) => {
-      const radio = withText('shareRadios', str(args, 'mode') === 'local' ? 'My copy' : 'Stream');
+      const radio = shown(str(args, 'mode') === 'local' ? 'shareCopy' : 'shareStream');
       return radio?.getAttribute('aria-checked') === 'true';
     },
     'share.controlAsked': () => shown('askRemoteCancel') !== null || any('haveRemote') !== null,

@@ -8,6 +8,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createEphemeralIdentity, createMemoryBusNetwork, createMemoryNetwork, RoomSession } from '@theclearsky/easy-peer-room';
 import type { Identity, JoinTransport, TransportRoom } from '@theclearsky/easy-peer-room';
+import { messagesOf } from '../chat/model';
 import { RoomChat } from '../room/chat';
 import { ShareController } from '../share/shareController';
 import { capturableVideo, createMediaWire, fakeTrack, installMediaFakes, sleep, until } from './helpers/simulation';
@@ -54,7 +55,7 @@ async function makeWorld(options: { direct: boolean }) {
     });
     const shares = new ShareController(session, Date.now, SHARE_TIMING);
     const media = wire.install(shares, () => session.transportRoom?.selfId);
-    const chat = new RoomChat(session);
+    const chat = new RoomChat(session, shares);
     return { name, session, id: id.memberId, identity: id, shares, chat, media, selfId: () => session.transportRoom!.selfId };
   };
   return { net, bus, wire, add };
@@ -72,7 +73,7 @@ async function admitted(owner: Member, guest: Member) {
   return code;
 }
 
-const chatCount = (m: Member, text: string) => m.chat.getSnapshot().lines.filter((line) => line.text === text).length;
+const chatCount = (m: Member, text: string) => messagesOf(m.chat.getSnapshot().lines).filter((line) => line.text === text).length;
 
 describe('resilience simulations', () => {
   it('a silently dead direct path loses nothing: the bus carries on at once, and the healed path takes over again', async () => {

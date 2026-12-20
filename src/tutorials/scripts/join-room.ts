@@ -4,7 +4,7 @@ import type { AppTutorial } from '../kit';
 const joinRoom: AppTutorial = {
   format: 1,
   id: 'join-room',
-  revision: 2,
+  revision: 3,
   title: 'Join a room',
   summary: 'Use the code or link a friend sent you.',
   estimatedMinutes: 1,
@@ -77,15 +77,18 @@ const joinRoom: AppTutorial = {
     {
       id: 'waiting',
       type: 'point',
-      target: { name: 'header.room' },
-      allow: [{ name: 'room.panel' }],
+      target: { name: 'welcome.knock' },
+      allow: [{ name: 'welcome.ticket' }],
       lines: [
         { say: 'Asked! ⏳ Someone in the room has to let you in.', mood: 'happy' },
-        { say: 'The room panel shows how it is going.' },
+        { say: 'These steps show how far your knock has got.' },
       ],
-      advance: [{ when: { pred: 'room.in' }, goto: 'inside' }],
+      advance: [
+        { when: { pred: 'room.in' }, goto: 'inside' },
+        { when: { not: { pred: 'room.joining' } }, goto: 'go-welcome' },
+      ],
       timeoutMs: 30000,
-      hint: [{ say: 'Nobody answering? They may be offline, or the code may be mistyped. The room panel can cancel.', mood: 'concerned' }],
+      hint: [{ say: 'Nobody answering? They may be offline, or the code may be mistyped. **Cancel knock** takes you back.', mood: 'concerned' }],
       next: true,
     },
     {
@@ -94,7 +97,7 @@ const joinRoom: AppTutorial = {
       target: { name: 'header.room' },
       lines: [
         { say: "You're in! 🎉 The number is how many people are here.", mood: 'celebrate' },
-        { say: 'Open the room panel for people, chat, and what is being shared.' },
+        { say: 'Open the room panel for people and what is being shared.' },
       ],
       advance: [{ on: { event: 'clicked', args: { target: 'header.room' } }, goto: 'next' }],
       next: true,
@@ -103,7 +106,7 @@ const joinRoom: AppTutorial = {
       id: 'done',
       type: 'end',
       lines: [
-        { say: 'When someone shares a video, a toast offers **Watch**.', mood: 'happy' },
+        { say: 'The film they show opens by itself. For a second one, a notice offers **Watch**.', mood: 'happy' },
         { say: 'Try *Watch a share* next.' },
       ],
     },

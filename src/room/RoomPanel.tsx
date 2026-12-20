@@ -17,12 +17,12 @@ type RoomPanelProps = {
   snapshot: RoomSnapshot;
   /** Shown under the invite while in the room (shares). */
   sharing?: ReactNode;
-  /** Shown above "Leave room" while in the room (chat). */
-  chat?: ReactNode;
   /** Ask before removing someone (the app's dialog). */
   confirmRemove?(name: string): Promise<boolean>;
   /** Ask before handing the room to someone (the app's dialog). */
   confirmOwner?(name: string): Promise<boolean>;
+  /** Ask before I leave, where that changes something for the others. */
+  confirmLeave?(): Promise<boolean>;
   /** Open Settings → Connection (the user's own relay server). */
   onOpenConnection?(): void;
 };
@@ -45,9 +45,9 @@ function RoomPanel({
   session,
   snapshot,
   sharing,
-  chat,
   confirmRemove,
   confirmOwner,
+  confirmLeave,
   onOpenConnection,
 }: RoomPanelProps) {
   const { status, room, me, online, code, link } = snapshot;
@@ -333,8 +333,6 @@ function RoomPanel({
             </section>
           )}
 
-          {chat}
-
           <section className="mt-auto flex flex-wrap items-center gap-2 p-3">
             {onOpenConnection && (
               <button
@@ -350,9 +348,9 @@ function RoomPanel({
               data-wt="leave"
               className={`${SMALL_BUTTON} text-status-errored`}
               disabled={leaving}
-              onClick={leave}
+              onClick={() => void (confirmLeave?.() ?? Promise.resolve(true)).then((yes) => yes && leave())}
             >
-              {leaving ? "Leaving…" : "Leave room"}
+              {leaving ? "Leaving…" : "Leave the room"}
             </button>
           </section>
         </>

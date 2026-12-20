@@ -193,11 +193,16 @@ describe('the bar', () => {
 });
 
 describe('showing the film to the room', () => {
-  const text = (viewers: number | null) =>
-    renderToStaticMarkup(<ShowControls viewers={viewers} inRoom onShow={() => {}} onStop={() => {}} />).replace(/<[^>]+>/g, '');
+  const html = (viewers: number | null, why: string | null = null) => renderToStaticMarkup(<ShowControls viewers={viewers} why={why} onShow={() => {}} onStop={() => {}} />);
+  const text = (...args: Parameters<typeof html>) => html(...args).replace(/<[^>]+>/g, '');
   it('says who is on the stream', () => {
-    expect(text(null)).toBe('Share');
-    expect(text(0)).toBe('Showing · nobody yetStop showing');
-    expect(text(2)).toBe('Showing · 2 on streamStop showing');
+    expect(text(null)).toBe('Show to the room');
+    expect(text(0)).toBe('Showing · nobody yetStop showing…');
+    expect(text(2)).toBe('Showing · 2 on streamStop showing…');
+  });
+  it('is off with its reason in words when I may not', () => {
+    expect(text(null, 'Asha has not let you show films here.')).toContain('Asha has not let you show films here.');
+    expect(html(null, 'Asha has not let you show films here.')).toContain('aria-disabled="true"');
+    expect(html(null)).not.toContain('aria-disabled');
   });
 });

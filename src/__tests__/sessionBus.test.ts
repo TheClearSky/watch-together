@@ -8,6 +8,7 @@
 import { describe, expect, it } from 'vitest';
 import { createEphemeralIdentity, createMemoryBusNetwork, RoomSession } from '@theclearsky/easy-peer-room';
 import type { JoinTransport, TransportRoom } from '@theclearsky/easy-peer-room';
+import { messagesOf } from '../chat/model';
 import { RoomChat } from '../room/chat';
 import { ShareController } from '../share/shareController';
 
@@ -85,8 +86,8 @@ describe('relay-bus fallback (no direct WebRTC path)', () => {
 
     // Chat crosses the bus.
     deepak.chat.send('popcorn ready?');
-    await until(() => asha.chat.getSnapshot().lines.some((l) => l.text === 'popcorn ready?'), 'Asha gets the chat line');
-    expect(asha.chat.getSnapshot().lines.at(-1)!.name).toBe('Deepak');
+    await until(() => messagesOf(asha.chat.getSnapshot().lines).some((l) => l.text === 'popcorn ready?'), 'Asha gets the chat line');
+    expect(messagesOf(asha.chat.getSnapshot().lines).at(-1)!.name).toBe('Deepak');
 
     // Deepak shares a file; Asha (My copy) receives the announce + playback state.
     const video = fakeVideo();
@@ -129,9 +130,9 @@ describe('relay-bus fallback (no direct WebRTC path)', () => {
     await until(() => a.session.peersOfMember(b.id).some((id) => !id.startsWith('bus:')), 'A has a direct peer to B', 8000);
     await until(() => b.session.peersOfMember(a.id).some((id) => !id.startsWith('bus:')), 'B has a direct peer to A', 8000);
     a.chat.send('hello');
-    await until(() => b.chat.getSnapshot().lines.some((l) => l.text === 'hello'), 'B gets it', 8000);
+    await until(() => messagesOf(b.chat.getSnapshot().lines).some((l) => l.text === 'hello'), 'B gets it', 8000);
     await new Promise((r) => setTimeout(r, 400)); // let any bus duplicate arrive too
-    expect(b.chat.getSnapshot().lines.filter((l) => l.text === 'hello')).toHaveLength(1);
+    expect(messagesOf(b.chat.getSnapshot().lines).filter((l) => l.text === 'hello')).toHaveLength(1);
     await a.session.leave();
     await b.session.leave();
   }, 20000);

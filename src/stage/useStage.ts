@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { FocusEvent, KeyboardEvent, PointerEvent } from 'react';
 import { useMediaQuery } from '../app/useMediaQuery';
+import { useKeyboard, useSteadyQuery } from '../chat/keyboard';
 import { popovers } from '../ui';
 import { BAND_AWAKE_MS, holdsBand, isFolded, UNFOLD_MS } from './foldMachine';
 
@@ -15,6 +16,8 @@ type StageInput = {
   filmKey: string | null;
   /** The band is there at all. */
   band: boolean;
+  /** There is somebody to talk to: a phone held upright has the chat under the film. */
+  company: boolean;
 };
 
 /** Heights in px. A finger's strip and bar are taller; the band has the room already. */
@@ -23,10 +26,33 @@ const sizesFor = (coarse: boolean) => ({ strip: coarse ? 44 : 40, band: 112, bar
 /** The strip throws a shadow on the film's foot: subtitles stand clear of it. */
 const STRIP_SHADOW = 16;
 
+/** A phone held upright: tall enough for a film, its bar and some messages. */
+const UPRIGHT = '(max-width: 767px) and (max-aspect-ratio: 3/4) and (min-height: 540px)';
+/** ... and taller still: the band fits under all that, and stays. */
+const TALL = '(min-height: 640px)';
+
+/** Something is in fullscreen. */
+function useFullscreen(): boolean {
+  return useSyncExternalStore(
+    (listener) => {
+      document.addEventListener('fullscreenchange', listener);
+      return () => document.removeEventListener('fullscreenchange', listener);
+    },
+    () => document.fullscreenElement !== null,
+    () => false,
+  );
+}
+
 /** The stage's moving parts: the fold, what is open over the film, and who has the keyboard. */
-function useStage({ filmKey, band }: StageInput) {
+function useStage({ filmKey, band, company }: StageInput) {
   const coarse = useMediaQuery('(pointer: coarse)');
-  const chatOnStrip = useMediaQuery('(min-width: 768px)');
+  const chatOnStrip = useMediaQuery('(min-width: 480px)');
+  const { typing, keyboard } = useKeyboard('.wt-chat');
+  const upright = useSteadyQuery(UPRIGHT, typing);
+  const tall = useSteadyQuery(TALL, typing);
+  const fullscreen = useFullscreen();
+  /** The chat lies under the film, and the player's bar between them: nothing there comes and goes. */
+  const chatUnder = upright && !fullscreen && company && band && filmKey !== null;
   const sizes = sizesFor(coarse);
 
   const [sheet, setSheet] = useState<SheetName | null>(null);
@@ -55,14 +81,15 @@ function useStage({ filmKey, band }: StageInput) {
   const [focused, setFocused] = useState(false);
   const input = {
     film: band && filmKey !== null,
-    chrome: chromeVisible,
+    chrome: chatUnder ? tall : chromeVisible,
     awake,
     focused,
     popover: sheet !== null ? 'other' : open === null ? 'none' : open === POPOVER.chat ? 'chat' : 'other',
     chatOnStrip,
     tour,
   } as const;
-  const folded = isFolded(input);
+  // What a phone's keyboard leaves of the page is for the film and the chat.
+  const folded = isFolded(input) || (input.film && keyboard !== 'down');
 
   // Opening a sheet closes whatever popover was up; a popover whose button is
   // gone with the band closes too.
@@ -72,6 +99,18 @@ function useStage({ filmKey, band }: StageInput) {
   }, []);
   const closeSheet = useCallback(() => setSheet(null), []);
   useEffect(() => () => popovers.close(), [band]);
+
+  // The phone is turned: the chat goes along, from under the film to its popover if it was being written in.
+  const wasTyping = useRef(false);
+  useEffect(() => {
+    if (chatUnder) popovers.close(POPOVER.chat);
+    return () => {
+      if (chatUnder && wasTyping.current) popovers.open(POPOVER.chat);
+    };
+  }, [chatUnder]);
+  useEffect(() => {
+    wasTyping.current = typing;
+  }, [typing]);
 
   // Folding swaps the band for the strip (and back): the keyboard goes along,
   // to the same control in the other one.
@@ -115,9 +154,11 @@ function useStage({ filmKey, band }: StageInput) {
   return {
     sizes,
     folded,
-    keepChrome: holdsBand(input),
-    /** From the player's foot, which stands on the strip. */
-    subtitleLift: folded ? STRIP_SHADOW : sizes.band - sizes.strip + sizes.bar,
+    chatUnder,
+    keyboard,
+    keepChrome: chatUnder || holdsBand(input),
+    /** From the player's foot, which stands on the strip (on its bar, with the chat under the film). */
+    subtitleLift: chatUnder ? 0 : folded ? STRIP_SHADOW : sizes.band - sizes.strip + sizes.bar,
     onChrome,
     sheet,
     openSheet,

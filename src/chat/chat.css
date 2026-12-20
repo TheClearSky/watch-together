@@ -1,0 +1,237 @@
+/* The chat: a paper popover over the film on a wide screen, a dark strip of its own under the film on a phone held
+ * upright. The same lines and the same field in both. The stage says where the paper's top is (`--wt-strip-h`,
+ * `--wt-band-h`, `--wt-bar-up`) and how tall it is (`--wt-stage-h`). */
+
+.wt-chat {
+  --wt-chat-ink: var(--wt-ink);
+  --wt-chat-soft: var(--wt-soft);
+  --wt-chat-hair: rgb(11 10 8 / 0.14);
+  --wt-chat-mark: var(--wt-ink);
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.wt-chat[data-ground='dark'] {
+  --wt-chat-ink: var(--wt-on-dark);
+  --wt-chat-soft: var(--wt-muted);
+  --wt-chat-hair: rgb(244 241 232 / 0.12);
+  --wt-chat-mark: var(--wt-gold);
+}
+
+/* ---- the lines -------------------------------------------------------------------------------------------- */
+.wt-chat-box {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+.wt-chat-list {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+}
+.wt-chat[data-ground='paper'] .wt-chat-list {
+  /* the scrollbar stands in the paper's margin */
+  right: -14px;
+  padding-right: 14px;
+  scrollbar-color: var(--wt-edge-dark) transparent;
+}
+.wt-chat-list:focus-visible {
+  outline-offset: -2px;
+}
+/* few lines stand at the foot, next to the field */
+.wt-chat-lines {
+  margin-top: auto;
+}
+.wt-chat-line,
+.wt-chat-news {
+  margin: 0;
+  border-top: 1px solid var(--wt-chat-hair);
+}
+.wt-chat-line {
+  padding: 8px 0;
+}
+.wt-chat-h {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  margin: 0 0 3px;
+}
+.wt-chat-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 700 var(--wt-t2) / 1.2 var(--wt-font-label);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--wt-chat-ink);
+}
+.wt-chat-time {
+  flex: none;
+  font: 600 var(--wt-t2) / 1.2 var(--wt-font-label);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--wt-chat-soft);
+}
+.wt-chat[data-ground='dark'] .wt-chat-time {
+  font-size: var(--wt-t1);
+}
+.wt-chat-text {
+  margin: 0;
+  font: 400 var(--wt-t3) / 1.45 var(--wt-font-ui);
+  color: var(--wt-chat-ink);
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+.wt-chat-news {
+  display: flex;
+  padding: 7px 0;
+  font: 500 var(--wt-t2) / 1.4 var(--wt-font-ui);
+  color: var(--wt-chat-soft);
+  overflow-wrap: anywhere;
+}
+.wt-chat-news::before {
+  content: '';
+  flex: none;
+  width: 4px;
+  height: 4px;
+  margin: 7px 8px 0 0;
+  background: var(--wt-chat-mark);
+  rotate: 45deg;
+}
+.wt-chat[data-ground='dark'] .wt-rm--chat .wt-rm-name {
+  color: var(--wt-on-dark);
+}
+.wt-chat-unsent {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0 0;
+  font: 600 var(--wt-t2) / 1.3 var(--wt-font-ui);
+  color: var(--wt-chat-soft);
+}
+.wt-chat-below.wt-btn {
+  position: absolute;
+  left: 50%;
+  bottom: 8px;
+  translate: -50% 0;
+}
+
+/* ---- the field -------------------------------------------------------------------------------------------- */
+.wt-chat-note {
+  margin: 0;
+  padding: 8px 0;
+  border-top: 1px solid var(--wt-chat-hair);
+  font: 600 var(--wt-t2) / 1.4 var(--wt-font-ui);
+  color: var(--wt-chat-ink);
+}
+.wt-chat-form {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 2px solid var(--wt-ink);
+}
+.wt-chat-form > input {
+  flex: 1;
+  width: 100%;
+  height: 40px;
+}
+.wt-chat[data-ground='dark'] .wt-chat-form > input {
+  height: 44px;
+}
+.wt-chat-send {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: none;
+  color: var(--wt-chat-ink);
+  cursor: pointer;
+}
+.wt-chat[data-ground='paper'] :is(.wt-chat-send, .wt-chat-list):focus-visible {
+  outline-color: var(--wt-ink);
+}
+.wt-chat-send:focus-visible {
+  outline-offset: -2px;
+}
+
+/* ---- over the film ---------------------------------------------------------------------------------------- */
+.wt-chat-pop {
+  width: min(336px, calc(100vw - 32px));
+  height: min(424px, calc(var(--wt-stage-h, 100dvh) - var(--wt-band-h) - var(--wt-bar-up) - 32px));
+}
+.wt-stage[data-band='folded'] .wt-chat-pop {
+  height: min(424px, calc(var(--wt-stage-h, 100dvh) - var(--wt-strip-h) - 32px));
+}
+
+/* a phone on its side: the room there is goes to the lines */
+@media (max-height: 480px) {
+  .wt-chat-pop.wt-pop {
+    padding: 14px 14px 6px;
+  }
+  .wt-chat-pop .wt-pop-h {
+    height: 28px;
+    margin: 0;
+    padding: 0;
+  }
+  .wt-chat-pop .wt-chat-form {
+    padding-top: 2px;
+  }
+}
+
+/* ---- under the film --------------------------------------------------------------------------------------- */
+.wt-phone-chat {
+  display: flex;
+  flex-direction: column;
+  background: var(--wt-night);
+  box-shadow: inset 0 1px 0 var(--wt-bar-hairline);
+}
+.wt-phone-chat-h {
+  flex: none;
+  display: flex;
+  align-items: center;
+  height: 34px;
+  padding: 0 16px;
+  border-bottom: 1px solid rgb(244 241 232 / 0.16);
+}
+.wt-phone-chat .wt-chat-list {
+  padding: 0 16px;
+}
+.wt-phone-chat .wt-chat-note {
+  padding: 8px 16px;
+}
+.wt-phone-chat .wt-chat-form {
+  padding: 8px 12px 10px;
+  border: 0;
+}
+
+/* ---- fingers ---------------------------------------------------------------------------------------------- */
+@media (pointer: coarse) {
+  .wt-chat-form > input {
+    height: 44px;
+  }
+  .wt-chat-send {
+    width: 44px;
+    height: 44px;
+  }
+  .wt-chat-below.wt-btn {
+    min-height: 44px;
+  }
+}
+/* an iPhone zooms the page in on any field smaller than this */
+@supports (-webkit-touch-callout: none) {
+  .wt-chat-form > input {
+    font-size: 16px;
+  }
+}

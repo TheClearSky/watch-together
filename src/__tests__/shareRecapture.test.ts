@@ -207,3 +207,36 @@ describe('a film shown before its header was read', () => {
     expect(mocked.added[0].videoTrack?.readyState).toBe('live');
   });
 });
+
+describe('another film in the place of the one that is shown', () => {
+  it('whoever is watching stays on the stream, and gets its picture and its sound', async () => {
+    const { deepak, asha, mocked } = await room();
+    const first = capturableVideo();
+    const shareId = deepak.shares.startShare({ tabId: 'file:a', title: 'a.mp4', element: first as unknown as HTMLVideoElement, file: null })!;
+    await until(() => asha.shares.getSnapshot().shares[0]?.streamable === true, 'share seen');
+    asha.shares.watchStream(shareId);
+    await until(() => mocked.added.length === 1, 'stream sent');
+    const [picture, sound] = mocked.added[0].stream.getTracks();
+
+    // Its player has no film yet, as any new player.
+    const second = capturableVideo();
+    const capture = second.captureStream;
+    second.readyState = 0;
+    second.captureStream = () => new FakeMediaStream();
+    deepak.shares.retargetShare(shareId, 'file:b');
+    deepak.shares.updateSource(shareId, second as unknown as HTMLVideoElement, null, 'b.mp4');
+    second.readyState = 1;
+    second.captureStream = capture;
+    second.fire('loadedmetadata');
+
+    await until(() => asha.shares.getSnapshot().shares[0]?.title === 'b.mp4', 'Asha hears of it');
+    expect(deepak.shares.getSnapshot().mine).toMatchObject([{ shareId, tabId: 'file:b', title: 'b.mp4', streamViewers: 1 }]);
+    expect(mocked.added).toHaveLength(1);
+    expect(mocked.replaced.map(([old]) => old)).toEqual([sound, picture]);
+    const now = mocked.added[0].stream.getTracks();
+    expect(now.map((track) => track.kind).sort()).toEqual(['audio', 'video']);
+    expect(now).not.toContain(picture);
+    expect(now).not.toContain(sound);
+    expect(now.every((track) => track.readyState === 'live')).toBe(true);
+  });
+});

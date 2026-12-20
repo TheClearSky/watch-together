@@ -318,6 +318,12 @@
   z-index: 7;
   flex-direction: column;
 }
+/* the chat lies under the film: over the picture's foot */
+.wt-lower-zone.wt-stage-lower[data-spot='film'] {
+  top: 0;
+  bottom: auto;
+  height: calc(var(--wt-film-h) - 8px);
+}
 /* over an open sheet and its veil */
 .wt-lower-zone.wt-stage-lower[data-spot='sheet'] {
   --wt-lower-above: calc(var(--wt-safe-b) + 24px);

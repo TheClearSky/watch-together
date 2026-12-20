@@ -7,6 +7,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { createEphemeralIdentity, createMemoryNetwork, RoomSession } from '@theclearsky/easy-peer-room';
+import { messagesOf } from '../chat/model';
 import { RoomChat } from '../room/chat';
 import { until } from './helpers/simulation';
 
@@ -34,11 +35,11 @@ describe('chat while nobody is reachable', () => {
     net.sim.kill(a, b);
     await until(() => owner.routeTo(guest.getSnapshot().me.memberId).length === 0, 'owner notices', 4000);
     expect(ownerChat.send('are you there?')).toBe(true);
-    expect(ownerChat.getSnapshot().lines.at(-1)?.unsent).toBe(true);
+    expect(messagesOf(ownerChat.getSnapshot().lines).at(-1)?.unsent).toBe(true);
     net.sim.heal(a, b);
-    await until(() => guestChat.getSnapshot().lines.some((line) => line.text === 'are you there?'), 'resent', 6000);
-    expect(ownerChat.getSnapshot().lines.at(-1)?.unsent).toBe(false);
-    expect(guestChat.getSnapshot().lines.filter((line) => line.text === 'are you there?')).toHaveLength(1);
+    await until(() => messagesOf(guestChat.getSnapshot().lines).some((line) => line.text === 'are you there?'), 'resent', 6000);
+    expect(messagesOf(ownerChat.getSnapshot().lines).at(-1)?.unsent).toBe(false);
+    expect(messagesOf(guestChat.getSnapshot().lines).filter((line) => line.text === 'are you there?')).toHaveLength(1);
     await owner.leave();
     await guest.leave();
   });

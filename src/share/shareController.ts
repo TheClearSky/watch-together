@@ -55,6 +55,7 @@ type HostedShare = {
   streamable: boolean;
   stream: MediaStream | null;
   videoTrack: MediaStreamTrack | null;
+  audioTrack: MediaStreamTrack | null;
   subscribers: Set<string>;
   /** The stream object each viewer was sent (its own, holding the share's
    *  tracks): Trystero caches a remote stream per object, so sending the same
@@ -556,6 +557,7 @@ class ShareController {
       streamable: false,
       stream: null,
       videoTrack: null,
+      audioTrack: null,
       subscribers: new Set(),
       viewerStreams: new Map(),
       controller: null,
@@ -586,6 +588,7 @@ class ShareController {
 
   private setSource(share: HostedShare, element: HTMLVideoElement | null, file: File | null, title: string) {
     const fileChanged = file !== share.file;
+    const newSound = share.stream !== null && element !== share.element;
     share.cleanup?.();
     share.cleanup = null;
     share.element = element;
@@ -616,6 +619,7 @@ class ShareController {
         }
         share.videoTrack = videoTrack;
       } else if (videoTrack) this.openStream(share, element, videoTrack);
+      if (newSound) this.swapAudio(share, element);
       const onChange = () => this.broadcastState(share);
       const onMetadata = () => {
         share.duration = Number.isFinite(element.duration) ? element.duration : null;
@@ -654,6 +658,21 @@ class ShareController {
     if (!audioTrack) return;
     share.stream = new MediaStream([videoTrack, audioTrack]);
     share.videoTrack = videoTrack;
+    share.audioTrack = audioTrack;
+  }
+
+  /** Every player has a sound of its own: whoever is watching gets the new one's. */
+  private swapAudio(share: HostedShare, element: HTMLVideoElement) {
+    const old = share.audioTrack;
+    if (!share.streamable || !share.stream || !old) return;
+    const fresh = audioRouteFor(element).streamTrack();
+    if (!fresh || fresh === old) return;
+    for (const stream of [share.stream, ...share.viewerStreams.values()]) {
+      stream.removeTrack(old);
+      stream.addTrack(fresh);
+    }
+    share.audioTrack = fresh;
+    void Promise.all(this.media?.replaceTrack(old, fresh) ?? []).catch(() => {});
   }
 
   /**
