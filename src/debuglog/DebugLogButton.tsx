@@ -1,20 +1,17 @@
 import { useState, useSyncExternalStore } from 'react';
+import { Button } from '../ui';
 import { clearDebugLog, debugLogSize, dumpDebugLog, subscribeDebugLog } from './log';
 
-/**
- * TEMPORARY floating button (2026-12-12 field tests): copies the whole debug
- * log to paste into chat. Remove by deleting its one mount in main.tsx.
- */
-function DebugLogButton() {
+/** Copy, read or clear the connection log (it helps when a room will not
+ *  connect). On paper: it lives in the stage's MORE sheet. */
+function DebugLogActions() {
   const size = useSyncExternalStore(subscribeDebugLog, debugLogSize);
   const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
   const [open, setOpen] = useState(false);
-  const [menu, setMenu] = useState(false);
 
   const copy = async () => {
-    const text = dumpDebugLog();
     try {
-      await navigator.clipboard.writeText(text);
+      await navigator.clipboard.writeText(dumpDebugLog());
       setState('copied');
     } catch {
       // Clipboard blocked (no gesture / permissions): show it to copy by hand.
@@ -24,51 +21,37 @@ function DebugLogButton() {
     setTimeout(() => setState('idle'), 2000);
   };
 
-  // One small tab on the left edge, half-way down: the full bar at the bottom
-  // sat on top of the phone player's controls and the panel's "Leave room"
-  // (a tap there hit Clear). The actions open from the tab.
   return (
-    <div className='fixed top-1/2 left-0 z-[9999] flex -translate-y-1/2 items-center gap-1 text-[12px]'>
-      <button
-        type='button'
-        aria-expanded={menu}
-        aria-label={`Debug log (${size} entries)`}
-        title='Debug log'
-        className='rounded-r bg-secondary-black/80 px-1 py-2 text-primary-light-gray shadow hover:text-accent'
-        onClick={() => setMenu(!menu)}
-      >
-        🐞
-      </button>
+    <div className='wt-log'>
+      <div className='wt-log-acts'>
+        <Button variant='line' size='sm' onClick={() => void copy()}>
+          {state === 'copied' ? 'Copied' : state === 'failed' ? 'Copy failed: select it below' : `Copy debug log (${size})`}
+        </Button>
+        <Button variant='act' onClick={() => setOpen(!open)} aria-expanded={open}>
+          {open ? 'Hide' : 'Show'}
+        </Button>
+        <Button variant='act' onClick={clearDebugLog}>
+          Clear
+        </Button>
+      </div>
+      {open && <textarea readOnly aria-label='Debug log' value={dumpDebugLog()} onFocus={(event) => event.currentTarget.select()} />}
+    </div>
+  );
+}
+
+/** The same as a floating tab, for the pages that have no stage (the network check). */
+function DebugLogButton() {
+  const [menu, setMenu] = useState(false);
+  return (
+    <div className='wt-log-tab'>
+      <Button variant='dark' size='sm' icon='bug' aria-expanded={menu} aria-label='Debug log' onClick={() => setMenu(!menu)} />
       {menu && (
-        <div className='flex flex-col items-start gap-1'>
-          {open && (
-            <textarea
-              readOnly
-              className='h-48 w-[min(85vw,40rem)] rounded border border-secondary-dark-gray bg-primary-black p-2 font-mono text-[11px] text-primary-white'
-              value={dumpDebugLog()}
-              onFocus={(event) => event.currentTarget.select()}
-            />
-          )}
-          <div className='flex gap-1'>
-            <button
-              type='button'
-              className='rounded bg-secondary-black/90 px-2 py-1 text-primary-light-gray shadow hover:text-accent'
-              onClick={() => void copy()}
-              title='Copy the debug log to paste into chat'
-            >
-              {state === 'copied' ? 'Copied ✓' : state === 'failed' ? 'Copy failed: select below' : `Copy debug log (${size})`}
-            </button>
-            <button type='button' className='rounded bg-secondary-black/90 px-2 py-1 text-primary-light-gray shadow' onClick={() => setOpen(!open)}>
-              {open ? 'Hide' : 'Show'}
-            </button>
-            <button type='button' className='rounded bg-secondary-black/90 px-2 py-1 text-primary-light-gray shadow' onClick={clearDebugLog}>
-              Clear
-            </button>
-          </div>
+        <div className='wt-paper wt-paper--slip wt-log-slip'>
+          <DebugLogActions />
         </div>
       )}
     </div>
   );
 }
 
-export { DebugLogButton };
+export { DebugLogActions, DebugLogButton };

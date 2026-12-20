@@ -1,0 +1,174 @@
+import type { ReactNode, Ref } from 'react';
+import { Button, cx, Diamond, Icon, Kicker, menuButtonKeys, Numeral, popoverAnchorProps, Rules, Stamp, Tab, Tabs, Title, usePopover } from '../ui';
+import type { BandWords, Person } from './bandModel';
+import { Names } from './Names';
+import { useProgress } from './useProgress';
+import type { FilmClock } from './useProgress';
+import { POPOVER } from './useStage';
+import type { SheetName } from './useStage';
+
+/** Everything the band and its strip print. */
+type BandView = {
+  words: BandWords;
+  /** "Room plucky-cedar-5059, 3 here"; null without a room. */
+  roomLabel: string | null;
+  people: readonly Person[];
+  /** Who has the remote of the film on screen. */
+  holder: string | null;
+  onTakeBack?: () => void;
+  /** People at the door, waiting for my answer. */
+  knocks: number;
+  unread: number;
+  /** How many stream MY film on screen; null when I am not showing it. */
+  viewers: number | null;
+  /** The film's clock; null when no film is on. */
+  clock: FilmClock | null;
+  /** On someone else's film: what I can do with it. */
+  aside?: ReactNode;
+  /** Without a room: the way to one. */
+  alone?: { label: string; run(): void };
+};
+
+type BandProps = {
+  view: BandView;
+  folded: boolean;
+  ref: Ref<HTMLElement>;
+  anchors: { title: Ref<HTMLButtonElement>; invite: Ref<HTMLButtonElement>; chat: Ref<HTMLButtonElement>; help: Ref<HTMLButtonElement> };
+  sheet: SheetName | null;
+  onSheet(name: SheetName): void;
+};
+
+function Count({ n, label, hook }: { n: number; label: string; hook?: string }) {
+  if (n <= 0) return null;
+  return (
+    <span className='wt-count' data-wt={hook} aria-label={`${n} ${label}`}>
+      {n}
+    </span>
+  );
+}
+
+function HereCount({ here, clock }: { here: number; clock: FilmClock | null }) {
+  const fill = useProgress(clock);
+  return (
+    <span className='wt-band-here'>
+      <Numeral size='t6' fill={clock ? fill : 1}>
+        {here}
+      </Numeral>
+      <Kicker as='span'>
+        <span className='wt-sr'>{here} </span>Here
+      </Kicker>
+    </span>
+  );
+}
+
+/** The paper band under the film: what is on, who is here, and every way on from it. */
+function Band({ view, folded, ref, anchors, sheet, onSheet }: BandProps) {
+  const title = usePopover(POPOVER.title);
+  const invite = usePopover(POPOVER.invite);
+  const chat = usePopover(POPOVER.chat);
+  const help = usePopover(POPOVER.tutorials);
+  const inRoom = view.roomLabel !== null;
+  const me = view.people.find((person) => person.me);
+  return (
+    <section
+      ref={ref}
+      data-wt={inRoom ? 'room' : 'band'}
+      aria-label={view.roomLabel ?? 'Your film'}
+      className={cx('wt-band', folded && 'wt-band--folded')}
+      inert={folded}
+    >
+      <div className='wt-paper wt-paper--band wt-band-ground' aria-hidden='true'>
+        <Rules edge='top' y={4} full />
+      </div>
+      <div className='wt-paper wt-paper--flat wt-band-in'>
+        <div className='wt-band-left'>
+          <Kicker className='wt-band-kicker'>{view.words.kicker.join(' · ')}</Kicker>
+          <button
+            ref={anchors.title}
+            type='button'
+            data-wt='film-title'
+            data-part='title'
+            className='wt-band-title'
+            title={view.words.title}
+            {...popoverAnchorProps(POPOVER.title, title.open, 'menu')}
+            onClick={title.toggle}
+            onKeyDown={menuButtonKeys(() => title.setOpen(true))}
+          >
+            <Title size='t6' as='span'>
+              {view.words.title}
+            </Title>
+            <Icon name='chev' size={24} />
+          </button>
+          <Tabs label={inRoom ? 'Room' : 'Film'} layout='band' className='wt-band-tabs'>
+            {inRoom && (
+              <>
+                <Tab ref={anchors.invite} data-wt='invite' on={invite.open} {...popoverAnchorProps(POPOVER.invite, invite.open)} onClick={invite.toggle}>
+                  INVITE
+                </Tab>
+                <Tab data-wt='people' on={sheet === 'room'} aria-haspopup='dialog' onClick={() => onSheet('room')}>
+                  PEOPLE
+                  <Count n={view.knocks} label='at the door' hook='knocks' />
+                </Tab>
+                <Tab ref={anchors.chat} data-wt='chat' data-part='chat' on={chat.open} {...popoverAnchorProps(POPOVER.chat, chat.open)} onClick={chat.toggle}>
+                  CHAT
+                  <Count n={view.unread} label='unread messages' hook='unread' />
+                </Tab>
+              </>
+            )}
+            <Tab data-wt='library' on={sheet === 'library'} aria-haspopup='dialog' onClick={() => onSheet('library')}>
+              LIBRARY
+            </Tab>
+            <Tab data-wt='more' data-part='more' on={sheet === 'more'} aria-haspopup='dialog' onClick={() => onSheet('more')}>
+              MORE
+            </Tab>
+            <Tab ref={anchors.help} help data-tour='tutorials' data-part='help' {...popoverAnchorProps(POPOVER.tutorials, help.open, 'menu')} onClick={help.toggle} />
+          </Tabs>
+        </div>
+        <i className='wt-band-v' aria-hidden='true' />
+        <div className='wt-creds'>
+          <div className='wt-cred'>
+            <span className='wt-cred-k'>With</span>
+            <span className='wt-cred-n'>
+              {inRoom ? <Names context='line' people={view.people} holder={view.holder} onTakeBack={view.onTakeBack} /> : null}
+              {view.people.length < 2 && (
+                <>
+                  {inRoom && <Diamond tight />}
+                  <Kicker as='span'>
+                    Nobody yet
+                    {inRoom && <span className='wt-cred-wide'> · The invitation is ready</span>}
+                  </Kicker>
+                </>
+              )}
+              {view.alone && (
+                <Button variant='act' cap data-wt='to-the-door' className='wt-foot-act' onClick={view.alone.run}>
+                  {view.alone.label}
+                </Button>
+              )}
+            </span>
+          </div>
+        </div>
+        {inRoom && (
+          <>
+            <i className='wt-band-v' aria-hidden='true' />
+            <div className='wt-band-right'>
+              <HereCount here={view.people.length} clock={view.clock} />
+              {view.aside && me && (
+                <span className='wt-band-aside'>
+                  <span className='wt-name'>
+                    <Stamp name={me.name} seed={me.seed} owner={me.owner} size='xs' />
+                    <b>{me.name}</b>
+                    <span className='wt-name-you'>You</span>
+                  </span>
+                  {view.aside}
+                </span>
+              )}
+            </div>
+          </>
+        )}
+      </div>
+    </section>
+  );
+}
+
+export { Band, Count };
+export type { BandView };

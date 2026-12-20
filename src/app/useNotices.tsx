@@ -36,7 +36,7 @@ function useNotices({ roomSnapshot, features, workspace, watchingShare, openRoom
     for (const request of roomSnapshot?.requests ?? []) {
       if (requestToasts.has(request.memberId)) continue;
       const id = toaster.show({
-        message: `🔔 ${request.name} wants to join the room`,
+        message: `${request.name} wants to join the room`,
         action: { label: "Review", run: openRoomPanel },
         timeoutMs: 60_000,
       });
@@ -63,7 +63,7 @@ function useNotices({ roomSnapshot, features, workspace, watchingShare, openRoom
       )
         continue;
       const id = toaster.show({
-        message: `📡 ${view.sharerName} is sharing “${view.title}”`,
+        message: `${view.sharerName} is sharing “${view.title}”`,
         action: {
           label: "Watch",
           run: () => void workspace.openTab(tabId("share", view.shareId)),
@@ -83,7 +83,7 @@ function useNotices({ roomSnapshot, features, workspace, watchingShare, openRoom
     if (!downloads) return;
     downloads.onRequest = (transfer) =>
       toaster.show({
-        message: `⬇ ${transfer.peerName} wants a copy of “${transfer.name}” (${formatSize(transfer.size)})`,
+        message: `${transfer.peerName} wants a copy of “${transfer.name}” (${formatSize(transfer.size)})`,
         action: { label: "Allow", run: () => downloads.accept(transfer.id) },
         timeoutMs: 60_000,
       });
@@ -113,7 +113,7 @@ function useNotices({ roomSnapshot, features, workspace, watchingShare, openRoom
       const id = toaster.show({
         message: (
           <span className="flex flex-wrap items-center gap-x-2">
-            <span>✋ {name} asks to control your shared video</span>
+            <span>{name} asks to control your shared video</span>
             <button
               type="button"
               data-wt="control-no"

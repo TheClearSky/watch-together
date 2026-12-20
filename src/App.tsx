@@ -14,13 +14,14 @@ import {
   EmptyState,
   FolderThemeProvider,
   TabStrip,
-  Toaster,
   unlinkChoice,
   unlinkProgressView,
   useChoiceDialog,
 } from "@theclearsky/easy-folder-management-ui/ui";
 import "@theclearsky/easy-folder-management-ui/styles.css";
+import { shellMode } from "./app/shellMode";
 import { toaster } from "./app/toaster";
+import { useMediaQuery } from "./app/useMediaQuery";
 import { useNotices } from "./app/useNotices";
 import type { PlayerSource } from "./app/usePlayerSources";
 import { usePlayerSources } from "./app/usePlayerSources";
@@ -38,32 +39,29 @@ import { ConnectionSettings } from "./room/ConnectionSettings";
 import { RoomPanel } from "./room/RoomPanel";
 import { ChatSection, SharesSection } from "./room/RoomSections";
 import { ShareTab } from "./share/ShareTab";
+import { InviteShare } from "./social/InviteShare";
+import type { BandView } from "./stage/Band";
+import { bandWords, lineOfNames } from "./stage/bandModel";
+import type { FilmActions } from "./stage/FilmMenu";
+import { MoreSheet } from "./stage/MoreSheet";
+import type { MoreItem } from "./stage/MoreSheet";
+import { Stage } from "./stage/Stage";
+import { POPOVER, useStage } from "./stage/useStage";
+import { Button, Icon, popovers } from "./ui";
 import { TransferRow } from "./transfer/TransferRow";
 import { canShare, normalizeRoomCode } from "@theclearsky/easy-peer-room";
 import { useWakeLock } from "./room/useWakeLock";
 import { isTouchDevice } from "./player/fullscreen";
-import { TutorialsButton } from "./tutorials/TutorialsButton";
+import type { TutorialContext } from "./tutorials/context";
 import { useRoom } from "./room/useRoom";
 import { isNumber, readPreference, writePreference } from "./storage";
 
-const TOOLBAR_BUTTON =
-  "flex cursor-pointer items-center gap-1.5 rounded px-2 py-1 text-[13px] whitespace-nowrap text-primary-white hover:bg-secondary-dark-gray aria-pressed:bg-primary-dark-gray disabled:cursor-default disabled:opacity-40 pointer-coarse:px-3 pointer-coarse:py-2 pointer-coarse:text-[15px]";
-
-/** Below this width the library is a drawer over the content. */
+/** A phone's width. */
 const NARROW_QUERY = "(max-width: 767px)";
 
-function useMediaQuery(query: string): boolean {
-  const subscribe = (listener: () => void) => {
-    const list = matchMedia(query);
-    list.addEventListener("change", listener);
-    return () => list.removeEventListener("change", listener);
-  };
-  return useSyncExternalStore(
-    subscribe,
-    () => matchMedia(query).matches,
-    () => false,
-  );
-}
+/** A second click within this long is still the same double click: a sheet
+ *  that closed on the first would let the second one land on the film. */
+const DOUBLE_CLICK_MS = 260;
 
 function App() {
   const { code: linkCode } = useParams();
@@ -71,7 +69,6 @@ function App() {
   // An invite link's code, shown on the start page as "You're invited".
   const [inviteCode, setInviteCode] = useState<string | null>(null);
   const [connectionOpen, setConnectionOpen] = useState(false);
-  const [roomPanelOpen, setRoomPanelOpen] = useState(false);
   // ONE library + workspace for the app's lifetime (useState, never useMemo).
   const [app] = useState(createVideoWorkspace);
   const { library, openVideo, openedFiles, prompts } = app;
@@ -88,13 +85,10 @@ function App() {
   );
   useSyncExternalStore(openedFiles.subscribe, openedFiles.getVersion);
   const narrow = useMediaQuery(NARROW_QUERY);
-  const [sidebarWanted, setSidebarWanted] = useState(true);
-  const [drawerOpen, setDrawerOpen] = useState(false);
   const [volume, setVolume] = useState(() =>
     readPreference("volume", 0.8, isNumber),
   );
   const [muted, setMuted] = useState(false);
-  const [dragging, setDragging] = useState(false);
 
   const features = useRoomFeatures(room, library, app.workspace);
   const { shares, chat, downloads, subtitleRelay, transfers, shareSnapshot, chatSnapshot } = features;
@@ -111,11 +105,7 @@ function App() {
   useWakeLock(
     (roomStatus === "in-room" || roomStatus === "waiting") && isTouchDevice(),
   );
-  const requestCount = roomSnapshot?.requests.length ?? 0;
-  // Leaving a room (status back to idle) closes the room panel/drawer.
-  useEffect(() => {
-    if (roomStatus === "idle") setRoomPanelOpen(false);
-  }, [roomStatus]);
+  const inRoom = roomStatus === "in-room";
 
   // An invite link (#/room/<code>) opens the Join dialog with the code filled
   // in — unless you are already in that room (a reload resumes it).
@@ -153,11 +143,7 @@ function App() {
     await room.join(code);
   };
   /** Rooms start on the start page's card. */
-  const goToTicket = () => {
-    void workspace.openTab("welcome:");
-    if (narrow) setDrawerOpen(false);
-  };
-  const sidebarVisible = narrow ? drawerOpen : sidebarWanted;
+  const goToTicket = () => void workspace.openTab("welcome:");
 
   // A remembered opened file lives while its tab is open or reopenable;
   // anything else is forgotten once both stores have loaded.
@@ -182,7 +168,7 @@ function App() {
 
   const openIds = async (ids: string[]) => {
     for (const id of ids) await workspace.openTab(tabId("opened", id));
-    if (narrow) setDrawerOpen(false);
+    stage.closeSheet();
   };
 
   // Both pickers need the click's user activation: call them FIRST.
@@ -197,7 +183,7 @@ function App() {
       const handle = await pickFolder({ access, id: "watch-together-videos" });
       if (!handle) return;
       await workspace.link(handle, { access });
-      if (narrow) setDrawerOpen(true);
+      stage.openSheet("library");
     } catch (error) {
       toaster.show({
         message: String(error instanceof Error ? error.message : error),
@@ -230,15 +216,47 @@ function App() {
     workspace,
     openedFiles,
     features,
-    inRoom: roomStatus === "in-room",
+    inRoom,
     goToTicket,
+  });
+
+  // ── the stage: which page is up, and what its band says ───────────────
+  const page: TutorialContext["page"] = activeSource
+    ? "video"
+    : active?.kind === "share" && shares
+      ? "share"
+      : (active === null || active.kind === "welcome") && !snapshot.openFailure
+        ? "welcome"
+        : "empty";
+  const filmOpen = active !== null && active.kind !== "welcome";
+  const mode = shellMode({ room: roomStatus, invited: inviteCode !== null, filmOpen });
+  const hasBand = mode === "stage" || mode === "solo";
+  const stage = useStage({
+    filmKey: page === "video" || page === "share" ? activeTabId : null,
+    band: hasBand,
+  });
+  // Leaving a room (status back to idle) closes its sheet.
+  const { sheet, closeSheet } = stage;
+  useEffect(() => {
+    if (roomStatus === "idle" && sheet === "room") closeSheet();
+  }, [roomStatus, sheet, closeSheet]);
+  /** A film was picked in the library sheet: show it. */
+  const closeSheetSoon = () => window.setTimeout(closeSheet, DOUBLE_CLICK_MS);
+  /** For every player: its part in the fold. */
+  const onStage = (id: string) => ({
+    onChromeChange: (visible: boolean) => stage.onChrome(id, visible),
+    keepChrome: stage.keepChrome,
+    // The whole window's content, not the stage alone: the folder library
+    // opens its menus at the end of the body.
+    fullscreenTarget: document.body,
+    subtitleLift: stage.subtitleLift,
   });
   useNotices({
     roomSnapshot,
     features,
     workspace,
     watchingShare: active?.kind === "share" ? active.key : null,
-    openRoomPanel: () => setRoomPanelOpen(true),
+    openRoomPanel: () => stage.openSheet("room"),
   });
 
   const shareControls = (source: PlayerSource) => {
@@ -246,7 +264,7 @@ function App() {
     return (
       <ShowControls
         viewers={share ? share.streamViewers : null}
-        inRoom={roomStatus === "in-room"}
+        inRoom={inRoom}
         onShow={() => startSharing(source)}
         onStop={() => share && shares?.stopShare(share.shareId)}
       />
@@ -265,6 +283,7 @@ function App() {
       subtitles={source.subtitles}
       onNext={source.onNext}
       barSlots={{ left: shareControls(source) }}
+      {...onStage(source.tabId)}
       onElement={(element) => {
         elements.current.set(source.tabId, element);
         const share = shareOf(source.tabId);
@@ -292,7 +311,7 @@ function App() {
       onWatchAlone={openVideoFile}
       onStartRoom={(profile, code) => createRoom(profile, code)}
       onJoin={(profile, code) => joinRoom(profile, code)}
-      onOpenRoom={() => setRoomPanelOpen(true)}
+      onOpenRoom={() => stage.openSheet("room")}
       onOpenConnection={() => setConnectionOpen(true)}
       shares={shareSnapshot.shares
         .filter((share) => !share.ended)
@@ -318,16 +337,9 @@ function App() {
   );
 
   // Tutorials offered for where you are (never started on their own — D4).
-  const tutorialContext = {
-    page:
-      active?.kind === "welcome"
-        ? "welcome"
-        : activeSource
-          ? "video"
-          : active?.kind === "share"
-            ? "share"
-            : "empty",
-    inRoom: roomStatus === "in-room",
+  const tutorialContext: TutorialContext = {
+    page,
+    inRoom,
     isOwner:
       !!roomSnapshot?.room &&
       roomSnapshot.room.owner === roomSnapshot.me.memberId,
@@ -336,10 +348,26 @@ function App() {
       canShare(roomSnapshot.room, roomSnapshot.me.memberId),
     hasFolder: linked,
     narrow,
-  } as const;
+  };
+
+  /** My copy of the film on screen, if it is someone else's. */
+  const copyBusy = (shareId: string) =>
+    transfers.some(
+      (transfer) =>
+        transfer.direction === "in" &&
+        transfer.shareId === shareId &&
+        (transfer.status === "asking" || transfer.status === "transferring"),
+    );
+  const saveCopy =
+    active?.kind === "share" && downloads && shares?.view(active.key)?.ended === false
+      ? {
+          disabled: !downloads.canSave() || copyBusy(active.key),
+          run: () => void downloads.request(active.key),
+        }
+      : undefined;
 
   let content;
-  if (active?.kind === "welcome") content = welcome;
+  if (page === "welcome") content = welcome;
   else if (activeSource)
     content = null; // rendered by the player list below
   else if (active?.kind === "share" && shares) {
@@ -356,58 +384,30 @@ function App() {
         remoteSubtitles={subtitleRelay?.subtitlesFor(active.key) ?? null}
         onRequestSubtitles={() => subtitleRelay?.request(active.key)}
         extraControls={
-          downloads && (
-            <span className="flex items-center gap-1">
-              {transfers
-                .filter(
-                  (transfer) =>
-                    transfer.direction === "in" &&
-                    transfer.shareId === active.key,
-                )
-                .slice(-1)
-                .map((transfer) => (
-                  <TransferRow
-                    key={transfer.id}
-                    transfer={transfer}
-                    downloads={downloads}
-                    compact
-                  />
-                ))}
-              <button
-                type="button"
-                data-wt="save-copy"
-                aria-label="Save a copy"
-                title={
-                  downloads.canSave()
-                    ? linked
-                      ? "Save a copy of this video into your linked folder"
-                      : "Save a copy of this video in this browser (then on to your device if you like)"
-                    : "Your library is not available right now"
-                }
-                disabled={
-                  !downloads.canSave() ||
-                  transfers.some(
-                    (transfer) =>
-                      transfer.direction === "in" &&
-                      transfer.shareId === active.key &&
-                      (transfer.status === "asking" ||
-                        transfer.status === "transferring"),
-                  )
-                }
-                className="cursor-pointer rounded px-3 py-1.5 text-[13px] whitespace-nowrap hover:bg-white/10 disabled:cursor-default disabled:opacity-40 pointer-coarse:py-2.5 pointer-coarse:text-[15px]"
-                onClick={() => void downloads.request(active.key)}
-              >
-                ⬇<span className="max-sm:hidden"> Save a copy</span>
-              </button>
-            </span>
-          )
+          downloads &&
+          transfers
+            .filter(
+              (transfer) =>
+                transfer.direction === "in" && transfer.shareId === active.key,
+            )
+            .slice(-1)
+            .map((transfer) => (
+              <TransferRow
+                key={transfer.id}
+                transfer={transfer}
+                downloads={downloads}
+                compact
+              />
+            ))
         }
+        stage={onStage(activeTabId!)}
+        shown={!stage.folded}
       />
     );
   } else if (active?.kind === "opened") {
     content = (
       <EmptyState
-        icon="🎞"
+        icon={<Icon name="file" size={24} />}
         title={
           openedEntry
             ? `“${openedEntry.name}” needs to be opened again`
@@ -429,330 +429,330 @@ function App() {
   } else if (snapshot.openFailure) {
     content = (
       <EmptyState
-        icon="⚠"
+        icon={<Icon name="info" size={24} />}
         title={`${snapshot.openFailure.name}: ${snapshot.openFailure.detail}`}
-        rows={[]}
-      />
-    );
-  } else {
-    content = (
-      <EmptyState
-        icon="▶"
         rows={[
-          {
-            label: "Open a video file",
-            hint: "any browser",
-            onClick: openVideoFile,
-          },
-          {
-            label: "Open Welcome",
-            hint: "rooms, recent videos",
-            onClick: () => void workspace.openTab("welcome:"),
-          },
+          { label: "Pick a film…", hint: "any browser", onClick: openVideoFile },
+          { label: "Start page", hint: "rooms, recent films", onClick: goToTicket },
         ]}
       />
     );
-  }
+  } else content = null; // a library file on its way
 
-  const sidebar = (
-    <LibraryPane
-      snapshot={snapshot}
-      workspace={workspace}
-      library={library}
-      narrow={narrow}
-      onOpenVideo={openVideoFile}
-      onLinkFolder={() => void linkFolder()}
-      onUnlinkFolder={unlinkFolder}
-      onCloseDrawer={() => setDrawerOpen(false)}
+  const people = lineOfNames(
+    inRoom && roomSnapshot?.room
+      ? Object.values(roomSnapshot.room.members)
+          .filter((member) => roomSnapshot.online.has(member.id))
+          .map((member) => ({
+            id: member.id,
+            name: member.name,
+            seed: avatarSeed(member.avatar, member.id),
+            owner: roomSnapshot.room?.owner === member.id,
+            me: member.id === roomSnapshot.me.memberId,
+            admittedAt: member.admittedAt,
+          }))
+      : [],
+  );
+  const mine = activeTabId ? shareOf(activeTabId) : null;
+  const theirs = active?.kind === "share" ? shares?.view(active.key) : undefined;
+  const me = roomSnapshot?.me;
+  const code = roomSnapshot?.code ?? null;
+  const filmName =
+    page === "welcome" || !activeTabId
+      ? null
+      : (theirs?.title ??
+        snapshot.activeFileName ??
+        openedEntry?.name ??
+        workspace.label(activeTabId));
+  const band: BandView | null = hasBand
+    ? {
+        words: bandWords({
+          room: inRoom ? code : null,
+          door:
+            !code || inRoom || roomStatus === "idle" || roomStatus === "connecting"
+              ? null
+              : { state: roomStatus === "waiting" ? "waiting" : "closed", code },
+          film: filmName,
+          shownBy: mine ? (me?.name ?? null) : theirs && !theirs.ended ? theirs.sharerName : null,
+          over: active?.kind === "share" && (theirs === undefined || theirs.ended),
+          others: shareSnapshot.shares.filter((share) => !share.ended).map((share) => share.sharerName),
+          mineShowing: shareSnapshot.mine.length > 0,
+        }),
+        roomLabel: inRoom ? `Room ${code}, ${roomSnapshot?.online.size} here` : null,
+        people,
+        holder: mine
+          ? (mine.controller ?? me?.memberId ?? null)
+          : theirs && !theirs.ended
+            ? (theirs.controller ?? theirs.sharer)
+            : null,
+        onTakeBack: mine?.controller
+          ? () => shares?.grantControl(mine.shareId, null)
+          : undefined,
+        knocks: roomSnapshot?.requests.length ?? 0,
+        unread: chatSnapshot.unread,
+        viewers: mine ? mine.streamViewers : null,
+        clock: !activeTabId || page === "welcome" || page === "empty"
+          ? null
+          : () => {
+              if (active?.kind !== "share") {
+                const element = elements.current.get(activeTabId);
+                return element ? { time: element.currentTime, duration: element.duration } : null;
+              }
+              const view = shares?.view(active.key);
+              if (!shares || !view?.state || view.duration === null) return null;
+              const { t, at, rate, playing } = view.state;
+              const now = shares.clock(active.key).remoteNow(Date.now()) ?? at;
+              return { time: playing ? t + ((now - at) / 1000) * rate : t, duration: view.duration };
+            },
+        aside: saveCopy && (
+          <Button
+            variant="act"
+            icon="download"
+            data-wt="save-copy"
+            aria-label="Save a copy"
+            className="wt-foot-act"
+            title={
+              downloads?.canSave()
+                ? linked
+                  ? "Save a copy of this video into your linked folder"
+                  : "Save a copy of this video in this browser (then on to your device if you like)"
+                : "Your library is not available right now"
+            }
+            disabled={saveCopy.disabled}
+            onClick={saveCopy.run}
+          >
+            Save a copy
+          </Button>
+        ),
+        alone: inRoom
+          ? undefined
+          : { label: roomStatus === "idle" || roomStatus === "connecting" ? "Start a room" : "Back to the door", run: goToTicket },
+      }
+    : null;
+
+  // ── the films that are open ───────────────────────────────────────────
+  const tabLabel = (id: string) => {
+    const parsed = parseTabId(id);
+    if (parsed?.kind !== "share") return workspace.label(id);
+    const view = shares?.view(parsed.key);
+    return view ? `${view.title} — ${view.sharerName}` : "Shared video";
+  };
+  const closeTabs = (ids: readonly string[]) => {
+    // Closing a tab I share stops the share.
+    for (const id of ids) {
+      const share = shareOf(id);
+      if (share) shares?.stopShare(share.shareId);
+    }
+    void workspace.closeTabs([...ids]);
+  };
+  const films: FilmActions = {
+    films: snapshot.tabs.order
+      .filter((id) => parseTabId(id)?.kind !== "welcome")
+      .map((id) => ({
+        id,
+        label: tabLabel(id),
+        note: shareOf(id) ? "showing" : undefined,
+        active: id === activeTabId,
+      })),
+    onShow: (id) => void workspace.activateTab(id),
+    onClose: (id) => closeTabs([id]),
+    onPick: openVideoFile,
+    next: activeSource?.onNext && activeSource.nextName ? { name: activeSource.nextName, run: activeSource.onNext } : undefined,
+    saveCopy,
+    onLibrary: () => stage.openSheet("library"),
+    onStart: page === "welcome" ? undefined : goToTicket,
+  };
+
+  const libraryBody = (
+    <div className="wt-nightbox wt-library">
+      {snapshot.tabs.order.length > 0 && (
+        <TabStrip
+          order={snapshot.tabs.order}
+          active={snapshot.tabs.active}
+          preview={snapshot.tabs.preview}
+          label={tabLabel}
+          status={(id) => {
+            if (workspace.isTabMissing(id)) return "missing";
+            const parsed = parseTabId(id);
+            if (parsed?.kind === "share") {
+              const view = shares?.view(parsed.key);
+              return !view || view.ended ? "ended" : view.lost ? "loading" : "ok";
+            }
+            return parsed?.kind === "opened" && !openedFiles.get(parsed.key)?.file
+              ? "ended"
+              : "ok";
+          }}
+          renderIcon={(id) => {
+            const kind = parseTabId(id)?.kind;
+            if (shareOf(id)) return <Icon name="projector" size={14} label="Showing" />;
+            return kind === "opened" ? (
+              <Icon name="file" size={14} />
+            ) : kind === "share" ? (
+              <Icon name="link" size={14} />
+            ) : null;
+          }}
+          onActivate={(id) => {
+            void workspace.activateTab(id);
+            closeSheetSoon();
+          }}
+          onClose={closeTabs}
+          onReorder={(id, toIndex) => workspace.reorderTab(id, toIndex)}
+          onPromote={(id) => workspace.promoteTab(id)}
+          onCloseOthers={(id) => void workspace.closeOtherTabs(id)}
+          onCloseRight={(id) => void workspace.closeTabsToTheRight(id)}
+          onCloseAll={() => void workspace.closeAllTabs()}
+          onReopen={() => void workspace.reopenClosedTab()}
+          panelId="content"
+        />
+      )}
+      <LibraryPane
+        snapshot={snapshot}
+        workspace={workspace}
+        library={library}
+        narrow={narrow}
+        onOpenVideo={openVideoFile}
+        onLinkFolder={() => void linkFolder()}
+        onUnlinkFolder={unlinkFolder}
+        onOpened={closeSheetSoon}
+      />
+    </div>
+  );
+
+  /** A dialog's plain yes or no. */
+  const sure = async (title: string, body: string, yes: string) =>
+    (await dialog.ask({
+      title,
+      body,
+      choices: [
+        { id: "confirm", label: yes, tone: "danger" },
+        { id: "cancel", label: "Cancel", tone: "neutral" },
+      ],
+    })) === "confirm";
+  const roomBody = room && roomSnapshot && (
+    <RoomPanel
+      session={room}
+      snapshot={roomSnapshot}
+      sharing={
+        shares && (
+          <SharesSection
+            shares={shares}
+            downloads={downloads}
+            nameOf={(memberId) => room.nameOf(memberId)}
+            onWatch={(shareId) => {
+              void workspace.openTab(tabId("share", shareId));
+              closeSheet();
+            }}
+            onGoToTab={(tabIdValue) => {
+              void workspace.activateTab(tabIdValue);
+              closeSheet();
+            }}
+          />
+        )
+      }
+      chat={
+        chat && (
+          <ChatSection
+            chat={chat}
+            seedOf={(id) => avatarSeed(room.avatarOf(id), id)}
+          />
+        )
+      }
+      onOpenConnection={() => setConnectionOpen(true)}
+      confirmOwner={(name) =>
+        sure(
+          `Make ${name} the owner?`,
+          "You lose the owner controls (letting people in, removing people) unless they hand them back.",
+          "Make owner",
+        )
+      }
+      confirmRemove={(name) =>
+        sure(
+          `Remove ${name} from the room?`,
+          "They are disconnected and can’t ask to join this room again.",
+          "Remove",
+        )
+      }
     />
   );
+  const moreItems: MoreItem[] = [
+    ...(roomStatus === "idle" || roomStatus === "connecting"
+      ? []
+      : [{ icon: "door", label: "People and the room", note: "the invitation, who may show a film, leaving", run: () => stage.openSheet("room") } as const]),
+    { icon: "folder", label: "Library and open films", note: linked ? "your folder, and the films you have open" : "link a folder, and the films you have open", run: () => stage.openSheet("library") },
+    { icon: "file", label: "Pick a film…", run: openVideoFile },
+    ...(page === "welcome"
+      ? []
+      : [{ icon: "reel", label: "Start page", note: "rooms and recent films", run: () => { goToTicket(); closeSheet(); } } as const]),
+    { icon: "relay", label: "Connection settings…", note: "a relay server of your own", run: () => setConnectionOpen(true) },
+    { icon: "book", label: "Tutorials", run: () => { closeSheet(); popovers.open(POPOVER.tutorials); } },
+  ];
 
   return (
     <FolderThemeProvider theme={stageTheme}>
-      <Toaster store={toaster}>
-        <div
-          className="flex h-dvh flex-col"
-          onDragOver={(event) => {
-            if (event.dataTransfer.types.includes("Files")) {
-              event.preventDefault();
-              setDragging(true);
-            }
-          }}
-          onDragLeave={(event) => {
-            if (event.currentTarget === event.target) setDragging(false);
-          }}
-          onDrop={(event) => {
-            if (!event.dataTransfer.types.includes("Files")) return;
-            event.preventDefault();
-            setDragging(false);
-            void droppedVideos(event.dataTransfer).then(async (items) => {
-              if (items.length === 0) {
-                toaster.show({ message: "Only video files can be opened." });
-                return;
-              }
-              await openIds(await openedFiles.add(items));
-            });
-          }}
-        >
-          <header className="flex flex-none items-center gap-1 border-b border-secondary-dark-gray bg-secondary-black px-2 py-1.5 pt-[max(0.375rem,env(safe-area-inset-top))] sm:gap-2 sm:px-3">
-            <button
-              type="button"
-              className={TOOLBAR_BUTTON}
-              data-wt="library"
-              aria-pressed={sidebarVisible}
-              aria-label="Library"
-              onClick={() =>
-                narrow
-                  ? setDrawerOpen((open) => !open)
-                  : setSidebarWanted((open) => !open)
-              }
-            >
-              ☰<span className="max-sm:hidden">Library</span>
-            </button>
-            <button
-              type="button"
-              className={TOOLBAR_BUTTON}
-              data-wt="welcome"
-              aria-pressed={snapshot.tabs.active === "welcome:"}
-              aria-label="Welcome"
-              onClick={() => void workspace.openTab("welcome:")}
-            >
-              🏠<span className="max-sm:hidden">Welcome</span>
-            </button>
-            <button
-              type="button"
-              className={TOOLBAR_BUTTON}
-              data-wt="open-video"
-              aria-label="Open a video file"
-              onClick={openVideoFile}
-            >
-              🎞<span className="max-sm:hidden">Open</span>
-            </button>
-            <span className="min-w-0 flex-1 truncate px-1 text-[13px] text-primary-light-gray max-sm:hidden">
-              {snapshot.activeFileName ?? openedEntry?.name ?? ""}
-            </span>
-            <span className="flex-1 sm:hidden" />
-            <button
-              type="button"
-              className={`${TOOLBAR_BUTTON} relative`}
-              data-wt="room"
-              aria-pressed={roomPanelOpen}
-              aria-label={
-                roomStatus === "in-room"
-                  ? `Room ${roomSnapshot?.code}, ${roomSnapshot?.online.size} here`
-                  : "Room"
-              }
-              disabled={!room}
-              onClick={() => {
-                if (roomStatus === "idle") goToTicket();
-                else setRoomPanelOpen((open) => !open);
-              }}
-            >
-              {roomStatus === "in-room" ? (
-                <>
-                  <span className="text-status-completed">●</span>
-                  <span className="max-w-36 truncate max-sm:hidden">
-                    {roomSnapshot?.code}
-                  </span>
-                  <span className="text-primary-light-gray">
-                    · {roomSnapshot?.online.size}
-                  </span>
-                </>
-              ) : roomStatus === "waiting" || roomStatus === "connecting" ? (
-                <>
-                  ⏳<span className="max-sm:hidden">Joining…</span>
-                </>
-              ) : (
-                <>
-                  ◎<span className="max-sm:hidden">Room</span>
-                </>
-              )}
-              {requestCount > 0 ? (
-                <span className="absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-status-warning px-1 text-[11px] font-bold text-black">
-                  {requestCount}
-                </span>
-              ) : (
-                chatSnapshot.unread > 0 &&
-                !roomPanelOpen && (
-                  <span
-                    data-wt="unread"
-                    aria-label={`${chatSnapshot.unread} unread messages`}
-                    className="absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1 text-[11px] font-bold text-primary-black"
-                  >
-                    {chatSnapshot.unread}
-                  </span>
-                )
-              )}
-            </button>
-            <TutorialsButton context={tutorialContext} />
-          </header>
-
-          <div className="relative flex min-h-0 flex-1">
-            {!narrow && sidebarVisible && sidebar}
-            {narrow && drawerOpen && (
-              <div
-                className="absolute inset-0 z-50 flex"
-                role="dialog"
-                aria-label="Library"
-              >
-                {sidebar}
-                <button
-                  type="button"
-                  data-wt="library-close"
-                  aria-label="Close library"
-                  className="flex-1 cursor-default bg-black/50"
-                  onClick={() => setDrawerOpen(false)}
-                />
-              </div>
-            )}
-
-            <div className="flex min-w-0 flex-1 flex-col">
-              <TabStrip
-                order={snapshot.tabs.order}
-                active={snapshot.tabs.active}
-                preview={snapshot.tabs.preview}
-                label={(id) => {
-                  const parsed = parseTabId(id);
-                  if (parsed?.kind === "share") {
-                    const view = shares?.view(parsed.key);
-                    return view
-                      ? `${view.title} — ${view.sharerName}`
-                      : "Shared video";
-                  }
-                  return workspace.label(id);
-                }}
-                status={(id) => {
-                  if (workspace.isTabMissing(id)) return "missing";
-                  const parsed = parseTabId(id);
-                  if (parsed?.kind === "share") {
-                    const view = shares?.view(parsed.key);
-                    return !view || view.ended
-                      ? "ended"
-                      : view.lost
-                        ? "loading"
-                        : "ok";
-                  }
-                  return parsed?.kind === "opened" &&
-                    !openedFiles.get(parsed.key)?.file
-                    ? "ended"
-                    : "ok";
-                }}
-                renderIcon={(id) => {
-                  const kind = parseTabId(id)?.kind;
-                  if (shareOf(id)) return "📡";
-                  return kind === "opened"
-                    ? "🎞"
-                    : kind === "share"
-                      ? "🔗"
-                      : null;
-                }}
-                onActivate={(id) => void workspace.activateTab(id)}
-                onClose={(ids) => {
-                  // Closing a tab I share stops the share.
-                  for (const id of ids) {
-                    const share = shareOf(id);
-                    if (share) shares?.stopShare(share.shareId);
-                  }
-                  void workspace.closeTabs(ids);
-                }}
-                onReorder={(id, toIndex) => workspace.reorderTab(id, toIndex)}
-                onPromote={(id) => workspace.promoteTab(id)}
-                onCloseOthers={(id) => void workspace.closeOtherTabs(id)}
-                onCloseRight={(id) => void workspace.closeTabsToTheRight(id)}
-                onCloseAll={() => void workspace.closeAllTabs()}
-                onReopen={() => void workspace.reopenClosedTab()}
-                panelId="content"
+      <Stage
+        stage={stage}
+        mode={mode}
+        page={page}
+        band={band}
+        films={films}
+        tutorials={tutorialContext}
+        invite={
+          code && roomSnapshot?.link ? (
+            <div className="wt-nightbox">
+              <InviteShare
+                code={code}
+                link={roomSnapshot.link}
+                from={roomSnapshot.me.name}
+                onNotice={(message) => toaster.show({ message })}
               />
-              <div
-                id="content"
-                data-wt="content"
-                role="tabpanel"
-                className="relative min-h-0 flex-1"
-              >
-                {content}
-                {playerSources.map((source) => (
-                  <div
-                    key={source.tabId}
-                    className="absolute inset-0"
-                    hidden={source.tabId !== activeTabId}
-                  >
-                    {renderPlayer(source)}
-                  </div>
-                ))}
-              </div>
             </div>
-
-            {roomPanelOpen && room && roomSnapshot && (
-              <div className={narrow ? "absolute inset-0 z-50 flex" : "flex"}>
-                <RoomPanel
-                  session={room}
-                  snapshot={roomSnapshot}
-                  onClose={() => setRoomPanelOpen(false)}
-                  sharing={
-                    shares && (
-                      <SharesSection
-                        shares={shares}
-                        downloads={downloads}
-                        nameOf={(memberId) => room.nameOf(memberId)}
-                        onWatch={(shareId) => {
-                          void workspace.openTab(tabId("share", shareId));
-                          if (narrow) setRoomPanelOpen(false);
-                        }}
-                        onGoToTab={(tabIdValue) => {
-                          void workspace.activateTab(tabIdValue);
-                          if (narrow) setRoomPanelOpen(false);
-                        }}
-                      />
-                    )
-                  }
-                  chat={
-                    chat && (
-                      <ChatSection
-                        chat={chat}
-                        seedOf={(id) => avatarSeed(room?.avatarOf(id), id)}
-                      />
-                    )
-                  }
-                  onOpenConnection={() => setConnectionOpen(true)}
-                  confirmOwner={async (name) =>
-                    (await dialog.ask({
-                      title: `Make ${name} the owner?`,
-                      body: "You lose the owner controls (letting people in, removing people) unless they hand them back.",
-                      choices: [
-                        { id: "confirm", label: "Make owner", tone: "danger" },
-                        { id: "cancel", label: "Cancel", tone: "neutral" },
-                      ],
-                    })) === "confirm"
-                  }
-                  confirmRemove={async (name) =>
-                    (await dialog.ask({
-                      title: `Remove ${name} from the room?`,
-                      body: "They are disconnected and can’t ask to join this room again.",
-                      choices: [
-                        { id: "confirm", label: "Remove", tone: "danger" },
-                        { id: "cancel", label: "Cancel", tone: "neutral" },
-                      ],
-                    })) === "confirm"
-                  }
-                />
-              </div>
+          ) : null
+        }
+        chat={
+          chat && inRoom ? (
+            <ChatSection
+              chat={chat}
+              seedOf={(id) => avatarSeed(room?.avatarOf(id), id)}
+            />
+          ) : null
+        }
+        sheets={{
+          room: { label: "Room", heading: `${code ?? ""} · The room’s card`, body: roomBody },
+          library: { label: "Library", heading: "Library · Open films", body: libraryBody },
+          more: { label: "More", heading: "More", body: <MoreSheet items={moreItems} /> },
+        }}
+        onDropFiles={(files) =>
+          void droppedVideos(files).then(async (items) => {
+            if (items.length === 0) {
+              toaster.show({ message: "Only video files can be opened." });
+              return;
+            }
+            await openIds(await openedFiles.add(items));
+          })
+        }
+        dialogs={
+          <>
+            {dialog.element}
+            {connectionOpen && (
+              <ConnectionSettings
+                inRoom={inRoom}
+                onClose={() => setConnectionOpen(false)}
+              />
             )}
-
-            {dragging && (
-              <div className="pointer-events-none absolute inset-3 z-40 flex items-center justify-center rounded-xl border-2 border-dashed border-accent bg-accent/15 text-[18px]">
-                Drop videos to open them
-              </div>
-            )}
+          </>
+        }
+      >
+        <div className="wt-stage-page">{content}</div>
+        {playerSources.map((source) => (
+          <div
+            key={source.tabId}
+            className="absolute inset-0"
+            hidden={source.tabId !== activeTabId}
+          >
+            {renderPlayer(source)}
           </div>
-        </div>
-        {dialog.element}
-        {connectionOpen && (
-          <ConnectionSettings
-            inRoom={roomStatus === "in-room"}
-            onClose={() => setConnectionOpen(false)}
-          />
-        )}
-      </Toaster>
+        ))}
+      </Stage>
     </FolderThemeProvider>
   );
 }

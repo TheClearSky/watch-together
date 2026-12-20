@@ -6,8 +6,8 @@ import { captureConsole } from './debuglog/log';
 import { DebugLogButton } from './debuglog/DebugLogButton';
 import './index.css';
 
-// Field-test logging (2026-12-12): console + connection events into one
-// buffer; the TEMPORARY 🐞 button copies it. Remove both lines to drop it.
+// Console and connection events into one buffer, for when a room will not
+// connect; MORE on the stage copies it.
 captureConsole();
 
 // Hash routing: GitHub Pages has no SPA fallback, and a room link
@@ -37,7 +37,6 @@ if (new URLSearchParams(location.search).has('netprobe')) {
   root.render(
     <StrictMode>
       <RouterProvider router={router} />
-      <DebugLogButton />
     </StrictMode>,
   );
 }

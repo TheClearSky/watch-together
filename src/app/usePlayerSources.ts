@@ -16,6 +16,8 @@ type PlayerSource = {
   resumeKey: string;
   title: string;
   onNext?: () => void;
+  /** What `onNext` leads to. */
+  nextName?: string;
   subtitles?: SubtitleTrackInput[];
 };
 
@@ -165,6 +167,7 @@ function usePlayerSources({
       resumeKey: video.path,
       title: tree.nodes[video.fileId]?.name ?? "Video",
       onNext: nextFileId ? () => goNext(activeTabId, nextFileId) : undefined,
+      nextName: nextFileId ? tree.nodes[nextFileId]?.name : undefined,
       subtitles,
     };
   } else if (activeTabId && active?.kind === "opened" && openedEntry?.file) {

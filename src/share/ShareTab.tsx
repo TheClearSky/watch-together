@@ -4,11 +4,12 @@ import { EmptyState } from '@theclearsky/easy-folder-management-ui/ui';
 import { pickOneVideo } from '../library/openedFiles';
 import type { OpenedFiles } from '../library/openedFiles';
 import { formatTime, VideoPlayer } from '../player/VideoPlayer';
-import type { SubtitlePayload } from '../player/VideoPlayer';
+import type { SubtitlePayload, VideoPlayerProps } from '../player/VideoPlayer';
 import type { LocalCopy } from './findLocalCopy';
 import { findLocalCopy, matchesShare } from './findLocalCopy';
 import { useLocalSync } from './localSync';
 import type { ShareController } from './shareController';
+import { Icon } from '../ui';
 import type { LinkStatus } from '@theclearsky/easy-peer-room';
 import { getLinkStatus, linkStatusVersion, subscribeLinkStatus } from '@theclearsky/easy-peer-room';
 
@@ -38,6 +39,10 @@ type ShareTabProps = {
   remoteSubtitles?: SubtitlePayload | null;
   /** Ask the sharer for them (called once the stream is watched). */
   onRequestSubtitles?(): void;
+  /** The player's part in the stage: the fold, fullscreen, the subtitles' room. */
+  stage: Required<Pick<VideoPlayerProps, 'onChromeChange' | 'keepChrome' | 'fullscreenTarget' | 'subtitleLift'>>;
+  /** The controls are up; this bar comes and goes with them, over the film. */
+  shown: boolean;
 };
 
 /** Why the Stream button is off, in plain words (null = it isn't).
@@ -192,12 +197,21 @@ function ShareTab(props: ShareTabProps) {
     [clock],
   );
 
+  // No player, nobody to say that its controls are up.
+  const picture = mode === 'stream' || (mode === 'local' && localFile !== null);
+  const onChrome = useRef(props.stage.onChromeChange);
+  onChrome.current = props.stage.onChromeChange;
+  const over = !view || view.ended || !picture;
+  useEffect(() => {
+    if (over) onChrome.current(true);
+  }, [over]);
+
   if (!view || view.ended) {
     return (
       <EmptyState
-        icon='📡'
+        icon={<Icon name='projector' size={24} />}
         title={view ? `${view.sharerName} stopped sharing “${view.title}”` : 'This share has ended'}
-        rows={[{ label: 'Close this tab when you are done', hint: '✕ on the tab' }]}
+        rows={[{ label: 'Close this tab when you are done', hint: 'in the menu on the title' }]}
       />
     );
   }
@@ -233,7 +247,7 @@ function ShareTab(props: ShareTabProps) {
   const bar = (
     <div className='flex flex-wrap items-center gap-1 border-b border-secondary-dark-gray bg-secondary-black px-2 py-1 text-[12px] pointer-coarse:text-[14px]'>
       <span className='px-1 text-primary-light-gray'>
-        📡 <strong className='text-primary-white'>{view.sharerName}</strong> · {view.title}
+        <Icon name='projector' size={14} /> <strong className='text-primary-white'>{view.sharerName}</strong> · {view.title}
         {view.lost && <span className='ml-2 text-status-warning'>connection lost — waiting…</span>}
       </span>
       <span className='flex-1' />
@@ -274,7 +288,7 @@ function ShareTab(props: ShareTabProps) {
           title={view.controller !== null && view.controller !== shares.myId ? 'Someone else has control' : undefined}
           onClick={() => shares.requestControl(shareId)}
         >
-          ✋ Ask for control
+          <Icon name='hand' size={14} /> Ask for control
         </button>
       )}
       {!hasControl && snapshot.controlPending.has(shareId) && (
@@ -289,14 +303,14 @@ function ShareTab(props: ShareTabProps) {
         <span role='status' className='flex items-center gap-1 px-2 text-status-errored'>
           {snapshot.controlNotes.get(shareId)}
           <button type='button' className={BAR_BUTTON} aria-label='Dismiss' onClick={() => shares.clearControlNote(shareId)}>
-            ✕
+            <Icon name='close' size={14} label='Dismiss' />
           </button>
         </span>
       )}
       {hasControl && <span data-wt='has-control' className='px-2 text-status-completed'>You have control</span>}
       {mode === 'stream' && (
         <button type='button' data-wt='reconnect' className={BAR_BUTTON} title='Ask for a fresh stream' onClick={() => shares.reconnectStream(shareId)}>
-          ↻ Reconnect
+          <Icon name='retry' size={14} /> Reconnect
         </button>
       )}
       {props.extraControls}
@@ -304,12 +318,13 @@ function ShareTab(props: ShareTabProps) {
   );
 
   return (
-    <div className='flex h-full min-h-0 flex-col'>
+    <div className='relative h-full min-h-0'>
+      <div className='wt-share-top' data-shown={props.shown} inert={!props.shown}>
       {bar}
       {suggestion && mode !== 'local' && (
         <div data-wt='copy-found' className='flex flex-wrap items-center gap-2 bg-accent/15 px-3 py-2 text-[13px] pointer-coarse:text-[15px]'>
           <span className='flex-1'>
-            🎞 You have this video{suggestion.kind === 'file' ? ' in your library' : ''} — play your own copy in original
+            You have this video{suggestion.kind === 'file' ? ' in your library' : ''} — play your own copy in original
             quality, kept in sync with {view.sharerName}?
           </span>
           <button type='button' data-wt='use-copy' className={`${BAR_BUTTON} bg-accent text-primary-black`} onClick={() => void useCopy(suggestion.file)}>
@@ -324,11 +339,12 @@ function ShareTab(props: ShareTabProps) {
         <div className='flex items-center gap-2 bg-status-warning/10 px-3 py-2 text-[13px]'>
           <span className='flex-1'>{message}</span>
           <button type='button' className={BAR_BUTTON} onClick={() => setMessage(null)}>
-            ✕
+            <Icon name='close' size={14} label='Dismiss' />
           </button>
         </div>
       )}
-      <div className='relative min-h-0 flex-1'>
+      </div>
+      <div className='absolute inset-0'>
         {mode === 'stream' && (
           <VideoPlayer
             stream={stream}
@@ -343,6 +359,7 @@ function ShareTab(props: ShareTabProps) {
             onCommand={onCommand}
             remote={remote}
             onElement={setElement}
+            {...props.stage}
           />
         )}
         {mode === 'local' && localFile && (
@@ -357,6 +374,7 @@ function ShareTab(props: ShareTabProps) {
             onCommand={onCommand}
             remote={remote}
             onElement={setElement}
+            {...props.stage}
           />
         )}
         {mode === 'stream' && !stream && (
@@ -371,7 +389,7 @@ function ShareTab(props: ShareTabProps) {
             {waitedLong && (
               <span className='flex flex-wrap justify-center gap-2'>
                 <button type='button' className={`${BAR_BUTTON} bg-accent text-primary-black`} onClick={() => shares.reconnectStream(shareId)}>
-                  ↻ Try again
+                  Try again
                 </button>
                 <button
                   type='button'
@@ -389,7 +407,7 @@ function ShareTab(props: ShareTabProps) {
         )}
         {mode === null && (
           <EmptyState
-            icon='🎞'
+            icon={<Icon name='projector' size={24} />}
             title={`${view.sharerName} is sharing “${view.title}”`}
             rows={[
               ...(blocked ? [{ label: <BlockedText blocked={blocked} /> }] : []),

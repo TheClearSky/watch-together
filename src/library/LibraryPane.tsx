@@ -3,6 +3,7 @@ import type { FileLibrary, Workspace, WorkspaceSnapshot } from "@theclearsky/eas
 import { canLinkFolders } from "@theclearsky/easy-folder-management-ui";
 import { FileSidebar, PanelErrorBoundary } from "@theclearsky/easy-folder-management-ui/ui";
 import { toaster } from "../app/toaster";
+import { Icon } from "../ui";
 import type { VideoDocument } from "./videoWorkspace";
 import { videoPolicy } from "./videoWorkspace";
 
@@ -10,16 +11,17 @@ type LibraryPaneProps = {
   snapshot: WorkspaceSnapshot;
   workspace: Workspace<VideoDocument>;
   library: FileLibrary;
-  /** A drawer over the page (phones) instead of a column beside it. */
+  /** A phone: one tap opens a film, there is no preview. */
   narrow: boolean;
   onOpenVideo: () => void;
   onLinkFolder: () => void;
   onUnlinkFolder: () => void;
-  onCloseDrawer: () => void;
+  /** A film was opened from here. */
+  onOpened: () => void;
 };
 
 /** The video library: open a file, link a folder, browse and manage it. */
-function LibraryPane({ snapshot, workspace, library, narrow, onOpenVideo, onLinkFolder, onUnlinkFolder, onCloseDrawer }: LibraryPaneProps) {
+function LibraryPane({ snapshot, workspace, library, narrow, onOpenVideo, onLinkFolder, onUnlinkFolder, onOpened }: LibraryPaneProps) {
   const [renameRequest, setRenameRequest] = useState<string | null>(null);
   const tree = snapshot.library.tree;
 
@@ -43,14 +45,16 @@ function LibraryPane({ snapshot, workspace, library, narrow, onOpenVideo, onLink
   return (
     <PanelErrorBoundary resetKey={snapshot.library.mode.kind}>
       <div
-        className={`flex min-h-0 flex-col bg-secondary-black ${narrow ? "h-full w-[min(320px,86vw)] shadow-2xl" : "h-full"}`}
+        data-wt="library-pane"
+        className="flex min-h-0 flex-1 flex-col"
       >
         <button
           type="button"
+          data-wt="library-open-video"
           onClick={onOpenVideo}
           className="flex flex-none cursor-pointer items-center gap-2 border-b border-secondary-dark-gray px-3 py-2.5 text-left text-[13px] text-accent transition-colors hover:bg-white/[0.04] pointer-coarse:py-3.5 pointer-coarse:text-[15px]"
         >
-          🎞 Open a video file…
+          <Icon name="file" /> Open a video file…
         </button>
         <FileSidebar
           className="h-full min-h-0 flex-1"
@@ -63,7 +67,7 @@ function LibraryPane({ snapshot, workspace, library, narrow, onOpenVideo, onLink
         previewOnClick={!narrow}
         onOpen={(id, { preview }) => {
           void workspace.openFile(id, { preview });
-          if (narrow) onCloseDrawer();
+          onOpened();
         }}
         onLink={onLinkFolder}
         onUnlink={onUnlinkFolder}
