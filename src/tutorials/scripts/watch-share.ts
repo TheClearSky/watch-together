@@ -73,6 +73,7 @@ const watchShare: AppTutorial = {
       id: 'volume',
       type: 'point',
       target: { name: 'player.volume' },
+      allow: [{ name: 'player.settingsPanel' }],
       skipIf: { not: { pred: 'shown', args: { target: 'player.volume' } } },
       lines: [{ say: 'And your volume is still **yours only**.', mood: 'happy' }],
       advance: [{ on: { event: 'video.volume' }, goto: 'next' }],

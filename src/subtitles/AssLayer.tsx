@@ -25,9 +25,10 @@
  * within READY_TIMEOUT_MS), the same script is shown as plain text (override
  * tags stripped) — subtitles are never silently lost.
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import type JASSUBType from 'jassub';
+import { pictureRise } from '../player/lift';
 import { activeCues, parseAssDialogues } from './assScript';
 
 type AssLayerFont = { name: string; data: ArrayBuffer };
@@ -46,6 +47,9 @@ type AssLayerProps = {
    * file's start. Subtitles then follow this instead.
    */
   timeSource?: () => number | null;
+  /** How far the subtitles rise, in px from the foot of the video's box (the
+   *  player's bar covers that much). The picture itself stays where it is. */
+  lift?: number;
   /** Injection point for tests/verification (default: the real JASSUB runtime). */
   loadRuntime?: () => Promise<Runtime>;
 };
@@ -58,7 +62,7 @@ const defaultLoadRuntime = (): Promise<Runtime> => import('./jassubRuntime');
 type Instance = JASSUBType;
 type Runtime = typeof import('./jassubRuntime');
 
-function AssLayer({ video, script, fonts, onStatus, timeSource, loadRuntime = defaultLoadRuntime }: AssLayerProps) {
+function AssLayer({ video, script, fonts, onStatus, timeSource, lift = 0, loadRuntime = defaultLoadRuntime }: AssLayerProps) {
   const timeSourceRef = useRef(timeSource);
   timeSourceRef.current = timeSource;
   const following = timeSource !== undefined;
@@ -213,12 +217,24 @@ function AssLayer({ video, script, fonts, onStatus, timeSource, loadRuntime = de
     };
   }, [video, status, following]);
 
+  // ── rising clear of the player's bar ───────────────────────────────────
+  const liftRef = useRef(lift);
+  liftRef.current = lift;
+  const raise = useCallback(() => {
+    const canvas = instanceRef.current?._canvas;
+    if (canvas && video) canvas.style.transform = raised(liftRef.current, video);
+  }, [video]);
+  useEffect(() => {
+    if (status === 'ready') raise();
+  }, [lift, status, raise]);
+
   // ── layout changes JASSUB's own observer misses ───────────────────────
   useEffect(() => {
     const parent = video?.parentElement;
     if (status !== 'ready' || !video || !parent) return;
     const relayout = () => {
       if (readyRef.current) void instanceRef.current?.resize().catch(() => {});
+      raise();
     };
     const observer = new ResizeObserver(relayout);
     observer.observe(parent);
@@ -227,10 +243,10 @@ function AssLayer({ video, script, fonts, onStatus, timeSource, loadRuntime = de
       observer.disconnect();
       document.removeEventListener('fullscreenchange', relayout);
     };
-  }, [video, status]);
+  }, [video, status, raise]);
 
   if (!fallback || script === null || !video) return null;
-  return <PlainTextOverlay video={video} script={script} timeSource={timeSourceRef} />;
+  return <PlainTextOverlay video={video} script={script} timeSource={timeSourceRef} lift={lift} />;
 }
 
 // ── fallback: plain text, override tags stripped ────────────────────────
@@ -239,9 +255,11 @@ function PlainTextOverlay({
   video,
   script,
   timeSource,
+  lift,
 }: {
   video: HTMLVideoElement;
   script: string;
+  lift: number;
   timeSource: { current: (() => number | null) | undefined };
 }) {
   const cues = useMemo(() => parseAssDialogues(script), [script]);
@@ -303,7 +321,7 @@ function PlainTextOverlay({
   return (
     <div
       data-subtitle-fallback=''
-      style={{ ...box, position: 'absolute', pointerEvents: 'none', display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}
+      style={{ ...box, transform: raised(lift, video), position: 'absolute', pointerEvents: 'none', display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}
     >
       <div
         style={{
@@ -328,13 +346,22 @@ function PlainTextOverlay({
 
 /** The video's displayed picture inside its element box, as absolute
  *  coordinates in the video's offset parent (the same math JASSUB uses). */
-function videoPictureBox(video: HTMLVideoElement): CSSProperties {
+function videoPictureBox(video: HTMLVideoElement): { left: number | string; top: number | string; width: number | string; height: number | string } {
   const { clientWidth, clientHeight, offsetLeft, offsetTop, videoWidth, videoHeight } = video;
   if (!clientWidth || !clientHeight) return { left: 0, top: 0, width: '100%', height: '100%' };
   const ratio = videoWidth && videoHeight ? videoWidth / videoHeight : clientWidth / clientHeight;
   const width = clientWidth / clientHeight > ratio ? clientHeight * ratio : clientWidth;
   const height = clientWidth / clientHeight > ratio ? clientHeight : clientWidth / ratio;
   return { left: offsetLeft + (clientWidth - width) / 2, top: offsetTop + (clientHeight - height) / 2, width, height };
+}
+
+/** The transform that lifts subtitles drawn over the picture by `lift`,
+ *  less what a letterbox bar under the picture already clears. */
+function raised(lift: number, video: HTMLVideoElement): string {
+  const { top, height } = videoPictureBox(video);
+  if (typeof top !== 'number' || typeof height !== 'number') return '';
+  const rise = pictureRise(lift, video.clientHeight, { top: top - video.offsetTop, height });
+  return rise > 0 ? `translateY(${-Math.round(rise)}px)` : '';
 }
 
 export { AssLayer };

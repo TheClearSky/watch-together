@@ -56,8 +56,8 @@ const plainTargets = {
   'tabs.share': () => shown('shareTabs'),
   'player.playPause': () => shown('playPause'),
   'player.seek': () => shown('seek'),
-  /** The slider; phones hide it (their volume is in Settings) → the mute button. */
-  'player.volume': () => shown('volume') ?? shown('mute'),
+  /** The slider; phones have theirs in Settings → the Settings button. */
+  'player.volume': () => shown('volume') ?? shown('settings'),
   'player.subtitles': () => shown('subtitles'),
   'player.settings': () => shown('settings'),
   'player.settingsPanel': () => shown('settingsPanel'),

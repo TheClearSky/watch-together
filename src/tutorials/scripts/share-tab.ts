@@ -54,7 +54,7 @@ const shareTab: AppTutorial = {
       target: { name: 'player.sharing' },
       lines: [
         { say: "You're sharing! 📡 The number shows how many people stream it.", mood: 'excited' },
-        { say: '**■** stops sharing; closing the tab stops it too.' },
+        { say: '**Stop showing** (■ on a phone) ends it; closing the tab ends it too.' },
       ],
       advance: [{ when: { not: { pred: 'player.sharing' } }, goto: 'next' }],
       assist: { name: 'showControls', label: 'Show the controls' },
