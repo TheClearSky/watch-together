@@ -19,16 +19,16 @@ vi.mock('../player/audioRouting', () => ({
 installMediaFakes();
 
 const TIMING = { heartbeatMs: 40, healthMs: 200, presenceMs: 150, busPeerTimeoutMs: 1000 };
-const SHARE_TIMING = { staleMs: 400, resubscribeMs: 150, lostGraceMs: 900, controlWaitMs: 600, controllerGraceMs: 1500 };
+const SHARE_TIMING = { staleMs: 400, resubscribeMs: 150, lostGraceMs: 900, controlWaitMs: 45_000, controllerGraceMs: 1500 };
 
-async function makeWorld() {
+async function makeWorld(timing: Partial<typeof SHARE_TIMING> = {}, now: () => number = Date.now) {
   const net = createMemoryNetwork();
   const bus = createMemoryBusNetwork();
   const wire = createMediaWire();
   const add = async (name: string) => {
     const identity = await createEphemeralIdentity();
     const session = new RoomSession({ identity, join: net.join, joinBus: bus.joinBus, name, handshakeTimeoutMs: 2000, ...TIMING });
-    const shares = new ShareController(session, Date.now, SHARE_TIMING);
+    const shares = new ShareController(session, now, { ...SHARE_TIMING, ...timing });
     const media = wire.install(shares, () => session.transportRoom?.selfId);
     return { name, session, id: identity.memberId, shares, media, selfId: () => session.transportRoom!.selfId };
   };
@@ -81,7 +81,7 @@ describe('asking for control', () => {
   }, 20000);
 
   it('an unanswered request is withdrawn after the wait, on both sides', async () => {
-    const world = await makeWorld();
+    const world = await makeWorld({ controlWaitMs: 600 });
     const pc = await world.add('Dev');
     const phone = await world.add('Asha');
     await room(pc, phone);
@@ -134,7 +134,9 @@ describe('asking for control', () => {
 
 describe('what the pages show of an ask', () => {
   it('both sides count down from when it was asked; the same ask twice keeps its time', async () => {
-    const world = await makeWorld();
+    // A clock moved by hand: how busy the machine is must not decide this.
+    let ahead = 0;
+    const world = await makeWorld({}, () => Date.now() + ahead);
     const pc = await world.add('Dev');
     const phone = await world.add('Asha');
     await room(pc, phone);
@@ -147,11 +149,14 @@ describe('what the pages show of an ask', () => {
     await until(() => pc.shares.getSnapshot().mine[0]?.controlRequests.length === 1, 'request arrives');
     const { since } = pc.shares.getSnapshot().mine[0].controlRequests[0];
     expect(since).toBeGreaterThanOrEqual(askedAt);
-    await sleep(30);
+    ahead = 1_000;
     const handle = (pc.shares as unknown as { onShareMessage(data: unknown, peerId: string): void }).onShareMessage.bind(pc.shares);
     handle({ t: 'control-request', shareId }, pc.session.routeTo(phone.id)[0]);
     expect(pc.shares.getSnapshot().mine[0].controlRequests).toEqual([{ memberId: phone.id, name: 'Asha', since }]);
-    await until(() => phone.shares.getSnapshot().controlEnds.get(shareId)?.why === 'unanswered', 'time is up', 4000);
+    ahead = 60_000;
+    (phone.shares as unknown as { checkControl(): void }).checkControl();
+    expect(phone.shares.getSnapshot().controlEnds.get(shareId)?.why).toBe('unanswered');
+    await until(() => pc.shares.getSnapshot().mine[0].controlRequests.length === 0, 'the ask is gone on the other side', 4000);
     await leaveAll(pc, phone);
   }, 20000);
 
