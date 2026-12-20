@@ -2,14 +2,12 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExter
 import type { FocusEvent, KeyboardEvent, PointerEvent } from 'react';
 import { useMediaQuery } from '../app/useMediaQuery';
 import { useKeyboard, useSteadyQuery } from '../chat/keyboard';
+import type { SheetTab } from '../sheet/tabs';
 import { popovers } from '../ui';
 import { BAND_AWAKE_MS, holdsBand, isFolded, UNFOLD_MS } from './foldMachine';
 
-/** What slides over the stage: the room's people and settings, the library, the rest. */
-type SheetName = 'room' | 'library' | 'more';
-
 /** Popovers of the band (one at a time with the player's settings, see popoverStore). */
-const POPOVER = { title: 'film-menu', invite: 'invite', chat: 'chat', tutorials: 'tutorials', films: 'open-films' } as const;
+const POPOVER = { title: 'film-menu', invite: 'invite', chat: 'chat', films: 'open-films' } as const;
 
 type StageInput = {
   /** A film tab is on screen; its id, or null on a page. */
@@ -55,7 +53,7 @@ function useStage({ filmKey, band, company }: StageInput) {
   const chatUnder = upright && !fullscreen && company && band && filmKey !== null;
   const sizes = sizesFor(coarse);
 
-  const [sheet, setSheet] = useState<SheetName | null>(null);
+  const [sheet, setSheet] = useState<SheetTab | null>(null);
   const [tour, setTour] = useState(false);
   const open = useSyncExternalStore(popovers.subscribe, popovers.current, () => null);
 
@@ -93,9 +91,9 @@ function useStage({ filmKey, band, company }: StageInput) {
 
   // Opening a sheet closes whatever popover was up; a popover whose button is
   // gone with the band closes too.
-  const openSheet = useCallback((name: SheetName) => {
+  const openSheet = useCallback((tab: SheetTab) => {
     popovers.close();
-    setSheet(name);
+    setSheet(tab);
   }, []);
   const closeSheet = useCallback(() => setSheet(null), []);
   useEffect(() => () => popovers.close(), [band]);
@@ -177,4 +175,4 @@ function useStage({ filmKey, band, company }: StageInput) {
 type StageState = ReturnType<typeof useStage>;
 
 export { POPOVER, useStage };
-export type { SheetName, StageState };
+export type { StageState };

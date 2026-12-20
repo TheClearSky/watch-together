@@ -97,7 +97,7 @@ const joinRoom: AppTutorial = {
       target: { name: 'header.room' },
       lines: [
         { say: "You're in! 🎉 The number is how many people are here.", mood: 'celebrate' },
-        { say: 'Open the room panel for people and what is being shared.' },
+        { say: '**PEOPLE** shows who is here, **LIBRARY** what is being shown.' },
       ],
       advance: [{ on: { event: 'clicked', args: { target: 'header.room' } }, goto: 'next' }],
       next: true,

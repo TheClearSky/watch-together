@@ -59,7 +59,7 @@ const welcomeTour: AppTutorial = {
       type: 'point',
       target: { name: 'header.tutorials' },
       lines: [
-        { say: "And that's where I live. **❔ Tutorials** lists the ones for the page you're on first.", mood: 'happy' },
+        { say: "And that's where I live. **?** opens Help: the tutorials for the page you're on come first.", mood: 'happy' },
         { say: 'Nothing starts by itself — I only come when you call.' },
       ],
       advance: [{ on: { event: 'clicked', args: { target: 'header.tutorials' } }, goto: 'next' }],

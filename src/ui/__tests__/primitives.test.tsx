@@ -144,6 +144,10 @@ describe('Stamp markup', () => {
     expect(renderToStaticMarkup(<Stamp name="🎬" />)).toContain('wt-pst-d');
     expect(renderToStaticMarkup(<Stamp name="Meera" hollow />)).not.toContain('data-plate');
   });
+  it('prints an initial of joined letters smaller, so that it stays inside the frame', () => {
+    expect(renderToStaticMarkup(<Stamp name="ज्योत्स्ना" />)).toContain('wt-pst-i--wide');
+    for (const name of ['Asha', 'मीनाक्षी', 'É']) expect(renderToStaticMarkup(<Stamp name={name} />)).not.toContain('wt-pst-i--wide');
+  });
   it('stands alone with a label', () => {
     expect(renderToStaticMarkup(<Stamp name="Dev" label="Dev, the owner" owner />)).toContain('role="img" aria-label="Dev, the owner"');
   });

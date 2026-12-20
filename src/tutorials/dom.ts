@@ -53,11 +53,14 @@ const SELECTORS = {
   fullscreen: '#content button[aria-label="Fullscreen"], #content button[aria-label="Exit fullscreen"]',
   shareButton: '#content [data-wt="share"]',
   stopShare: '#content [data-wt="share-stop"]',
-  roomPanel: 'aside[aria-label="Room"]',
-  roomSections: 'aside[aria-label="Room"] section',
-  roomButtons: 'aside[aria-label="Room"] button',
-  roomClose: '[role="dialog"][aria-label="Room"] button[aria-label="Close"]',
-  roomShareInvite: 'aside[aria-label="Room"] [data-tour="share-invite"]',
+  // The room's card: its tabs, and what is on its pages.
+  cardPeople: '[data-wt="tab-people"]',
+  cardFilms: '[data-wt="tab-films"]',
+  roomPanel: '[data-wt="room-panel"]',
+  roomCast: '[data-wt="room-panel"] .wt-pcards',
+  roomRule: '[data-wt="room-panel"] [data-tour="room-rule"]',
+  roomShareInvite: '[data-wt="room-panel"] [data-tour="share-invite"]',
+  roomFilms: '[data-wt="films-page"] [data-tour="showing"]',
   shareSource: '#content [role="radiogroup"][aria-label="Source"]',
   shareStream: '#content [role="radiogroup"][aria-label="Source"] [data-wt="source-stream"]',
   shareCopy: '#content [role="radiogroup"][aria-label="Source"] [data-wt="source-copy"]',
@@ -110,17 +113,6 @@ function textOf(element: Element): string {
 function withText(name: SelectorName, text: string): HTMLElement | null {
   const wanted = text.toLowerCase();
   return all(name).find((element) => isShown(element) && textOf(element).toLowerCase().includes(wanted)) ?? null;
-}
-
-/** A room-panel section by the start of its title ("People · 3 here"). */
-function roomSection(title: string): HTMLElement | null {
-  const wanted = title.toLowerCase();
-  return (
-    all('roomSections').find((section) => {
-      const heading = section.querySelector('h3');
-      return heading !== null && isShown(section) && textOf(heading).toLowerCase().startsWith(wanted);
-    }) ?? null
-  );
 }
 
 type Page = 'welcome' | 'video' | 'share' | 'empty';
@@ -194,7 +186,6 @@ export {
   joining,
   peopleHere,
   revealPlayerControls,
-  roomSection,
   SELECTORS,
   shown,
   textOf,

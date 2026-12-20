@@ -49,8 +49,6 @@ import type { Ask } from "./requests/model";
 import { useLines } from "./requests/useLines";
 import { useRequests } from "./requests/useRequests";
 import { useRemote } from "./remote/useRemote";
-import { RoomPanel } from "./room/RoomPanel";
-import { SharesSection } from "./room/RoomSections";
 import { leaveQuestion, stopQuestion } from "./share/consequences";
 import type { Question } from "./share/consequences";
 import { ShareTab } from "./share/ShareTab";
@@ -66,16 +64,22 @@ import type { BandView } from "./stage/Band";
 import { bandWords, lineOfNames } from "./stage/bandModel";
 import type { FilmActions } from "./stage/FilmMenu";
 import { EmptyStage } from "./stage/EmptyStage";
-import { MoreSheet } from "./stage/MoreSheet";
-import type { MoreItem } from "./stage/MoreSheet";
 import { Stage } from "./stage/Stage";
-import { POPOVER, useStage } from "./stage/useStage";
-import { Button, Icon, popovers } from "./ui";
+import { AboutTab } from "./sheet/AboutTab";
+import { ConnectionTab } from "./sheet/ConnectionTab";
+import { DebugTab } from "./sheet/DebugTab";
+import { FilmsTab } from "./sheet/FilmsTab";
+import { HelpTab } from "./sheet/HelpTab";
+import { PeopleTab } from "./sheet/PeopleTab";
+import type { SheetView } from "./sheet/RoomSheet";
+import { useStage } from "./stage/useStage";
+import { Button, Icon } from "./ui";
 import { useCopies } from "./transfer/useCopies";
 import { canShare, newRoomCode, normalizeRoomCode, successorOf } from "@theclearsky/easy-peer-room";
 import { useWakeLock } from "./room/useWakeLock";
 import { isTouchDevice } from "./player/fullscreen";
 import type { TutorialContext } from "./tutorials/context";
+import { useTutorial } from "./tutorials/useTutorial";
 import { useRoom } from "./room/useRoom";
 import { isNumber, readPreference, writePreference } from "./storage";
 
@@ -99,7 +103,7 @@ function App() {
   const [inviteCode, setInviteCode] = useState<string | null>(() =>
     linkCode ? normalizeRoomCode(linkCode) : null,
   );
-  const [connectionOpen, setConnectionOpen] = useState(false);
+  const [connectionOpen, setConnectionOpen] = useState<"with-sheet" | "over-sheet" | null>(null);
   // ONE library + workspace for the app's lifetime (useState, never useMemo).
   const [app] = useState(createVideoWorkspace);
   const { library, openVideo, openedFiles, prompts } = app;
@@ -268,7 +272,7 @@ function App() {
       const handle = await pickFolder({ access, id: "watch-together-videos" });
       if (!handle) return;
       await workspace.link(handle, { access });
-      stage.openSheet("library");
+      stage.openSheet("films");
     } catch (error) {
       toaster.show({
         message: String(error instanceof Error ? error.message : error),
@@ -322,11 +326,24 @@ function App() {
     band: hasBand,
     company: inRoom && Object.keys(roomSnapshot?.room?.members ?? {}).length > 1,
   });
-  // Leaving a room (status back to idle) closes its sheet.
+  // Out of the room: its people's page goes with it.
   const { sheet, closeSheet } = stage;
   useEffect(() => {
-    if (roomStatus === "idle" && sheet === "room") closeSheet();
-  }, [roomStatus, sheet, closeSheet]);
+    if (!inRoom && sheet === "people") closeSheet();
+  }, [inRoom, sheet, closeSheet]);
+  const tutorial = useTutorial(stage.setTour);
+  /** The relay's dialog lies over the Connection page, and takes it along when it closes
+   *  unless it was opened from there. */
+  const openConnection = () => {
+    if (sheet === null) {
+      stage.openSheet("connection");
+      setConnectionOpen("with-sheet");
+    } else setConnectionOpen("over-sheet");
+  };
+  const closeConnection = () => {
+    if (connectionOpen === "with-sheet") closeSheet();
+    setConnectionOpen(null);
+  };
   /** A film was picked in the library sheet: show it. */
   const closeSheetSoon = () => window.setTimeout(closeSheet, DOUBLE_CLICK_MS);
   /** For every player: its part in the fold. */
@@ -466,18 +483,9 @@ function App() {
     if (share && (await asked(stopQuestion({ title: share.title, onStream: share.streamViewers }, { others: othersHere }))))
       shares?.stopShare(shareId);
   };
-  const confirmLeave = () => {
-    const state = roomSnapshot?.room;
-    const next = state && state.owner === roomSnapshot.me.memberId ? successorOf(state) : null;
-    return asked(
-      leaveQuestion({
-        others: othersHere,
-        code: roomSnapshot?.code ?? "the room",
-        films: shownFilms,
-        heir: next ? { name: room?.nameOf(next) ?? "Someone", here: roomSnapshot?.online.has(next) ?? false } : null,
-      }),
-    );
-  };
+  const nextOwner = roomSnapshot?.room && roomSnapshot.room.owner === roomSnapshot.me.memberId ? successorOf(roomSnapshot.room) : null;
+  const heir = nextOwner ? { name: room?.nameOf(nextOwner) ?? "Someone", here: roomSnapshot?.online.has(nextOwner) ?? false } : null;
+  const confirmLeave = () => asked(leaveQuestion({ others: othersHere, code: roomSnapshot?.code ?? "the room", films: shownFilms, heir }));
   const mayShow = !roomSnapshot?.room || canShare(roomSnapshot.room, roomSnapshot.me.memberId);
   const whyNot = mayShow ? null : `${room?.nameOf(roomSnapshot!.room!.owner) ?? "The owner"} hasn’t let you show films here.`;
   // The owner took that back while a film of mine was on.
@@ -600,7 +608,7 @@ function App() {
       }}
       onStartRoom={(profile, code) => createRoom(profile, code)}
       onJoin={(profile, code) => joinRoom(profile, code)}
-      onOpenConnection={() => setConnectionOpen(true)}
+      onOpenConnection={openConnection}
       onLinkFolder={() => void linkFolder()}
       canLinkFolders={canLinkFolders()}
       recentRooms={recentRooms}
@@ -610,7 +618,7 @@ function App() {
     />
   );
 
-  // Tutorials offered for where you are (never started on their own — D4).
+  // Tutorials offered for where you are (never started on their own).
   const tutorialContext: TutorialContext = {
     page,
     inRoom,
@@ -916,7 +924,7 @@ function App() {
     showToRoom: inRoom && activeSource && !mine && mayShow ? () => void showThis(activeSource) : undefined,
     next: activeSource?.onNext && activeSource.nextName ? { name: activeSource.nextName, run: activeSource.onNext } : undefined,
     saveCopy,
-    onLibrary: () => stage.openSheet("library"),
+    onLibrary: () => stage.openSheet("films"),
     onStart: page === "welcome" ? undefined : goToTicket,
   };
 
@@ -975,64 +983,75 @@ function App() {
     </div>
   );
 
-  /** A dialog's plain yes or no. */
-  const sure = async (title: string, body: string, yes: string) =>
-    (await dialog.ask({
-      title,
-      body,
-      choices: [{ id: "confirm", label: yes, tone: "danger" }],
-    })) === "confirm";
-  const roomBody = room && roomSnapshot && (
-    <RoomPanel
-      session={room}
-      snapshot={roomSnapshot}
-      sharing={
-        shares && (
-          <SharesSection
-            shares={shares}
-            nameOf={(memberId) => room.nameOf(memberId)}
-            onWatch={(shareId) => {
-              void workspace.openTab(tabId("share", shareId));
-              closeSheet();
-            }}
-            onGoToTab={(tabIdValue) => {
-              void workspace.activateTab(tabIdValue);
-              closeSheet();
-            }}
-            onStop={(shareId) => void stopShowing(shareId)}
-          />
-        )
-      }
-      onOpenConnection={() => setConnectionOpen(true)}
-      confirmLeave={confirmLeave}
-      confirmOwner={(name) =>
-        sure(
-          `Make ${name} the owner?`,
-          "You lose the owner controls (letting people in, removing people) unless they hand them back.",
-          "Make owner",
-        )
-      }
-      confirmRemove={(name) =>
-        sure(
-          `Remove ${name} from the room?`,
-          "They are disconnected and can’t ask to join this room again.",
-          "Remove",
-        )
-      }
-    />
-  );
-  const moreItems: MoreItem[] = [
-    ...(roomStatus === "idle" || roomStatus === "connecting"
-      ? []
-      : [{ icon: "door", label: "People and the room", note: "the invitation, who may show a film, leaving", run: () => stage.openSheet("room") } as const]),
-    { icon: "folder", label: "Library and open films", note: linked ? "your folder, and the films you have open" : "link a folder, and the films you have open", run: () => stage.openSheet("library") },
-    { icon: "file", label: "Pick a film…", run: openVideoFile },
-    ...(page === "welcome"
-      ? []
-      : [{ icon: "reel", label: "Start page", note: "rooms and recent films", run: () => { goToTicket(); closeSheet(); } } as const]),
-    { icon: "relay", label: "Connection settings…", note: "a relay server of your own", run: () => setConnectionOpen(true) },
-    { icon: "book", label: "Tutorials", run: () => { closeSheet(); popovers.open(POPOVER.tutorials); } },
-  ];
+  // ── the room's card ───────────────────────────────────────────────────
+  const myFilms = shareSnapshot.mine.map(({ shareId, tabId, title, streamViewers, controller }) => ({ shareId, tabId, title, onStream: streamViewers, controller }));
+  const theirFilms = shareSnapshot.shares.filter((share) => !share.ended);
+  const giveRemote = (shareId: string, to: string | null) => void shares?.grantControl(shareId, to);
+  const card: SheetView = {
+    heading: inRoom && code ? `${code} · The room’s card` : "Watch Together",
+    pages: {
+      ...(inRoom && room && roomSnapshot?.room
+        ? {
+            people: (
+              <PeopleTab
+                session={room}
+                snapshot={roomSnapshot}
+                holder={holderId ?? (mine ? roomSnapshot.me.memberId : theirs && !theirs.ended ? theirs.sharer : null)}
+                mine={myFilms}
+                others={theirFilms}
+                asks={requests.all}
+                onAnswer={(ask) => requests.answer(ask, true)}
+                onGrant={giveRemote}
+                onAsk={asked}
+                onNotice={(message) => void toaster.show({ message })}
+                leaving={{ others: othersHere, films: shownFilms, heir: heir?.name ?? null }}
+                confirmLeave={confirmLeave}
+                invite={invite?.invite ?? null}
+                onSent={invitation.sent}
+              />
+            ),
+          }
+        : {}),
+      films: (
+        <FilmsTab
+          room={
+            inRoom && room
+              ? {
+                  mine: myFilms,
+                  others: theirFilms,
+                  nameOf: (memberId) => room.nameOf(memberId),
+                  onWatch: (shareId) => {
+                    void workspace.openTab(tabId("share", shareId));
+                    closeSheet();
+                  },
+                  onGoTo: (id) => {
+                    void workspace.activateTab(id);
+                    closeSheet();
+                  },
+                  onTakeBack: (shareId) => giveRemote(shareId, null),
+                  onStop: (shareId) => void stopShowing(shareId),
+                }
+              : null
+          }
+          library={libraryBody}
+        />
+      ),
+      connection: <ConnectionTab onSettings={openConnection} />,
+      help: (
+        <HelpTab
+          context={tutorialContext}
+          running={tutorial.running}
+          onStart={(id) => {
+            closeSheet();
+            tutorial.start(id);
+          }}
+          onStop={tutorial.stop}
+        />
+      ),
+      about: <AboutTab />,
+      debug: <DebugTab />,
+    },
+  };
 
   /** On the start card: a film dropped here opens a room, like a picked one. */
   const filmFirstHere = mode === "start";
@@ -1046,7 +1065,6 @@ function App() {
         films={films}
         requests={requests}
         lines={lines}
-        tutorials={tutorialContext}
         invite={invite && <Invitation {...invite} ground="paper" />}
         dock={
           invite && invitation.out && mine && page === "video" ? (
@@ -1066,11 +1084,7 @@ function App() {
         covered={filmFirst.covered}
         dropWords={filmFirstHere ? "Drop a film to show it tonight" : "Drop a film to open it"}
         chat={inRoom ? chat : null}
-        sheets={{
-          room: { label: "Room", heading: `${code ?? ""} · The room’s card`, body: roomBody },
-          library: { label: "Library", heading: "Library · Open films", body: libraryBody },
-          more: { label: "More", heading: "More", body: <MoreSheet items={moreItems} /> },
-        }}
+        card={card}
         onDropFiles={(files) =>
           void droppedVideos(files).then(async (items) => {
             if (items.length === 0) {
@@ -1086,12 +1100,13 @@ function App() {
         dialogs={
           <>
             {dialog.element}
-            {connectionOpen && (
+            {connectionOpen !== null && (
               <ConnectionSettings
                 inRoom={inRoom}
-                onClose={() => setConnectionOpen(false)}
+                onClose={closeConnection}
               />
             )}
+            {tutorial.element}
           </>
         }
       >

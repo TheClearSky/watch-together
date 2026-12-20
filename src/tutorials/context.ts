@@ -2,7 +2,7 @@ import { TUTORIAL_IDS } from './catalog';
 import type { TutorialId } from './catalog';
 
 /**
- * Which tutorials to offer FIRST, for where the user is (D4: "a tutorial
+ * Which tutorials to offer FIRST, for where the user is ("a tutorial
  * button ... offering different tutorials based on the page you are on").
  * The app computes the context from its own state; this is a pure mapping.
  *

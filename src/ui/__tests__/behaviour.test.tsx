@@ -64,6 +64,11 @@ describe('holdMachine: press and hold', () => {
     expect(run([{ type: 'press', via: 'pointer', at: 0 }, { type: 'cancel' }]).effects).toEqual(['cancel']);
     expect(run([{ type: 'press', via: 'key', at: 0 }, { type: 'blur' }]).effects).toEqual(['cancel']);
   });
+  it('a hold that was stopped (scrolling, Esc) does nothing when the finger lets go later, and asks nothing', () => {
+    const { state, effects } = run([{ type: 'press', via: 'pointer', at: 0 }, { type: 'cancel' }, { type: 'tick', at: 600 }, { type: 'release', at: 900 }], { ...HOLD, fallback: true });
+    expect(state).toEqual(IDLE);
+    expect(effects).toEqual(['cancel']);
+  });
   it('a held key works like a held pointer (Enter / Space held down)', () => {
     const { state, effects } = run([{ type: 'press', via: 'key', at: 0 }, { type: 'tick', at: 600 }]);
     expect(state.kind).toBe('done');

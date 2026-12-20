@@ -84,7 +84,7 @@ function SheetRequests({ desk, everyone, lines }: { desk: RequestDesk; everyone:
   return (
     <section className='wt-paper wt-paper--flat wt-ask-foot' aria-label={asks.length > 0 ? 'Waiting for your answer' : 'Going on'} data-wt='door'>
       {asks.map((ask, index) => (
-        <div key={askId(ask)} className='wt-ask-row' role='group' aria-label={askSentence(ask)} data-wt={ASK_WORDS[ask.kind].hooks.line}>
+        <div key={askId(ask)} className='wt-ask-row' data-from={ask.from} role='group' aria-label={askSentence(ask)} data-wt={ASK_WORDS[ask.kind].hooks.line}>
           {stamp(ask)}
           <span className='wt-ask-who'>
             <Kicker as='span'>{shortKicker(ask)}</Kicker>

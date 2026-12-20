@@ -37,13 +37,15 @@ export function Stamp({ name, initial, seed, memberId, plate, size = 'sm', owner
   const engraved: Plate | undefined = hollow
     ? undefined
     : (plate ?? (seed !== undefined ? plateForSeed(seed) : memberId !== undefined ? plateFor(undefined, memberId) : plateForSeed(seedFromId(name ?? ''))));
+  // An initial written with joined letters (ज्यो) is as wide as two: one size smaller, or it runs into the frame.
+  const wide = [...(letter ?? '')].length > 2;
   return (
     <span
       className={cx('wt-pstw', size !== 'sm' && `wt-pstw--${size}`, className)}
       {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })}
     >
       <span className={cx('wt-pst', owner && 'wt-pst--owner', hollow && 'wt-pst--hollow')}>
-        <span className="wt-pst-i" data-plate={engraved}>
+        <span className={cx('wt-pst-i', wide && 'wt-pst-i--wide')} data-plate={engraved}>
           {letter ?? <i className="wt-pst-d" />}
         </span>
       </span>
