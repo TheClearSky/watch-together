@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import type { ReactNode } from "react";
 import { useParams } from "react-router";
 import {
   canLinkFolders,
@@ -23,10 +24,12 @@ import { shellMode } from "./app/shellMode";
 import { toaster } from "./app/toaster";
 import { useMediaQuery } from "./app/useMediaQuery";
 import { useNotices } from "./app/useNotices";
+import { cancelDialog, useBackCloses } from "./phone/back";
 import type { PlayerSource } from "./app/usePlayerSources";
 import { usePlayerSources } from "./app/usePlayerSources";
 import { useRoomFeatures } from "./app/useRoomFeatures";
 import { droppedVideos } from "./library/openedFiles";
+import { deleteBody } from "./library/deleteWords";
 import { LibraryPane } from "./library/LibraryPane";
 import { createVideoWorkspace } from "./library/videoWorkspace";
 import { ShowControls } from "./player/ShowControls";
@@ -109,9 +112,10 @@ function App() {
   // Every library question (unlink keep/remove, deletes, link mode) goes
   // through one accessible dialog — never window.confirm.
   const dialog = useChoiceDialog();
+  useBackCloses(dialog.element !== null, cancelDialog);
   prompts.chooseUnlink = (plan) => dialog.ask(unlinkChoice(plan));
   prompts.confirm = async (request) =>
-    (await dialog.ask(confirmChoice(request))) === "confirm";
+    (await dialog.ask(confirmChoice(request, { deleteBody }))) === "confirm";
   const { workspace, snapshot } = useWorkspace(() => app.workspace);
   const video = useSyncExternalStore(
     openVideo.subscribe,
@@ -343,6 +347,7 @@ function App() {
     // opens its menus at the end of the body.
     fullscreenTarget: document.body,
     subtitleLift: stage.subtitleLift,
+    onTap: stage.onFilmTap,
   });
   // ── film first: a picked film opens its room ──────────────────────────
   const door = useRef<DoorHandle>(null);
@@ -636,6 +641,11 @@ function App() {
           run: () => void downloads.request(active.key),
         }
       : undefined;
+  const copyWhy = downloads?.canSave()
+    ? linked
+      ? "Save a copy of this video into your linked folder"
+      : "Save a copy of this video in this browser (then on to your device if you like)"
+    : "Your library is not available right now";
 
   // ── the invitation: on the empty stage, over my film, behind INVITE ───
   const isOwner = tutorialContext.isOwner;
@@ -712,6 +722,13 @@ function App() {
         onRequestSubtitles={() => subtitleRelay?.request(active.key)}
         filesKey={`${openedFiles.getVersion()}:${Object.keys(tree.nodes).length}`}
         remote={remote.button}
+        saveCopy={
+          saveCopy && (
+            <button type="button" className="wt-bar-btn wt-bar-copy" data-wt="save-copy" aria-label="Save a copy" title={copyWhy} disabled={saveCopy.disabled} onClick={saveCopy.run}>
+              <Icon name="download" />
+            </button>
+          )
+        }
         stage={onStage(activeTabId!)}
         shown={!stage.folded || stage.chatUnder}
         sharerLeft={sharerLeft(active.key)}
@@ -845,13 +862,7 @@ function App() {
             data-wt="save-copy"
             aria-label="Save a copy"
             className="wt-foot-act"
-            title={
-              downloads?.canSave()
-                ? linked
-                  ? "Save a copy of this video into your linked folder"
-                  : "Save a copy of this video in this browser (then on to your device if you like)"
-                : "Your library is not available right now"
-            }
+            title={copyWhy}
             disabled={saveCopy.disabled}
             onClick={saveCopy.run}
           >
@@ -975,31 +986,31 @@ function App() {
   const myFilms = shareSnapshot.mine.map(({ shareId, tabId, title, streamViewers, controller }) => ({ shareId, tabId, title, onStream: streamViewers, controller }));
   const theirFilms = shareSnapshot.shares.filter((share) => !share.ended);
   const giveRemote = (shareId: string, to: string | null) => void shares?.grantControl(shareId, to);
+  /** Who is in the room. With `doors`: a phone's page of its own around them. */
+  const peoplePage = (doors?: ReactNode) =>
+    inRoom && room && roomSnapshot?.room ? (
+      <PeopleTab
+        session={room}
+        snapshot={roomSnapshot}
+        holder={holderId ?? (mine ? roomSnapshot.me.memberId : theirs && !theirs.ended ? theirs.sharer : null)}
+        mine={myFilms}
+        others={theirFilms}
+        asks={requests.all}
+        onAnswer={(ask) => requests.answer(ask, true)}
+        onGrant={giveRemote}
+        onAsk={asked}
+        onNotice={(message) => void toaster.show({ message })}
+        leaving={{ others: othersHere, films: shownFilms, heir: heir?.name ?? null }}
+        confirmLeave={confirmLeave}
+        invite={invite?.invite ?? null}
+        onSent={invitation.sent}
+        phone={doors === undefined ? undefined : { doors, invitation: invite && <Invitation {...invite} ground="dark" heading />, note: remote.note }}
+      />
+    ) : null;
   const card: SheetView = {
     heading: inRoom && code ? `${code} · The room’s card` : "Watch Together",
     pages: {
-      ...(inRoom && room && roomSnapshot?.room
-        ? {
-            people: (
-              <PeopleTab
-                session={room}
-                snapshot={roomSnapshot}
-                holder={holderId ?? (mine ? roomSnapshot.me.memberId : theirs && !theirs.ended ? theirs.sharer : null)}
-                mine={myFilms}
-                others={theirFilms}
-                asks={requests.all}
-                onAnswer={(ask) => requests.answer(ask, true)}
-                onGrant={giveRemote}
-                onAsk={asked}
-                onNotice={(message) => void toaster.show({ message })}
-                leaving={{ others: othersHere, films: shownFilms, heir: heir?.name ?? null }}
-                confirmLeave={confirmLeave}
-                invite={invite?.invite ?? null}
-                onSent={invitation.sent}
-              />
-            ),
-          }
-        : {}),
+      ...(inRoom && room && roomSnapshot?.room ? { people: peoplePage() } : {}),
       films: (
         <FilmsTab
           room={
@@ -1061,7 +1072,9 @@ function App() {
         films={films}
         requests={requests}
         lines={lines}
-        invite={invite && <Invitation {...invite} ground="paper" />}
+        invite={(ground) => invite && <Invitation {...invite} ground={ground} heading={ground === "dark"} />}
+        room={(doors) => peoplePage(doors)}
+        remoteWith={holderId !== null && holderId !== me?.memberId ? (room?.nameOf(holderId) ?? null) : null}
         dock={
           invite && invitation.out && mine && page === "video" ? (
             <InviteDock

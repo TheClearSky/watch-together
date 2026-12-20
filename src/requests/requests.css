@@ -190,6 +190,77 @@
   }
 }
 
+/* held upright it is one line high over the film's foot: the name may take two, declining is on the room's page */
+.wt-stage[data-nav] .wt-lower.wt-ask-slip {
+  flex-wrap: nowrap;
+  gap: 8px;
+  min-height: 62px;
+  padding: 7px 10px 6px;
+}
+.wt-stage[data-nav] .wt-ask-slip .wt-ask-acts {
+  order: 0;
+  flex: none;
+  gap: 8px;
+}
+.wt-stage[data-nav] .wt-ask-slip .wt-btn {
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 10px;
+}
+.wt-stage[data-nav] .wt-ask-slip .wt-lower-w {
+  padding-top: 2px;
+}
+.wt-stage[data-nav] .wt-ask-slip .wt-lower-w .wt-kicker {
+  white-space: normal;
+}
+@media (max-width: 359px) {
+  .wt-stage[data-nav] .wt-ask-slip > .wt-pstw {
+    display: none;
+  }
+  /* (the rule at its foot burns down with it) */
+  .wt-stage[data-nav] .wt-ask-slip .wt-lower-n small {
+    display: none;
+  }
+}
+
+/* held sideways every line counts: one row, over the film and not over where it comes from */
+@media (pointer: coarse) and (max-height: 500px) {
+  .wt-lower-zone.wt-stage-lower:not([data-spot='beside']) {
+    gap: 6px;
+    left: max(8px, env(safe-area-inset-left, 0px));
+  }
+  /* (there is room for one beside a popover; the others are back when it is put away) */
+  .wt-stage-lower[data-spot='top'] > .wt-line-slip {
+    display: none;
+  }
+  .wt-stage-lower[data-spot='up'] {
+    --wt-lower-above: calc(var(--wt-band-h) + var(--wt-bar-up) + var(--wt-safe-b) + 8px);
+  }
+  .wt-lower.wt-ask-slip {
+    flex-wrap: nowrap;
+    gap: 10px;
+    min-height: 62px;
+    padding: 5px 12px 4px;
+  }
+  .wt-ask-slip .wt-ask-acts {
+    order: 0;
+    flex: none;
+    margin: 0;
+  }
+  .wt-ask-slip .wt-btn {
+    flex: none;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 12px;
+  }
+}
+@media (pointer: coarse) and (min-height: 350px) and (max-height: 500px) {
+  .wt-stage:has(.wt-share-top:not([data-shown='false'])) .wt-stage-lower[data-spot='up'] {
+    --wt-lower-above: calc(var(--wt-band-h) + var(--wt-bar-up) + 44px + var(--wt-safe-b) + 4px);
+  }
+}
+
 /* ---- at the foot of a sheet, over the end of its page: nothing on it moves when somebody comes ---------------- */
 .wt-ask-foot.wt-paper {
   position: sticky;
@@ -247,6 +318,24 @@
   }
   .wt-ask-row .wt-btn {
     flex: 1;
+  }
+}
+
+/* too low for two lines: one, and the rest by scrolling */
+@media (max-height: 480px) {
+  .wt-ask-foot.wt-paper {
+    max-height: 84px;
+    padding-bottom: 6px;
+  }
+  .wt-ask-row {
+    flex-wrap: nowrap;
+  }
+  .wt-ask-row .wt-ask-acts {
+    flex: none;
+  }
+  .wt-ask-row .wt-btn {
+    flex: none;
+    padding: 0 12px;
   }
 }
 
@@ -323,6 +412,10 @@
   top: 0;
   bottom: auto;
   height: calc(var(--wt-film-h) - 8px);
+}
+/* over one of a phone's own pages: on the band */
+.wt-stage-lower[data-spot='leaf'] {
+  --wt-lower-above: calc(var(--wt-band-h) + var(--wt-safe-b) + 8px);
 }
 /* over an open sheet and its veil */
 .wt-lower-zone.wt-stage-lower[data-spot='sheet'] {

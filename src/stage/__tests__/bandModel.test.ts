@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bandWords, lineOfNames, showingPlate } from '../bandModel';
+import { bandWords, lineOfNames, shortKicker, showingPlate } from '../bandModel';
 import type { BandFacts } from '../bandModel';
 
 const none: BandFacts = { room: null, door: null, film: null, shownBy: null, over: false, others: [], mineShowing: false };
@@ -18,6 +18,10 @@ describe('what the band says', () => {
       kicker: ['plucky-cedar-5059', 'Now showing', 'Shown by Asha'],
       title: 'Lantern Walk',
     });
+  });
+  it('on a phone, who shows it says that it is showing', () => {
+    expect(shortKicker(['plucky-cedar-5059', 'Now showing', 'Shown by Asha'])).toEqual(['plucky-cedar-5059', 'Shown by Asha']);
+    expect(shortKicker(['plucky-cedar-5059', 'Only you see this film'])).toEqual(['plucky-cedar-5059', 'Only you see this film']);
   });
   it('a film open in a room but not shown says so', () => {
     expect(bandWords({ ...none, room: 'plucky-cedar-5059', film: 'a.mp4' }).kicker).toEqual(['plucky-cedar-5059', 'Only you see this film']);

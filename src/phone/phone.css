@@ -1,0 +1,512 @@
+/* A phone held upright: the row of pages at the foot, what the band and its strip print there, and the pages that
+ * lie over the stage. The stage marks itself with `data-nav` while the row is there. Classes shared with ui.css are
+ * written with two names here: that file comes after this one. */
+
+.wt-stage {
+  --wt-nav-h: 0px;
+}
+.wt-stage[data-nav]:not([data-keyboard]) {
+  --wt-nav-h: 50px;
+}
+
+/* ---- the row of pages ------------------------------------------------------------------------------------- */
+.wt-nav.wt-paper {
+  position: absolute;
+  z-index: 3;
+  inset: auto 0 0;
+  box-sizing: border-box;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  height: calc(var(--wt-nav-h) + var(--wt-safe-b));
+  padding-bottom: var(--wt-safe-b);
+  border-top: 1px solid var(--wt-ink);
+}
+.wt-stage[data-keyboard] .wt-nav {
+  display: none;
+}
+.wt-nav-b {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--wt-soft);
+  cursor: pointer;
+  font: 700 var(--wt-t2) / 1 var(--wt-font-label);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+.wt-nav-b + .wt-nav-b::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 10px;
+  bottom: 10px;
+  width: 1px;
+  background: rgb(11 10 8 / 0.2);
+}
+.wt-nav-b--on {
+  color: var(--wt-ink);
+}
+.wt-nav-b--on::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 7px;
+  width: 38px;
+  height: 3px;
+  margin-left: -19px;
+  background: var(--wt-crimson);
+  transform: skewX(-12deg);
+}
+.wt-nav-b:focus-visible {
+  outline: 2px solid var(--wt-ink);
+  outline-offset: -4px;
+}
+@media (max-width: 359px) {
+  .wt-nav-b {
+    letter-spacing: 0.1em;
+  }
+}
+
+/* ---- the band and its strip stand on it -------------------------------------------------------------------- */
+.wt-stage[data-nav] .wt-band-in {
+  bottom: calc(var(--wt-nav-h) + var(--wt-safe-b));
+}
+.wt-stage[data-nav] .wt-band-kicker {
+  top: 17px;
+  right: 92px;
+}
+.wt-stage[data-nav] .wt-band-title {
+  top: 27px;
+  height: 44px;
+}
+.wt-stage[data-nav] .wt-band-here {
+  width: auto;
+  min-width: 40px;
+  margin-right: 16px;
+  padding-top: 8px;
+}
+.wt-stage[data-nav] .wt-band-here .wt-num {
+  line-height: 0.96;
+}
+.wt-stage[data-nav] .wt-band-here .wt-kicker {
+  margin: 1px -0.2em 0 0;
+}
+.wt-stage[data-nav] .wt-band-title .wt-title {
+  /* squeezed to .86 */
+  max-width: calc((100vw - 122px) / 0.86);
+}
+/* the chat, where it does not lie under the film */
+.wt-stage[data-nav] .wt-band-chat {
+  align-self: flex-end;
+  margin: 26px 10px 0 0;
+}
+.wt-stage[data-nav] .wt-band-left:has(~ .wt-band-right .wt-band-chat) .wt-band-title .wt-title {
+  max-width: calc((100vw - 184px) / 0.86);
+}
+.wt-stage[data-nav] .wt-strip {
+  padding-bottom: calc(var(--wt-nav-h) + var(--wt-safe-b));
+}
+.wt-stage[data-nav] .wt-strip-in {
+  gap: 8px;
+  padding: 3px 8px 0 14px;
+}
+/* the title has what the others leave, whatever else the strip has to say */
+.wt-stage[data-nav] .wt-strip-title {
+  flex: 1 1 0;
+  height: 45px;
+  margin: 0;
+  overflow: hidden;
+}
+.wt-stage[data-nav] .wt-strip-title .wt-title {
+  max-width: none;
+}
+.wt-stage[data-nav] .wt-strip-who {
+  flex: none;
+}
+.wt-stage[data-nav] .wt-strip-here {
+  gap: 7px;
+}
+.wt-stage[data-nav] .wt-strip-here .wt-kicker {
+  margin-right: -0.2em;
+}
+.wt-stage[data-nav] .wt-strip-tabs .wt-tab {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  color: var(--wt-ink);
+}
+.wt-stage[data-nav] .wt-unfold {
+  display: inline-grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+}
+.wt-stage[data-nav] .wt-unfold .wt-ic {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+}
+
+/* ---- the remote, between the player's bar and where the film comes from --------------------------------------- */
+.wt-told {
+  position: absolute;
+  z-index: 1;
+  top: calc(var(--wt-film-h) + var(--wt-bar-under));
+  left: 0;
+  right: 0;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 27px;
+  padding: 6px 16px 0;
+  background: var(--wt-black);
+  color: var(--wt-muted);
+  font: 600 var(--wt-t2) / 1.35 var(--wt-font-ui);
+}
+.wt-told[data-acts] {
+  min-height: 44px;
+  padding-block: 0;
+}
+/* a film of mine has nothing under it */
+.wt-stage[data-page='video'] .wt-told:not([data-acts]) {
+  padding-bottom: 6px;
+}
+.wt-stage[data-keyboard] .wt-told {
+  display: none;
+}
+.wt-told-w {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* (with something to press beside it, it may take a second line) */
+.wt-told[data-acts] .wt-told-w {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+}
+.wt-told b {
+  font-weight: 700;
+  color: var(--wt-gold-text);
+}
+.wt-told .wt-rm {
+  --wt-rm-ground: var(--wt-black);
+  flex: 1;
+  min-width: 0;
+  padding-block: 4px 9px;
+}
+.wt-told .wt-rm-name {
+  min-width: 0;
+}
+.wt-told .wt-told-n {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.3;
+}
+.wt-told-acts {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.wt-told-acts .wt-act-dark {
+  min-width: 44px;
+  min-height: 44px;
+}
+.wt-told-acts .wt-exp-t {
+  color: var(--wt-on-dark);
+}
+.wt-told-acts .wt-exp-trk {
+  background: var(--wt-edge-dark);
+}
+.wt-told-acts .wt-exp-rule {
+  background: var(--wt-paper);
+}
+.wt-told-x {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-right: -14px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--wt-on-dark);
+  cursor: pointer;
+}
+
+/* ---- the pages over the stage ------------------------------------------------------------------------------- */
+.wt-leaf {
+  position: absolute;
+  z-index: 2;
+  inset: 0 0 calc(var(--wt-band-h) + var(--wt-safe-b));
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  background: var(--wt-black);
+  color: var(--wt-on-dark);
+}
+.wt-leaf:focus {
+  outline: none;
+}
+.wt-leaf-h {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: env(safe-area-inset-top, 0px) 16px 0;
+  background: var(--wt-night);
+}
+.wt-leaf-h .wt-kicker {
+  color: var(--wt-on-dark);
+}
+.wt-leaf-h .wt-leaf-aside {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wt-leaf-in {
+  padding: 26px 16px 34px;
+}
+.wt-leaf-in .wt-invitation {
+  max-width: 420px;
+}
+.wt-leaf-in .wt-invitation-h {
+  margin-bottom: 8px;
+}
+.wt-leaf-in .wt-post {
+  height: 186px;
+}
+.wt-leaf-in .wt-invitation-row > .wt-btn {
+  flex: 1;
+}
+.wt-leaf-in .wt-invitation-row > [data-wt='invite-qr'] {
+  flex: none;
+}
+.wt-leaf-p {
+  max-width: 56ch;
+  margin: 20px 0 0;
+  font: 400 var(--wt-t2) / 1.5 var(--wt-font-ui);
+  color: var(--wt-muted);
+}
+/* what stands over its foot leaves the end of the page free */
+.wt-stage:has(.wt-lower-zone[data-spot='leaf'] > *) .wt-leaf {
+  padding-bottom: 84px;
+}
+
+/* ---- who is here: one row each ---- */
+.wt-cast.wt-paper {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.wt-cast > li + li {
+  border-top: 1px solid rgb(11 10 8 / 0.22);
+}
+.wt-cast-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 58px;
+  padding: 6px 16px 5px;
+  border: 0;
+  background: none;
+  color: var(--wt-ink);
+  text-align: left;
+  cursor: pointer;
+}
+.wt-cast-row--open {
+  background: var(--wt-paper-shade);
+}
+.wt-cast-row:focus-visible {
+  outline: 2px solid var(--wt-ink);
+  outline-offset: -4px;
+}
+.wt-cast-w {
+  container-type: inline-size;
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+/* (as wide as the row leaves, before the squeeze; as tall as Devanagari needs, and taking no more room) */
+.wt-cast-w .wt-cast-n {
+  max-width: calc(100cqw / 0.86);
+  margin-block: -5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.5;
+}
+.wt-cast-w .wt-rm {
+  flex-wrap: wrap;
+  gap: 10px 15px;
+  padding-bottom: 4px;
+}
+.wt-cast-w .wt-rm-name {
+  max-width: 100%;
+}
+.wt-cast-w .wt-rm-credit {
+  padding-top: 2px;
+}
+.wt-cast-note {
+  font: 500 var(--wt-t2) / 1.35 var(--wt-font-ui);
+  color: var(--wt-soft);
+  overflow-wrap: anywhere;
+}
+.wt-cast-row:has(.wt-cast-note) {
+  min-height: 70px;
+}
+.wt-cast-w:has(.wt-cast-note) + .wt-cast-marks {
+  align-self: flex-start;
+  margin-top: 8px;
+}
+.wt-cast-marks {
+  flex: 0 1 auto;
+  display: grid;
+  justify-items: end;
+  gap: 5px;
+  max-width: 34%;
+  text-align: right;
+}
+.wt-cast-marks .wt-mark {
+  white-space: normal;
+  line-height: 1.3;
+}
+.wt-cast .wt-popen {
+  padding: 12px 16px 16px;
+  box-shadow: inset 0 1px 0 rgb(11 10 8 / 0.22);
+}
+
+/* ---- who is at the door, or asks for something ---- */
+.wt-door-card.wt-paper {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  padding: 13px 16px 12px;
+  background: var(--wt-paper-lit);
+}
+.wt-door-card::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  box-sizing: border-box;
+  height: 5px;
+  border-top: 2px solid var(--wt-ink);
+  border-bottom: 1px solid var(--wt-ink);
+}
+.wt-door-who {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.wt-door-w {
+  container-type: inline-size;
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+.wt-door-w .wt-door-n {
+  display: -webkit-box;
+  max-width: 100cqw;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: 1.3;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.wt-door-w small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 600 var(--wt-t2) / 1.3 var(--wt-font-ui);
+  color: var(--wt-soft);
+}
+.wt-door-clock {
+  flex: none;
+}
+.wt-door-card .wt-ask-acts {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.wt-door-card .wt-ask-acts .wt-btn {
+  min-width: 0;
+  min-height: 48px;
+  padding: 0 16px;
+  font-size: var(--wt-t3);
+}
+.wt-door-card .wt-ask-acts .wt-btn--ink {
+  flex: 1;
+  gap: 0.45em;
+}
+.wt-door-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.5;
+}
+/* letters that join would fall apart */
+.wt-door-name[data-joined] {
+  letter-spacing: 0;
+}
+.wt-door-card .wt-ask-acts .wt-foot-act {
+  flex: 1 0 100%;
+  justify-content: flex-start;
+  margin-bottom: -6px;
+}
+.wt-door-lines.wt-paper {
+  padding: 4px 16px 6px;
+  background: var(--wt-paper-lit);
+  box-shadow: inset 0 2px 0 var(--wt-ink);
+}
+
+/* ---- the room's rule, and the way out ---- */
+.wt-room-rest.wt-paper {
+  padding: 4px 16px 26px;
+}
+.wt-room-rest > .wt-card-sec {
+  margin-top: 0;
+}
+.wt-room-rest > .wt-card-sec + .wt-card-sec {
+  margin-top: 18px;
+}
+
+/* ---- "Save a copy" in the bar: the band has no room for it here ------------------------------------------------ */
+@media (min-width: 768px) {
+  .wt-bar-btn.wt-bar-copy {
+    display: none;
+  }
+}
+.wt-bar-copy:disabled {
+  color: var(--wt-edge-dark);
+  cursor: default;
+}
+@media (max-width: 479px) {
+  /* (that it is live is said by "Their stream" under the bar, and by the count of viewers in it) */
+  .wt-stage[data-nav] .wt-bar-live {
+    display: none;
+  }
+}
+/* (under the smallest size that may be squeezed there is nothing: the whole title rather than its start) */
+@media (max-width: 374px) {
+  .wt-stage[data-nav] .wt-band-title .wt-title {
+    font-size: var(--wt-t22);
+  }
+}

@@ -59,13 +59,14 @@ function useRemote({ room, roomSnapshot, shares, snapshot, watching, activeTabId
         cancel: () => shares.cancelControlRequest(shareId),
         forget: () => shares.clearControlNote(shareId),
       });
-      if (line) lines.push(line);
+      if (line) lines.push({ ...line, underFilm: shareId === watching });
     }
     for (const share of snapshot.mine) {
       if (share.controller === null || !room) continue;
       const here = roomSnapshot?.online.has(share.controller) ?? false;
       if (here && share.tabId !== activeTabId) continue;
-      lines.push(givenLine(share.shareId, { name: room.nameOf(share.controller), here }, () => shares.grantControl(share.shareId, null)));
+      const line = givenLine(share.shareId, { name: room.nameOf(share.controller), here }, () => shares.grantControl(share.shareId, null));
+      lines.push({ ...line, underFilm: share.tabId === activeTabId });
     }
   }
 
@@ -92,7 +93,9 @@ function useRemote({ room, roomSnapshot, shares, snapshot, watching, activeTabId
       <RemoteAsk facts={watched} onAsk={() => shares.requestControl(watched.shareId)} onCancel={() => shares.cancelControlRequest(watched.shareId)} />
     ) : null;
 
-  return { asks, lines, button };
+  /** Under my name in the room: that I have the remote, and who can take it back. */
+  const told = lines.find((line) => line.hook === 'has-control');
+  return { asks, lines, button, note: told ? `${told.strong} ${told.text}` : null };
 }
 
 export { useRemote };

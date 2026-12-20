@@ -454,6 +454,21 @@
   max-height: calc(100dvh - var(--wt-band-h) - var(--wt-bar-up) - 32px);
   overflow-y: auto;
 }
+/* a phone on its side: on the band, over the player's bar (its measured place is over the bar, where hardly
+ * anything is left), and clear of who knocks meanwhile */
+@media (max-height: 480px) {
+  .wt-invite-pop.wt-pop {
+    top: auto !important;
+    bottom: calc(var(--wt-band-h) + var(--wt-safe-b) + 6px);
+    max-height: calc(100dvh - var(--wt-band-h) - var(--wt-safe-b) - 14px);
+  }
+  .wt-stage:has(.wt-lower-zone[data-spot='top'] > .wt-ask-slip) .wt-invite-pop.wt-pop {
+    max-height: calc(100dvh - var(--wt-band-h) - var(--wt-safe-b) - 82px);
+  }
+  .wt-invite-pop .wt-pop-tip {
+    display: none;
+  }
+}
 .wt-invite-pop .wt-invitation {
   margin-bottom: 8px;
 }
@@ -466,6 +481,17 @@
 @media (max-width: 1099px) {
   .wt-cred-k {
     flex-basis: auto;
+  }
+  /* one long name is as wide as the line, not wider */
+  .wt-cred-n {
+    container-type: inline-size;
+  }
+  .wt-cred-n .wt-name b {
+    max-width: max(76px, calc(100cqw - 112px));
+    margin-block: -0.25em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    line-height: 1.5;
   }
   .wt-strip-wide,
   .wt-strip-who .wt-names {
@@ -544,6 +570,10 @@
   .wt-unfold > span {
     display: none;
   }
+  /* (the title needs its room) */
+  .wt-strip .wt-strip-wide {
+    display: none;
+  }
   .wt-strip-show > span {
     position: absolute;
     width: 1px;
@@ -561,7 +591,8 @@
 
 /* ---- a phone held upright, with somebody to talk to: the film, its bar, where it comes from, the chat ------- */
 .wt-stage[data-chat='under'] {
-  --wt-film-h: 56.25vw;
+  /* a film as wide as the phone, and as much more as still leaves a few lines of the chat */
+  --wt-film-h: clamp(56.25vw, calc(100dvh - 561px), 72.5vw);
   --wt-foot-h: var(--wt-band-h);
 }
 .wt-stage[data-chat='under'][data-band='folded'] {
@@ -580,11 +611,11 @@
   top: calc(var(--wt-film-h) * 0.48);
 }
 .wt-stage[data-chat='under'] .wt-share-top {
-  top: 100%;
+  top: calc(100% + var(--wt-told-h, 0px));
 }
 .wt-stage[data-chat='under'] .wt-phone-chat {
   position: absolute;
-  inset: calc(var(--wt-film-h) + var(--wt-bar-under) + var(--wt-source-h, 0px)) 0 calc(var(--wt-foot-h) + var(--wt-safe-b));
+  inset: calc(var(--wt-film-h) + var(--wt-bar-under) + var(--wt-told-h, 0px) + var(--wt-source-h, 0px)) 0 calc(var(--wt-foot-h) + var(--wt-safe-b));
 }
 
 /* ---- the keyboard is up: what it leaves of the page ----------------------------------------------------------- */
@@ -606,7 +637,7 @@
 .wt-stage[data-keyboard][data-chat='under'] :is(.wt-bar, .wt-share-top) {
   display: none;
 }
-/* a phone on its side: lines and field, nothing else (who knocks meanwhile is there when the keyboard goes) */
+/* a phone on its side: lines and field, and over their head who knocks meanwhile */
 .wt-stage[data-keyboard='low'] .wt-chat-pop {
   z-index: 8;
   inset: 0 !important;
@@ -615,6 +646,9 @@
 }
 .wt-stage[data-keyboard='low'] .wt-chat-pop :is(.wt-pop-h, .wt-pop-tip) {
   display: none;
+}
+.wt-stage[data-keyboard='low'] .wt-lower-zone.wt-stage-lower {
+  z-index: 9;
 }
 
 /* ---- fingers: nothing under 44 px -------------------------------------------------------------------------- */

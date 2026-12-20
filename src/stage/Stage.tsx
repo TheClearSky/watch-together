@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import type { ShellMode } from '../app/shellMode';
 import { useMediaQuery } from '../app/useMediaQuery';
@@ -6,6 +6,11 @@ import { useWidth } from '../app/useWidth';
 import { ChatPopover } from '../chat/ChatPopover';
 import type { ChatDesk } from '../chat/model';
 import { PhoneChat } from '../chat/PhoneChat';
+import { useBackCloses } from '../phone/back';
+import { DoorCards } from '../phone/DoorCards';
+import { PageHead, PhonePage } from '../phone/PhonePage';
+import { PhoneNav } from '../phone/PhoneNav';
+import { RemoteTold } from '../phone/RemoteTold';
 import { playerKey } from '../player/keys';
 import { BandRequests, bandUse, SheetRequests, SlipRequest } from '../requests/AskPlaces';
 import { BAND_LINES } from '../requests/line';
@@ -19,7 +24,7 @@ import '../requests/requests.css';
 import { RoomSheet } from '../sheet/RoomSheet';
 import type { SheetView } from '../sheet/RoomSheet';
 import type { TutorialContext } from '../tutorials/context';
-import { Popover, usePopover } from '../ui';
+import { popovers, Popover, usePopover } from '../ui';
 import type { BandView } from './Band';
 import { Band } from './Band';
 import { FilmMenu } from './FilmMenu';
@@ -38,8 +43,12 @@ type StageProps = {
   /** The band's print; null on the pages that have none. */
   band: BandView | null;
   films: FilmActions;
-  /** Set down over the film from INVITE. */
-  invite: ReactNode;
+  /** Set down over the film from INVITE; on a phone it is on a page of its own. */
+  invite(ground: 'paper' | 'dark'): ReactNode;
+  /** The room's people, as a phone's page of their own around who is at the door. */
+  room(doors: ReactNode): ReactNode;
+  /** Whom the remote of the film on screen was given to, if not to me. */
+  remoteWith: string | null;
   /** The room's chat: over the film from CHAT, or under it on a phone. */
   chat: ChatDesk | null;
   /** The invitation, lying on my film until it is sent; null when it does not. */
@@ -62,13 +71,28 @@ type StageProps = {
   dialogs: ReactNode;
 };
 
+/** Keeps an element's height in a variable on the stage; none while the element is not there. */
+function useHeightIn(root: HTMLElement | null, name: `--${string}`, element: HTMLElement | null) {
+  useLayoutEffect(() => {
+    if (!root || !element) return undefined;
+    const read = () => root.style.setProperty(name, `${element.offsetHeight}px`);
+    read();
+    const observer = new ResizeObserver(read);
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty(name);
+    };
+  }, [root, name, element]);
+}
+
 /**
  * The whole window: the film (or a page) at the back, the paper band folding
  * into its strip over the film's foot, and everything that is set down on top.
  * The film's box never changes size: it stands on the strip, and the band and
  * the player's bar come up over its foot.
  */
-function Stage({ stage, mode, page, band, films, invite, chat, dock, onDockAway, covered, dropWords, card, requests, lines, onDropFiles, children, dialogs }: StageProps) {
+function Stage({ stage, mode, page, band, films, invite, room, remoteWith, chat, dock, onDockAway, covered, dropWords, card, requests, lines, onDropFiles, children, dialogs }: StageProps) {
   const [root, setRoot] = useState<HTMLElement | null>(null);
   const [dragging, setDragging] = useState(false);
   const title = useRef<HTMLButtonElement>(null);
@@ -81,15 +105,19 @@ function Stage({ stage, mode, page, band, films, invite, chat, dock, onDockAway,
   const chatPop = usePopover(POPOVER.chat);
   const titleMenu = usePopover(POPOVER.title);
 
-  const { folded, sizes, sheet, keyboard } = stage;
+  const { folded, sizes, sheet, keyboard, nav, leaf } = stage;
   const under = stage.chatUnder && chat !== null;
   const onFilm = page === 'video' || page === 'share';
-  const open = sheet !== null && sheet in card.pages;
+  const open = sheet !== null && leaf === null && sheet in card.pages;
   // Nothing behind the sheet can be reached. (Once it is up: it first takes note of where the keyboard was.)
   const [up, setUp] = useState(false);
   useEffect(() => setUp(open), [open]);
   const behind = open && up;
   const bare = band === null;
+  // A phone's Back closes these before it leaves the page.
+  const menu = useSyncExternalStore(popovers.subscribe, popovers.current, () => null);
+  useBackCloses(open || leaf !== null, stage.toStage);
+  useBackCloses(menu !== null && leaf !== 'invite', () => popovers.close());
 
   // A request is in one place at a time: at the foot of an open sheet, under
   // the line of names while the band is open and wide enough, or on a slip
@@ -102,26 +130,21 @@ function Stage({ stage, mode, page, band, films, invite, chat, dock, onDockAway,
   const setDown = invitePop.open || chatPop.open || titleMenu.open;
   // The docked invitation comes and goes with the band, and makes way for whatever else is set down there.
   const dockUp = dock !== null && band !== null && !folded && !covered && !setDown && !open;
-  const spot = zoneSpot({ sheet: open, band: band !== null, folded, wide, popover: setDown || (dockUp && wide), under });
+  // (A phone on its side while somebody types: the chat has all of the page but its head.)
+  const spot = leaf !== null ? 'leaf' : keyboard === 'low' ? 'top' : zoneSpot({ sheet: open, band: band !== null, folded, wide, popover: setDown || (dockUp && wide), under });
   const zone = useRef<HTMLDivElement>(null);
   const aim = useAim(zone, folded);
   useEffect(() => {
     root?.style.setProperty('--wt-page-y', '0px');
   }, [root, bare, page]);
-  // A phone prints where the film comes from between the film and the chat.
+  // A phone prints the remote, and where the film comes from, between the film and the chat.
   const [source, setSource] = useState<HTMLElement | null>(null);
+  const [told, setTold] = useState<HTMLElement | null>(null);
   useLayoutEffect(() => setSource(under ? (root?.querySelector<HTMLElement>('.wt-share-top') ?? null) : null));
-  useLayoutEffect(() => {
-    if (!root || !source) return undefined;
-    const read = () => root.style.setProperty('--wt-source-h', `${source.offsetHeight}px`);
-    read();
-    const observer = new ResizeObserver(read);
-    observer.observe(source);
-    return () => {
-      observer.disconnect();
-      root.style.removeProperty('--wt-source-h');
-    };
-  }, [root, source]);
+  useHeightIn(root, '--wt-source-h', source);
+  useHeightIn(root, '--wt-told-h', told);
+  const aboutRemote = under ? lines.lines.filter((line) => line.underFilm) : [];
+  const slipLines = aboutRemote.length === 0 ? lines : { ...lines, lines: lines.lines.filter((line) => !line.underFilm) };
   return (
     <div
       ref={setRoot}
@@ -131,10 +154,11 @@ function Stage({ stage, mode, page, band, films, invite, chat, dock, onDockAway,
       data-band={band ? (folded ? 'folded' : 'open') : 'none'}
       data-chat={under ? 'under' : undefined}
       data-keyboard={keyboard === 'down' ? undefined : keyboard}
+      data-nav={nav || undefined}
       style={{ '--wt-strip-h': `${sizes.strip}px`, '--wt-band-h': `${sizes.band}px`, '--wt-bar-up': onFilm && !under ? `${sizes.bar}px` : '0px', '--wt-bar-under': under && keyboard === 'down' ? `${sizes.bar}px` : '0px' } as CSSProperties}
       // Keys pressed on what lies over the film are not the player's.
       onKeyDown={(event) => {
-        if ((event.target as Element).closest('.wt-pop, .wt-phone-chat, .wt-menu, .wt-sheet, .wt-lower-zone, .wt-dock') && playerKey(event)) event.stopPropagation();
+        if ((event.target as Element).closest('.wt-pop, .wt-phone-chat, .wt-menu, .wt-sheet, .wt-leaf, .wt-nav, .wt-told, .wt-lower-zone, .wt-dock') && playerKey(event)) event.stopPropagation();
       }}
       onDragOver={(event) => {
         if (!event.dataTransfer.types.includes('Files')) return;
@@ -157,9 +181,9 @@ function Stage({ stage, mode, page, band, films, invite, chat, dock, onDockAway,
         data-wt='content'
         data-page={page}
         className='wt-stage-content'
-        inert={behind}
+        inert={behind || leaf !== null}
         {...(onFilm ? { ...stage.wakeProps, onPointerMoveCapture: aim } : {})}
-        onPointerDown={stage.rest}
+        onPointerDown={stage.onFilmDown}
         onScrollCapture={(event) => {
           // The front row belongs to the top of the page and goes up with it.
           if (!band && event.target instanceof HTMLElement) root?.style.setProperty('--wt-page-y', `${event.target.scrollTop}px`);
@@ -167,7 +191,22 @@ function Stage({ stage, mode, page, band, films, invite, chat, dock, onDockAway,
       >
         {children}
       </div>
-      {under && <PhoneChat chat={chat} onShow={!open && !covered} inert={behind} />}
+      {under && <RemoteTold ref={setTold} line={aboutRemote.find((line) => !line.unlessNamed) ?? null} holder={remoteWith} onTakeBack={band?.onTakeBack} inert={behind || leaf !== null} />}
+      {under && <PhoneChat chat={chat} onShow={!open && leaf === null && !covered} inert={behind || leaf !== null} />}
+      {leaf === 'room' && (
+        <PhonePage name='room' label='The room'>
+          {room(<DoorCards desk={requests} lines={lines} />)}
+        </PhonePage>
+      )}
+      {leaf === 'invite' && (
+        <PhonePage name='invite' label='Invite people'>
+          <PageHead title='Invite people' aside={band?.roomLabel ? `${band.people.length} here` : ''} />
+          <div className='wt-leaf-in'>
+            {invite('dark')}
+            <p className='wt-leaf-p'>The link leads to the door of this room. Whoever opens it knocks, and somebody in here lets them in.</p>
+          </div>
+        </PhonePage>
+      )}
       {band && (
         <div className='wt-foot' inert={covered || behind} {...stage.footProps}>
           <div {...stage.wakeProps}>
@@ -190,6 +229,7 @@ function Stage({ stage, mode, page, band, films, invite, chat, dock, onDockAway,
               inviteOut={dockUp}
               onInviteAway={onDockAway}
               chatTab={!under}
+              phone={nav}
             />
           </div>
           {onFilm && (
@@ -199,6 +239,7 @@ function Stage({ stage, mode, page, band, films, invite, chat, dock, onDockAway,
               folded={folded}
               chatRef={stripChat}
               chatTab={!under}
+              phone={nav}
               onSheet={stage.openSheet}
               onTitle={() => titleMenu.setOpen(true)}
               onUnfold={stage.unfold}
@@ -206,15 +247,16 @@ function Stage({ stage, mode, page, band, films, invite, chat, dock, onDockAway,
           )}
         </div>
       )}
+      {band && nav && <PhoneNav view={band} stage={stage} inviteRef={inviteTab} inert={covered || behind} />}
       {dockUp && dock}
       <p className='wt-sr' role='status'>
         {requests.spoken} {lines.spoken}
       </p>
       <div ref={zone} className='wt-lower-zone wt-stage-lower' data-spot={spot}>
-        {place === 'slip' && (
+        {place === 'slip' && leaf !== 'room' && (
           <>
-            <SlipRequest desk={requests} spot={spot} />
-            <SlipLines desk={lines} folded={folded} named={named && band !== null} yields={under || setDown} spot={spot} onAll={() => stage.openSheet('people')} />
+            <SlipRequest desk={requests} spot={spot} phone={nav} />
+            <SlipLines desk={slipLines} folded={folded} named={named && band !== null} yields={under || setDown} spot={spot} onAll={() => stage.openSheet('people')} />
           </>
         )}
         <Notices spot={spot} />
@@ -227,7 +269,7 @@ function Stage({ stage, mode, page, band, films, invite, chat, dock, onDockAway,
           <FilmMenu id={POPOVER.title} anchor={title} side='top' align='start' container={root} {...films} />
           <Popover
             id={POPOVER.invite}
-            open={invitePop.open}
+            open={invitePop.open && !nav}
             onClose={() => invitePop.setOpen(false)}
             anchor={inviteTab}
             edge={edge}
@@ -237,7 +279,7 @@ function Stage({ stage, mode, page, band, films, invite, chat, dock, onDockAway,
             heading='The invitation'
             className='wt-invite-pop'
           >
-            {invite}
+            {invite('paper')}
           </Popover>
           {chat && (
             <ChatPopover
@@ -254,7 +296,7 @@ function Stage({ stage, mode, page, band, films, invite, chat, dock, onDockAway,
         </>
       )}
       {!band && <FilmMenu id={POPOVER.films} anchor={filmsTab} side='bottom' align='end' container={root} {...films} />}
-      <RoomSheet {...card} tab={sheet} onTab={stage.openSheet} onClose={stage.closeSheet} container={root} foot={<SheetRequests desk={requests} everyone={sheet === 'people'} lines={lines} />} />
+      <RoomSheet {...card} tab={leaf === null ? sheet : null} onTab={(tab) => stage.openSheet(tab, true)} onClose={stage.closeSheet} container={root} foot={<SheetRequests desk={requests} everyone={sheet === 'people'} lines={lines} />} />
 
       {dragging && (
         <div className='wt-drop' aria-hidden='true'>

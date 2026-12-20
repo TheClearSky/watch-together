@@ -29,6 +29,8 @@ export interface LowerThirdProps {
   now?: number;
   /** LET IN · NOT NOW (Button sm cap) */
   actions: ReactNode;
+  /** print the time small beside the name, as a phone has it (default: a large numeral after the buttons) */
+  clock?: 'numeral' | 'beside';
   /** how many more requests wait behind this one */
   more?: number;
   /** rise + burn on mount (default true) */
@@ -38,7 +40,7 @@ export interface LowerThirdProps {
   style?: CSSProperties;
 }
 
-export function LowerThird({ kicker, name, stamp, since, windowMs, now: controlled, actions, more = 0, rise = true, onExpire, className, style }: LowerThirdProps) {
+export function LowerThird({ kicker, name, stamp, since, windowMs, now: controlled, actions, clock = 'numeral', more = 0, rise = true, onExpire, className, style }: LowerThirdProps) {
   const now = useExpiryNow(since, windowMs, controlled);
   const left = formatLeft(expiryLeftMs(since, windowMs, now));
   return (
@@ -51,14 +53,22 @@ export function LowerThird({ kicker, name, stamp, since, windowMs, now: controll
       {stamp ?? <Stamp name={name} hollow />}
       <div className="wt-lower-w">
         <Kicker>{kicker}</Kicker>
-        <p className="wt-lower-n">{name}</p>
+        {clock === 'beside' ? (
+          <p className="wt-lower-n wt-lower-n--beside">
+            <span>{name}</span> <small aria-hidden="true">· {left}</small>
+          </p>
+        ) : (
+          <p className="wt-lower-n">{name}</p>
+        )}
       </div>
       {actions}
-      <div className="wt-lower-c">
-        <Numeral size="t5" fill={0}>
-          {left}
-        </Numeral>
-      </div>
+      {clock === 'numeral' ? (
+        <div className="wt-lower-c">
+          <Numeral size="t5" fill={0}>
+            {left}
+          </Numeral>
+        </div>
+      ) : null}
       <ExpiryRule variant="edge" since={since} windowMs={windowMs} now={now} burn={rise} burnDelay={0.1} onExpire={onExpire} />
       {more > 0 ? (
         <span className="wt-lower-more">
