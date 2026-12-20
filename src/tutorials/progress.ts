@@ -1,5 +1,5 @@
 import { createProgressStore } from '@theclearsky/easy-tutorial-builder';
-import { TUTORIAL_META } from './catalog';
+import type { ProgressStore } from '@theclearsky/easy-tutorial-builder';
 import type { TutorialId } from './catalog';
 
 /**
@@ -17,12 +17,21 @@ function safeLocalStorage(): Storage | null {
   }
 }
 
-const tutorialProgress = createProgressStore(safeLocalStorage(), 'watch-together.tutorials');
+const stored = createProgressStore(safeLocalStorage(), 'watch-together.tutorials');
 
-/** Completed at (at least) the current revision of the script. */
+/** What was finished once stays finished: looking in again and leaving halfway takes no tick away. */
+const tutorialProgress: ProgressStore = {
+  ...stored,
+  markFinished(id, revision, outcome) {
+    if (outcome === 'completed' || !stored.isCompleted(id)) stored.markFinished(id, revision, outcome);
+    else stored.clearCheckpoint();
+  },
+};
+
+/** Gone through to the end once, however the tutorial has been reworded since. */
 function isTutorialDone(id: TutorialId): boolean {
   try {
-    return tutorialProgress.isCompleted(id, TUTORIAL_META[id].revision);
+    return tutorialProgress.isCompleted(id);
   } catch {
     return false;
   }

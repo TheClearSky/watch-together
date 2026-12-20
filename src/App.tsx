@@ -615,6 +615,7 @@ function App() {
   // Tutorials offered for where you are (never started on their own).
   const tutorialContext: TutorialContext = {
     page,
+    atDoor: mode === "join",
     inRoom,
     isOwner:
       !!roomSnapshot?.room &&
@@ -623,7 +624,6 @@ function App() {
       !!roomSnapshot?.room &&
       canShare(roomSnapshot.room, roomSnapshot.me.memberId),
     hasFolder: linked,
-    narrow,
   };
 
   /** My copy of the film on screen, if it is someone else's. */

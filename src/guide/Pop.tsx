@@ -1,12 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
+import './pop.css';
 import { placeGuide } from './placement';
 import type { PlacementPreference, Rect } from './placement';
 import { snapSpring, spring, stepSpring } from './spring';
 import type { Spring } from './spring';
 
 /**
- * Pop — watch-together's guide (D5, 2026-10-03: "yes Pop seems fine").
+ * Pop — watch-together's guide.
  *
  * A popcorn bucket drawn as plain SVG (no three.js), animated with springs
  * on one requestAnimationFrame loop that writes attributes straight to the
@@ -32,8 +33,16 @@ type PopProps = {
   /** What the spotlight shows (viewport px); Pop stands beside it and points. */
   target: Rect | null;
   placement?: PlacementPreference;
+  /** Other things to press or read for what Pop says: never stood on if there is any other place. */
+  needed?: readonly Rect[];
+  /** Everything else that can be pressed: kept clear as far as there is room. */
+  controls?: readonly Rect[];
+  /** What is printed on the page: kept in sight where that costs nothing else. */
+  words?: readonly Rect[];
   /** Accessible name of the bubble. */
   label: string;
+  /** The element with the words, read when the bubble takes the keyboard. */
+  describedBy?: string;
   children: ReactNode;
 };
 
@@ -191,7 +200,7 @@ function Bucket() {
 
 type Kernel = { active: boolean; x: number; y: number; vx: number; vy: number; rotation: number; spin: number; age: number };
 
-function Pop({ mood, speechKey, speechLength, target, placement = 'auto', label, children }: PopProps) {
+function Pop({ mood, speechKey, speechLength, target, placement = 'auto', needed, controls, words, label, describedBy, children }: PopProps) {
   const reducedMotion = useMedia('(prefers-reduced-motion: reduce)');
   const compact = useMedia('(max-width: 639px)');
   const viewport = useViewport();
@@ -229,7 +238,7 @@ function Pop({ mood, speechKey, speechLength, target, placement = 'auto', label,
     const box = boxRef.current;
     if (!box) return;
     const size = { width: box.offsetWidth, height: box.offsetHeight };
-    const placed = placeGuide(viewport, size, target, placement, { margin: compact ? 8 : 12 });
+    const placed = placeGuide(viewport, size, target, placement, { margin: compact ? 8 : 12, needed, controls, words });
     const state = live.current;
     state.x.target = placed.x;
     state.y.target = placed.y;
@@ -440,19 +449,7 @@ function Pop({ mood, speechKey, speechLength, target, placement = 'auto', label,
       style={{ transform: 'translate3d(-9999px, -9999px, 0)' }}
     >
       {character}
-      <div
-        role='dialog'
-        aria-modal='false'
-        aria-label={label}
-        className='pointer-events-auto relative mb-4 flex flex-col gap-2 rounded-2xl border-2 border-[#f2c14e] bg-primary-dark-gray p-3 text-[13px] leading-relaxed text-primary-white shadow-[0_12px_40px_rgba(0,0,0,0.6)] pointer-coarse:text-[15px]'
-        style={{ width: bubbleWidth }}
-      >
-        <span
-          aria-hidden='true'
-          className={`absolute bottom-5 h-3 w-3 rotate-45 bg-primary-dark-gray ${
-            characterOnRight ? '-right-[8px] border-t-2 border-r-2' : '-left-[8px] border-b-2 border-l-2'
-          } border-[#f2c14e]`}
-        />
+      <div role='dialog' aria-modal='false' aria-label={label} aria-describedby={describedBy} data-side={characterOnRight ? 'right' : 'left'} className='wt-guide' style={{ width: bubbleWidth }}>
         {children}
       </div>
     </div>
