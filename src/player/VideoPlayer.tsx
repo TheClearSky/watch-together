@@ -1,15 +1,30 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react';
 import type { Cue } from '../media/subtitleText';
 import { parseSubtitleText } from '../media/subtitleText';
 import { readPreference, rememberPosition, resumePosition, writePreference } from '../storage';
 import { audioRouteFor, resumeAudio } from './audioRouting';
+import { chromeVisible, HIDE_AFTER_MS, tapOnFilm } from './chrome';
 import { enterFullscreen, exitFullscreen, isFullscreen, isLandscape, isTouchDevice } from './fullscreen';
 import { AssLayer } from '../subtitles/AssLayer';
 import { serializeTrack } from '../subtitles/serialize';
 import type { SerializedSubtitleTrack } from '../subtitles/serialize';
 import { useEmbeddedSubtitles } from '../subtitles/useEmbeddedSubtitles';
+import { popoverAnchorProps, usePopover } from '../ui';
 import { usePlaybackSource } from './engine/usePlaybackSource';
+import { ErrorPlate, FullscreenOffer, PlayDisc, ResumedPlate, Ripple, WaitingPlate } from './FilmPlates';
+import type { RippleSide } from './FilmPlates';
+import { filmStatus } from './filmStatus';
+import { DOUBLE_TAP_MS, isDoubleTap, isTouchEcho, tapSide } from './gestures';
+import type { Tap } from './gestures';
+import { playerKey } from './keys';
+import { cueLine, subtitleRise } from './lift';
+import { PlayerBar } from './PlayerBar';
+import type { BarSlots } from './PlayerBar';
+import { PlayerSettings } from './PlayerSettings';
+import type { TrackChoice } from './settingsModel';
+import { formatTime } from './time';
+import './player.css';
 
 /** Subtitles that travel with a share (embedded tracks + their fonts). */
 type SubtitlePayload = { tracks: SerializedSubtitleTrack[]; fonts: { name: string; data: ArrayBuffer }[] };
@@ -30,6 +45,11 @@ type SubtitlePayload = { tracks: SerializedSubtitleTrack[]; fonts: { name: strin
  * (a viewer GRANTED control: my buttons send `onCommand` to the sharer,
  * whose player stays the authority). `remote` gives the time to show when
  * the element's own clock is not the shared one (a live stream).
+ *
+ * The bar lies OVER the film's foot and hides while the film plays: the film
+ * keeps its size whatever comes and goes. A shell that adds chrome of its own
+ * follows along with `onChromeChange`, holds it up with `keepChrome`, and says
+ * how far the subtitles must rise with `subtitleLift`.
  */
 
 type SubtitleTrackInput = { id: string; label: string; language?: string; cues: readonly Cue[] };
@@ -57,8 +77,22 @@ type VideoPlayerProps = {
   remote?: { time: number; duration: number | null; playing: boolean } | null;
   /** With `controls: 'remote'`: what my buttons ask the sharer to do. */
   onCommand?(command: PlayerCommand): void;
-  /** Rendered in the control bar's right side (Share button, status…). */
-  extraControls?: ReactNode;
+  /** The sharer's name, when this is someone else's film. */
+  sharerName?: string;
+  /** Printed in the bar: `left` just before my own controls (subtitles,
+   *  volume…), `right` at the far end. */
+  barSlots?: BarSlots;
+  /** Words under the big Play button; also dims the waiting first frame. */
+  startLabel?: string;
+  /** The chrome showed or hid (also called once when this player comes on). */
+  onChromeChange?(visible: boolean): void;
+  /** Holds the chrome up: something of the shell's needs it. */
+  keepChrome?: boolean;
+  /** What goes fullscreen instead of the player alone; it must contain it. */
+  fullscreenTarget?: HTMLElement | null;
+  /** How far subtitles rise, in px from the player's foot. Without it they
+   *  clear the player's own bar while it shows. */
+  subtitleLift?: number;
   /** The element, once mounted (sharing captures it). */
   onElement?(element: HTMLVideoElement | null): void;
   /** The true media time now (a stream's element clock starts at 0 when the
@@ -70,33 +104,44 @@ type VideoPlayerProps = {
   onSubtitles?(payload: SubtitlePayload): void;
 };
 
-const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
-const HIDE_AFTER_MS = 2500;
-const DOUBLE_TAP_MS = 280;
-const BUTTON =
-  'flex h-9 min-w-9 cursor-pointer items-center justify-center rounded px-2 text-[14px] text-primary-white hover:bg-white/10 disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent pointer-coarse:h-11 pointer-coarse:min-w-11 pointer-coarse:text-[17px]';
-
-function formatTime(seconds: number): string {
-  if (!Number.isFinite(seconds)) return '--:--';
-  const total = Math.max(0, Math.floor(seconds));
-  const h = Math.floor(total / 3600);
-  const m = Math.floor((total % 3600) / 60);
-  const s = total % 60;
-  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${m}:${String(s).padStart(2, '0')}`;
-}
+/** Firefox draws subtitles in a box that CSS cannot move; there the cues
+ *  themselves are placed higher, by whole lines. */
+const CUES_MOVE_BY_LINE = typeof CSS !== 'undefined' && CSS.supports('-moz-appearance', 'none');
 
 const isBoolean = (value: unknown): value is boolean => typeof value === 'boolean';
 
 function VideoPlayer(props: VideoPlayerProps) {
   const { file, stream, resumeKey, active, volume, muted, onVolumeChange } = props;
   const locked = props.controls === 'locked';
-  const remoteControl = props.controls === 'remote' && props.onCommand ? props.onCommand : null;
+  const hasRemote = props.controls === 'remote' && props.onCommand !== undefined;
+  const remoteControl = hasRemote
+    ? (command: PlayerCommand) => {
+        setHanded(false);
+        props.onCommand?.(command);
+      }
+    : null;
+  // The remote was just handed to me: the bar stays up until I use it.
+  const [handed, setHanded] = useState(false);
+  const hadRemote = useRef(hasRemote);
+  useEffect(() => {
+    setHanded(hasRemote && !hadRemote.current);
+    hadRemote.current = hasRemote;
+  }, [hasRemote]);
   const [needsTap, setNeedsTap] = useState(false);
   const [videoElement, setVideoElement] = useState<HTMLVideoElement | null>(null);
   // Embedded subtitles (MKV), read from the file in a worker; a stream has
   // none of its own (the sharer sends theirs).
   const embedded = useEmbeddedSubtitles(file ?? null, { enabled: !stream });
-  const containerRef = useRef<HTMLDivElement>(null);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const [container, setContainer] = useState<HTMLDivElement | null>(null);
+  const mountContainer = useCallback((element: HTMLDivElement | null) => {
+    containerRef.current = element;
+    setContainer(element);
+  }, []);
+  /** What goes fullscreen: the shell's stage, or this player alone. */
+  const stageRef = useRef(props.fullscreenTarget);
+  stageRef.current = props.fullscreenTarget;
+  const fullscreenElement = () => stageRef.current ?? containerRef.current;
   const videoRef = useRef<HTMLVideoElement>(null);
   // The playback engine turns a File into a <video> url: a plain object URL for
   // normal files, or an MSE-backed url for a header-less fragmented MP4 (which
@@ -131,15 +176,21 @@ function VideoPlayer(props: VideoPlayerProps) {
   const [captions, setCaptions] = useState<string | null>(null);
   const [loadedTracks, setLoadedTracks] = useState<SubtitleTrackInput[]>([]);
   const [controlsShown, setControlsShown] = useState(true);
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const settingsId = `player-settings-${useId()}`;
+  const settings = usePopover(settingsId);
+  const settingsOpen = settings.open && active;
+  const closeSettings = () => settings.setOpen(false);
+  const settingsButton = useRef<HTMLButtonElement>(null);
+  const barRef = useRef<HTMLDivElement>(null);
+  const [barHeight, setBarHeight] = useState(0);
   const [fullscreen, setFullscreen] = useState(false);
   const [offerFullscreen, setOfferFullscreen] = useState(false);
-  const [ripple, setRipple] = useState<{ side: 'left' | 'right' | 'center'; key: number } | null>(null);
+  const [ripple, setRipple] = useState<{ side: RippleSide; key: number } | null>(null);
   const [fullscreenOnRotate, setFullscreenOnRotate] = useState(() =>
     readPreference('fullscreenOnRotate', isTouchDevice(), isBoolean),
   );
   const hideTimer = useRef<number | undefined>(undefined);
-  const lastTap = useRef<{ at: number; x: number } | null>(null);
+  const lastTap = useRef<Tap | null>(null);
   const singleTapTimer = useRef<number | undefined>(undefined);
   const enteredByRotation = useRef(false);
   /** When the last touch happened. Browsers follow a tap with synthetic
@@ -147,7 +198,7 @@ function VideoPlayer(props: VideoPlayerProps) {
    *  (Chrome's device emulation reports none), so mouse handlers check THIS:
    *  without it a double-tap seek also toggled fullscreen and play twice. */
   const lastTouchAt = useRef(-Infinity);
-  const fromTouch = () => performance.now() - lastTouchAt.current < 800;
+  const fromTouch = () => isTouchEcho(performance.now(), lastTouchAt.current);
 
   // Every subtitle source in one list: sidecar files, files loaded by hand,
   // embedded text tracks, and text tracks received from the sharer. ASS
@@ -177,7 +228,8 @@ function VideoPlayer(props: VideoPlayerProps) {
       .map((track) => ({ id: `remote:${track.id}`, label: track.label, script: () => track.script ?? null })),
   ];
   const allTracks = [...(props.subtitles ?? []), ...loadedTracks, ...embeddedText, ...remoteText];
-  const pickerTracks = [...allTracks.map((track) => ({ id: track.id, label: track.label })), ...assTracks];
+  const theirs = new Set((props.remoteSubtitles?.tracks ?? []).map((track) => `remote:${track.id}`));
+  const pickerTracks: TrackChoice[] = [...allTracks, ...assTracks].map(({ id, label }) => ({ id, label, from: theirs.has(id) ? 'sharer' : 'mine' }));
   const chosenAss = assTracks.find((track) => track.id === captions) ?? null;
   const assScript = chosenAss ? chosenAss.script() : null;
   const assFonts = props.remoteSubtitles?.fonts ?? embedded.fonts;
@@ -297,11 +349,18 @@ function VideoPlayer(props: VideoPlayerProps) {
   // A big, obvious Play button whenever a ready video is sitting paused — no
   // autoplay. Covers a freshly opened file (controls auto-hide on mobile) and
   // a stream the browser refused to start without a tap.
-  const showPlayOverlay =
-    active !== false &&
-    !error &&
-    !buffering && // don't stack the ▶ button over a "Seeking…" spinner (L2)
-    (needsTap || (!stream && !!url && metadataLoaded && !playing && !remoteControl));
+  const status = filmStatus({
+    active: active !== false,
+    stream: Boolean(stream),
+    failed: error !== null,
+    opening: probing,
+    hasSource: Boolean(url || stream),
+    loaded: metadataLoaded,
+    buffering,
+    playing,
+    needsTap,
+    remote: hasRemote,
+  });
   const shownDuration = props.remote && (stream || locked || remoteControl) ? (props.remote.duration ?? Number.NaN) : duration;
   const shownPlaying = props.remote && (stream || remoteControl) ? props.remote.playing : playing;
 
@@ -335,28 +394,50 @@ function VideoPlayer(props: VideoPlayerProps) {
     window.clearTimeout(hideTimer.current);
     hideTimer.current = window.setTimeout(() => setControlsShown(false), HIDE_AFTER_MS);
   }, []);
-  // Always shown while paused or a menu is open.
-  const controlsVisible = controlsShown || !playing || settingsOpen;
+  const controlsVisible = chromeVisible({ awake: controlsShown, playing, menuOpen: settingsOpen, kept: props.keepChrome ?? false, handed });
   useEffect(() => () => window.clearTimeout(hideTimer.current), []);
+  const onChromeChangeRef = useRef(props.onChromeChange);
+  onChromeChangeRef.current = props.onChromeChange;
+  useEffect(() => {
+    if (active) onChromeChangeRef.current?.(controlsVisible);
+  }, [active, controlsVisible]);
+
+  // Settings left open in a tab that is no longer shown are closed.
+  const setSettingsOpen = settings.setOpen;
+  useEffect(() => {
+    if (!active) setSettingsOpen(false);
+    return () => setSettingsOpen(false);
+  }, [active, setSettingsOpen]);
+
+  // The bar's real height (a finger's bar is taller, a notch adds to it).
+  useEffect(() => {
+    const bar = barRef.current;
+    if (!bar) return;
+    const observer = new ResizeObserver(() => setBarHeight(bar.offsetHeight));
+    observer.observe(bar);
+    return () => observer.disconnect();
+  }, []);
+  const rise = subtitleRise(props.subtitleLift, { visible: controlsVisible, height: barHeight });
 
   // ── fullscreen ────────────────────────────────────────────────────────
   const toggleFullscreen = useCallback(async () => {
-    const container = containerRef.current;
-    if (!container) return;
-    if (isFullscreen(container, videoRef.current)) {
+    const target = fullscreenElement();
+    if (!target) return;
+    if (isFullscreen(target, videoRef.current)) {
       enteredByRotation.current = false;
       await exitFullscreen(videoRef.current);
     } else {
       setOfferFullscreen(false);
-      await enterFullscreen(container, videoRef.current);
+      await enterFullscreen(target, videoRef.current);
     }
   }, []);
 
   useEffect(() => {
-    const update = () => setFullscreen(isFullscreen(containerRef.current, videoRef.current));
+    const update = () => setFullscreen(isFullscreen(fullscreenElement(), videoRef.current));
+    update();
     document.addEventListener('fullscreenchange', update);
     return () => document.removeEventListener('fullscreenchange', update);
-  }, []);
+  }, [props.fullscreenTarget]);
 
   // Rotate to landscape while playing → fullscreen; back to portrait → exit
   // (only a fullscreen the rotation itself started).
@@ -364,10 +445,10 @@ function VideoPlayer(props: VideoPlayerProps) {
     if (!active || !fullscreenOnRotate || typeof matchMedia !== 'function') return;
     const query = matchMedia('(orientation: landscape)');
     const onChange = async () => {
-      const container = containerRef.current;
-      if (!container) return;
-      if (isLandscape() && playing && !isFullscreen(container, videoRef.current)) {
-        const entered = await enterFullscreen(container, videoRef.current);
+      const target = fullscreenElement();
+      if (!target) return;
+      if (isLandscape() && playing && !isFullscreen(target, videoRef.current)) {
+        const entered = await enterFullscreen(target, videoRef.current);
         enteredByRotation.current = entered;
         setOfferFullscreen(!entered);
       } else if (!isLandscape()) {
@@ -388,32 +469,13 @@ function VideoPlayer(props: VideoPlayerProps) {
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
       if (target && (target.closest('input, textarea, select, [contenteditable="true"]') || target.closest('[role="tree"], [role="tablist"], [role="menu"]'))) return;
-      if (event.ctrlKey || event.metaKey || event.altKey) return;
-      switch (event.key) {
-        case ' ':
-        case 'k':
-          event.preventDefault();
-          toggle();
-          break;
-        case 'ArrowLeft':
-        case 'j':
-          event.preventDefault();
-          seekBy(event.key === 'j' ? -10 : -5);
-          break;
-        case 'ArrowRight':
-        case 'l':
-          event.preventDefault();
-          seekBy(event.key === 'l' ? 10 : 5);
-          break;
-        case 'm':
-          onVolumeChange(volume, !muted);
-          break;
-        case 'f':
-          void toggleFullscreen();
-          break;
-        default:
-          return;
-      }
+      const action = playerKey(event);
+      if (!action) return;
+      if (action.type === 'toggle' || action.type === 'seek') event.preventDefault();
+      if (action.type === 'toggle') toggle();
+      else if (action.type === 'seek') seekBy(action.by);
+      else if (action.type === 'mute') onVolumeChange(volume, !muted);
+      else void toggleFullscreen();
       showControls();
     };
     window.addEventListener('keydown', onKey);
@@ -445,6 +507,7 @@ function VideoPlayer(props: VideoPlayerProps) {
   }, [following]);
 
   // ── subtitles → native text tracks ────────────────────────────────────
+  const [cueTrack, setCueTrack] = useState<TextTrack | null>(null);
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
@@ -458,11 +521,18 @@ function VideoPlayer(props: VideoPlayerProps) {
       if (end > 0) track.addCue(new VTTCue(Math.max(0, start), end, cue.text));
     }
     track.mode = 'showing';
+    setCueTrack(track);
     return () => {
       track.mode = 'disabled';
+      setCueTrack(null);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- tracks change by identity of the lists
   }, [captions, props.subtitles, loadedTracks, embedded.revision, props.remoteSubtitles, cueShift]);
+
+  useEffect(() => {
+    if (!CUES_MOVE_BY_LINE || !cueTrack) return;
+    for (const cue of Array.from(cueTrack.cues ?? []) as VTTCue[]) cue.line = cueLine(rise, videoRef.current?.clientHeight ?? 0, cue.text);
+  }, [cueTrack, rise]);
 
   const loadSubtitleFile = () => {
     const input = document.createElement('input');
@@ -488,27 +558,29 @@ function VideoPlayer(props: VideoPlayerProps) {
     if (event.pointerType !== 'touch') return; // mouse uses click / dblclick below
     const rect = event.currentTarget.getBoundingClientRect();
     const x = (event.clientX - rect.left) / rect.width;
-    const now = performance.now();
-    const previous = lastTap.current;
-    if (previous && now - previous.at < DOUBLE_TAP_MS && Math.abs(previous.x - x) < 0.2) {
+    const tap: Tap = { at: performance.now(), x };
+    if (isDoubleTap(lastTap.current, tap)) {
       window.clearTimeout(singleTapTimer.current);
       lastTap.current = null;
-      const side = x < 1 / 3 ? 'left' : x > 2 / 3 ? 'right' : 'center';
+      const side = tapSide(x);
       if (side === 'center') toggle();
       else seekBy(side === 'left' ? -10 : 10);
-      setRipple({ side, key: now });
+      setRipple({ side, key: tap.at });
       showControls();
       return;
     }
-    lastTap.current = { at: now, x };
+    lastTap.current = tap;
     singleTapTimer.current = window.setTimeout(() => {
       // A single tap only shows or hides the controls.
-      if (controlsVisible && playing) {
+      if (tapOnFilm({ visible: controlsVisible, playing }) === 'hide') {
         window.clearTimeout(hideTimer.current);
+        setHanded(false);
         setControlsShown(false);
       } else showControls();
     }, DOUBLE_TAP_MS);
   };
+
+  const onNext = locked || remoteControl ? undefined : props.onNext;
 
   const setRotatePreference = (value: boolean) => {
     setFullscreenOnRotate(value);
@@ -517,8 +589,9 @@ function VideoPlayer(props: VideoPlayerProps) {
 
   return (
     <div
-      ref={containerRef}
-      className='relative h-full min-h-0 select-none overflow-hidden bg-black'
+      ref={mountContainer}
+      className='wt-film relative h-full min-h-0 select-none overflow-hidden bg-black'
+      style={{ '--wt-sub-rise': `${rise}px` } as CSSProperties}
       hidden={!active}
       data-player={resumeKey}
       data-wt='player'
@@ -536,7 +609,6 @@ function VideoPlayer(props: VideoPlayerProps) {
         onPointerUp={onSurfacePointerUp}
         onClick={() => {
           if (fromTouch()) return;
-          setSettingsOpen(false);
           toggle();
         }}
         onDoubleClick={() => {
@@ -597,255 +669,88 @@ function VideoPlayer(props: VideoPlayerProps) {
             }}
           />
         )}
-        {(probing || (url && !metadataLoaded)) && !stream && !error && (
-          <div className='pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-3 px-6 text-center text-primary-light-gray'>
-            <span className='h-7 w-7 animate-spin rounded-full border-2 border-accent/30 border-t-accent' />
-            <span className='text-[13px]'>{probing ? 'Opening video…' : 'Loading video…'}</span>
-            {(loadDiag || engineNote) && <span className='font-mono text-[11px] text-primary-light-gray/70'>{loadDiag ?? engineNote}</span>}
-          </div>
-        )}
-        {buffering && metadataLoaded && !error && active !== false && (
-          <div className='pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-3 text-center text-primary-light-gray'>
-            <span className='h-7 w-7 animate-spin rounded-full border-2 border-accent/30 border-t-accent' />
-            <span className='text-[13px]'>{stream ? 'Buffering…' : 'Seeking…'}</span>
-          </div>
-        )}
-        <AssLayer video={videoElement} script={assScript} fonts={assFonts} timeSource={props.mediaTime} />
-        {ripple && (
-          <div
-            key={ripple.key}
-            className={`pointer-events-none absolute top-1/2 -translate-y-1/2 animate-ping rounded-full bg-white/25 px-5 py-4 text-[18px] ${
-              ripple.side === 'left' ? 'left-[12%]' : ripple.side === 'right' ? 'right-[12%]' : 'left-1/2 -translate-x-1/2'
-            }`}
-            onAnimationIteration={() => setRipple(null)}
-          >
-            {ripple.side === 'left' ? '⏪ 10' : ripple.side === 'right' ? '10 ⏩' : playing ? '▶' : '⏸'}
-          </div>
-        )}
+        {status?.kind === 'loading' && <WaitingPlate text={status.text} detail={loadDiag ?? engineNote} />}
+        {status?.kind === 'waiting' && <WaitingPlate text={status.text} />}
+        <AssLayer video={videoElement} script={assScript} fonts={assFonts} timeSource={props.mediaTime} lift={rise} />
+        {ripple && <Ripple key={ripple.key} side={ripple.side} playing={playing} onDone={() => setRipple(null)} />}
       </div>
 
-      {error && (
-        <div className='absolute inset-x-4 top-4 rounded border border-status-errored/60 bg-status-errored/15 px-3 py-2 text-[13px]'>
-          {error}
-          <button type='button' className='ml-2 cursor-pointer text-primary-light-gray' onClick={() => setError(null)}>
-            ✕
-          </button>
-        </div>
-      )}
-      {showPlayOverlay && (
-        <button
-          type='button'
-          aria-label='Play video'
-          className='absolute inset-0 m-auto flex h-20 w-20 cursor-pointer items-center justify-center rounded-full bg-accent/90 text-[30px] text-primary-black shadow-2xl transition hover:scale-105'
-          onClick={() => {
+      {status?.kind === 'start' && (
+        <PlayDisc
+          label={props.startLabel}
+          onPlay={() => {
             setNeedsTap(false);
             void play().then(() => setNeedsTap(Boolean(videoRef.current?.paused)));
           }}
-        >
-          ▶
-        </button>
-      )}
-      {offerFullscreen && (
-        <button
-          type='button'
-          className='absolute top-4 right-4 cursor-pointer rounded-full bg-accent px-4 py-2 text-[14px] text-primary-black shadow-lg'
-          onClick={() => void toggleFullscreen()}
-        >
-          ⛶ Tap for fullscreen
-        </button>
+        />
       )}
       {resumedAt !== null && !playing && (
-        <div className='absolute top-4 left-4 flex items-center gap-2 rounded bg-secondary-black/90 px-3 py-1.5 text-[12px] pointer-coarse:text-[14px]'>
-          Resumed at {formatTime(resumedAt)}
-          <button
-            type='button'
-            className='cursor-pointer text-accent hover:underline'
-            onClick={() => {
-              if (videoRef.current) videoRef.current.currentTime = 0;
-              setResumedAt(null);
-            }}
-          >
-            Start over
-          </button>
-        </div>
-      )}
-
-      {/* Overlay controls: fade out while playing, back on mouse move / tap. */}
-      <div
-        className={`absolute inset-x-0 bottom-0 flex flex-col gap-1 bg-gradient-to-t from-black/90 via-black/60 to-transparent px-3 pt-8 pb-2 transition-opacity duration-200 ${
-          controlsVisible ? 'opacity-100' : 'pointer-events-none opacity-0'
-        } ${fullscreen ? 'pb-[max(0.5rem,env(safe-area-inset-bottom))]' : ''}`}
-        onPointerDown={showControls}
-      >
-        <input
-          type='range'
-          data-wt='seek'
-          aria-label='Seek'
-          min={0}
-          max={Number.isFinite(shownDuration) ? shownDuration : 0}
-          step={0.1}
-          value={Math.min(shownTime, Number.isFinite(shownDuration) ? shownDuration : shownTime)}
-          disabled={locked || !Number.isFinite(shownDuration)}
-          onChange={(event) => {
-            const target = Number(event.currentTarget.value);
-            if (remoteControl) remoteControl({ type: 'seek', t: target });
-            else if (videoRef.current) videoRef.current.currentTime = target;
+        <ResumedPlate
+          at={resumedAt}
+          onStartOver={() => {
+            if (videoRef.current) videoRef.current.currentTime = 0;
+            setResumedAt(null);
           }}
-          className='h-4 w-full cursor-pointer accent-accent pointer-coarse:h-7'
         />
-        <div className='flex items-center gap-1'>
-          {locked && <span title='The sharer controls playback'>🔒</span>}
-          <button type='button' data-wt={shownPlaying ? 'pause' : 'play'} className={BUTTON} disabled={locked} onClick={toggle} aria-label={shownPlaying ? 'Pause' : 'Play'}>
-            {shownPlaying ? '⏸' : '▶'}
-          </button>
-          <button type='button' className={`${BUTTON} max-sm:hidden`} disabled={locked} onClick={() => seekBy(-10)} aria-label='Back 10 seconds'>
-            ⏪10
-          </button>
-          <button type='button' className={`${BUTTON} max-sm:hidden`} disabled={locked} onClick={() => seekBy(10)} aria-label='Forward 10 seconds'>
-            10⏩
-          </button>
-          {props.onNext && !locked && !remoteControl && (
-            <button type='button' className={BUTTON} onClick={props.onNext} aria-label='Next file'>
-              ⏭
-            </button>
-          )}
-          <span className='min-w-0 truncate px-1 text-[12px] text-primary-white/80 tabular-nums pointer-coarse:text-[13px]'>
-            {formatTime(shownTime)} / {formatTime(shownDuration)}
-            {stream && <span className='ml-1 rounded bg-wax px-1 text-[10px] text-white'>LIVE</span>}
-          </span>
-          <span className='flex-1' />
-          <button
-            type='button'
-            className={BUTTON}
-            onClick={() => onVolumeChange(volume, !muted)}
-            data-wt={muted ? 'unmute' : 'mute'}
-            aria-label={muted ? 'Unmute' : 'Mute'}
-            title='Your volume only'
-          >
-            {muted || volume === 0 ? '🔇' : '🔊'}
-          </button>
-          <input
-            type='range'
-            aria-label='Volume (yours only)'
-            min={0}
-            max={1}
-            step={0.01}
-            value={muted ? 0 : volume}
-            onChange={(event) => onVolumeChange(Number(event.currentTarget.value), false)}
-            className='w-24 accent-accent max-sm:hidden'
-          />
-          {pickerTracks.length > 0 && (
-            <button
-              type='button'
-              className={`${BUTTON} ${captions ? 'text-accent' : ''}`}
-              aria-pressed={captions !== null}
-              data-wt='subtitles'
-              aria-label='Subtitles'
-              onClick={() => setCaptions((current) => (current ? null : (pickerTracks[0]?.id ?? null)))}
-            >
-              CC
-            </button>
-          )}
-          <div className='relative'>
-            <button
-              type='button'
-              className={BUTTON}
-              data-wt='settings'
-              aria-label='Settings'
-              aria-expanded={settingsOpen}
-              onClick={() => setSettingsOpen((open) => !open)}
-            >
-              ⚙
-            </button>
-            {settingsOpen && (
-              <div
-                role='dialog'
-                aria-label='Player settings'
-                className='absolute right-0 bottom-full mb-2 flex w-64 flex-col gap-2 rounded-md border border-secondary-dark-gray bg-primary-dark-gray p-3 text-[13px] shadow-xl pointer-coarse:w-72 pointer-coarse:text-[15px]'
-                onKeyDown={(event) => {
-                  if (event.key === 'Escape') setSettingsOpen(false);
-                }}
-              >
-                <label className='flex items-center justify-between gap-2'>
-                  Speed
-                  <select
-                    disabled={locked || Boolean(stream)}
-                    value={speed}
-                    onChange={(event) => {
-                      const rate = Number(event.currentTarget.value);
-                      if (remoteControl) remoteControl({ type: 'rate', rate });
-                      else if (videoRef.current) videoRef.current.playbackRate = rate;
-                    }}
-                    className='rounded bg-secondary-black px-2 py-1 disabled:opacity-40'
-                  >
-                    {SPEEDS.map((value) => (
-                      <option key={value} value={value}>
-                        {value}×
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className='flex items-center justify-between gap-2'>
-                  Subtitles
-                  <select
-                    data-wt='subtitle-track'
-                    aria-label='Subtitle track'
-                    value={captions ?? ''}
-                    onChange={(event) => setCaptions(event.currentTarget.value || null)}
-                    className='max-w-36 rounded bg-secondary-black px-2 py-1'
-                  >
-                    <option value=''>Off</option>
-                    {pickerTracks.map((track) => (
-                      <option key={track.id} value={track.id}>
-                        {track.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                {embedded.status === 'scanning' && (
-                  <p className='text-[12px] text-primary-light-gray'>
-                    Reading subtitles from the file… {Math.round(embedded.progress * 100)}%
-                  </p>
-                )}
-                <button type='button' className='cursor-pointer self-start text-accent hover:underline' onClick={loadSubtitleFile}>
-                  Load subtitle file (.srt, .vtt)…
-                </button>
-                <label className='flex items-center justify-between gap-2 sm:hidden'>
-                  Your volume
-                  <input
-                    type='range'
-                    min={0}
-                    max={1}
-                    step={0.01}
-                    value={muted ? 0 : volume}
-                    onChange={(event) => onVolumeChange(Number(event.currentTarget.value), false)}
-                    className='w-32 accent-accent'
-                  />
-                </label>
-                <label className='flex items-center justify-between gap-2'>
-                  Fullscreen when rotated
-                  <input
-                    type='checkbox'
-                    checked={fullscreenOnRotate}
-                    onChange={(event) => setRotatePreference(event.currentTarget.checked)}
-                    className='h-4 w-4 accent-accent'
-                  />
-                </label>
-              </div>
-            )}
-          </div>
-          <button
-            type='button'
-            className={BUTTON}
-            onClick={() => void toggleFullscreen()}
-            data-wt={fullscreen ? 'fullscreen-exit' : 'fullscreen'}
-            aria-label={fullscreen ? 'Exit fullscreen' : 'Fullscreen'}
-          >
-            {fullscreen ? '🗗' : '⛶'}
-          </button>
-          {props.extraControls}
-        </div>
-      </div>
+      )}
+      {error && <ErrorPlate text={error} onDismiss={() => setError(null)} />}
+      {offerFullscreen && <FullscreenOffer onAccept={() => void toggleFullscreen()} />}
+
+      <PlayerBar
+        barRef={barRef}
+        visible={controlsVisible}
+        fullscreen={fullscreen}
+        time={shownTime}
+        duration={shownDuration}
+        playing={shownPlaying}
+        lockedBy={locked ? (props.sharerName ?? 'The sharer') : null}
+        live={Boolean(stream)}
+        volume={volume}
+        muted={muted}
+        subtitlesOn={pickerTracks.length > 0 ? captions !== null : null}
+        settingsRef={settingsButton}
+        settingsProps={popoverAnchorProps(settingsId, settingsOpen)}
+        slots={props.barSlots}
+        onWake={showControls}
+        onSeek={(target) => {
+          if (remoteControl) remoteControl({ type: 'seek', t: target });
+          else if (videoRef.current) videoRef.current.currentTime = target;
+        }}
+        onSeekBy={seekBy}
+        onToggle={toggle}
+        onVolume={onVolumeChange}
+        onSubtitles={() => setCaptions((current) => (current ? null : (pickerTracks[0]?.id ?? null)))}
+        onSettings={settings.toggle}
+        onNext={onNext}
+        onFullscreen={() => void toggleFullscreen()}
+      />
+      <PlayerSettings
+        id={settingsId}
+        open={settingsOpen}
+        onClose={closeSettings}
+        anchor={settingsButton}
+        bar={barRef}
+        host={props.fullscreenTarget ?? container}
+        speed={speed}
+        onSpeed={(rate) => {
+          if (remoteControl) remoteControl({ type: 'rate', rate });
+          else if (videoRef.current) videoRef.current.playbackRate = rate;
+        }}
+        locked={locked}
+        stream={Boolean(stream)}
+        sharer={props.sharerName ?? (locked || hasRemote ? 'the sharer' : null)}
+        tracks={pickerTracks}
+        track={captions}
+        onTrack={setCaptions}
+        onLoadTrack={loadSubtitleFile}
+        reading={embedded.status === 'scanning' ? embedded.progress : null}
+        volume={volume}
+        muted={muted}
+        onVolume={onVolumeChange}
+        fullscreenOnRotate={fullscreenOnRotate}
+        onFullscreenOnRotate={setRotatePreference}
+        onNext={onNext}
+      />
     </div>
   );
 }

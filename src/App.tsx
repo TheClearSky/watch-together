@@ -28,11 +28,12 @@ import { useRoomFeatures } from "./app/useRoomFeatures";
 import { droppedVideos } from "./library/openedFiles";
 import { LibraryPane } from "./library/LibraryPane";
 import { createVideoWorkspace } from "./library/videoWorkspace";
+import { ShowControls } from "./player/ShowControls";
 import { VideoPlayer } from "./player/VideoPlayer";
 import { rememberAvatar, rememberName } from "./room/useRoom";
 import { avatarSeed } from "./social/Avatar";
 import { stageTheme } from "./theme/stageTheme";
-import { Welcome } from "./welcome/Welcome";
+import { StartPage } from "./start/StartPage";
 import { ConnectionSettings } from "./room/ConnectionSettings";
 import { RoomPanel } from "./room/RoomPanel";
 import { ChatSection, SharesSection } from "./room/RoomSections";
@@ -67,7 +68,7 @@ function useMediaQuery(query: string): boolean {
 function App() {
   const { code: linkCode } = useParams();
   const { session: room, snapshot: roomSnapshot } = useRoom();
-  // An invite link's code, shown on the Welcome ticket as "You're invited".
+  // An invite link's code, shown on the start page as "You're invited".
   const [inviteCode, setInviteCode] = useState<string | null>(null);
   const [connectionOpen, setConnectionOpen] = useState(false);
   const [roomPanelOpen, setRoomPanelOpen] = useState(false);
@@ -128,7 +129,7 @@ function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per link, when the session is ready
   }, [linkCode, roomSnapshot === null]);
 
-  // One click each: the Welcome ticket hands over the (prefilled, editable)
+  // One click each: the start page hands over the (prefilled, editable)
   // name, face and room code.
   const createRoom = async (
     profile: { name: string; avatar: number },
@@ -151,7 +152,7 @@ function App() {
     await room.rename(profile.name, profile.avatar);
     await room.join(code);
   };
-  /** Rooms start on the Welcome page's ticket. */
+  /** Rooms start on the start page's card. */
   const goToTicket = () => {
     void workspace.openTab("welcome:");
     if (narrow) setDrawerOpen(false);
@@ -242,40 +243,13 @@ function App() {
 
   const shareControls = (source: PlayerSource) => {
     const share = shareOf(source.tabId);
-    if (share) {
-      return (
-        <span className="flex items-center gap-1">
-          <span data-wt="sharing" className="rounded bg-wax px-1.5 py-0.5 text-[11px] text-white pointer-coarse:text-[13px]">
-            📡 Sharing
-            {share.streamViewers > 0 ? ` · ${share.streamViewers}` : ""}
-          </span>
-          <button
-            type="button"
-            data-wt="share-stop"
-            aria-label="Stop sharing"
-            className="h-9 cursor-pointer rounded px-2 text-[13px] hover:bg-white/10 pointer-coarse:h-11"
-            onClick={() => shares?.stopShare(share.shareId)}
-          >
-            ■
-          </button>
-        </span>
-      );
-    }
     return (
-      <button
-        type="button"
-        data-wt="share"
-        aria-label="Share with the room"
-        title={
-          roomStatus === "in-room"
-            ? "Share this video with the room"
-            : "Create or join a room to share"
-        }
-        className="h-9 cursor-pointer rounded px-2 text-[13px] whitespace-nowrap hover:bg-white/10 pointer-coarse:h-11 pointer-coarse:text-[15px]"
-        onClick={() => startSharing(source)}
-      >
-        📡<span className="max-sm:hidden"> Share</span>
-      </button>
+      <ShowControls
+        viewers={share ? share.streamViewers : null}
+        inRoom={roomStatus === "in-room"}
+        onShow={() => startSharing(source)}
+        onStop={() => share && shares?.stopShare(share.shareId)}
+      />
     );
   };
 
@@ -290,7 +264,7 @@ function App() {
       onVolumeChange={changeVolume}
       subtitles={source.subtitles}
       onNext={source.onNext}
-      extraControls={shareControls(source)}
+      barSlots={{ left: shareControls(source) }}
       onElement={(element) => {
         elements.current.set(source.tabId, element);
         const share = shareOf(source.tabId);
@@ -309,12 +283,14 @@ function App() {
   );
 
   const welcome = (
-    <Welcome
+    <StartPage
       session={room}
       snapshot={roomSnapshot}
       inviteCode={roomStatus === "idle" ? inviteCode : null}
       onDismissInvite={() => setInviteCode(null)}
-      onCreate={(profile, code) => createRoom(profile, code)}
+      onPickFilm={openVideoFile}
+      onWatchAlone={openVideoFile}
+      onStartRoom={(profile, code) => createRoom(profile, code)}
       onJoin={(profile, code) => joinRoom(profile, code)}
       onOpenRoom={() => setRoomPanelOpen(true)}
       onOpenConnection={() => setConnectionOpen(true)}
@@ -327,7 +303,6 @@ function App() {
           sharerSeed: avatarSeed(room?.avatarOf(share.sharer), share.sharer),
         }))}
       onWatch={(shareId) => void workspace.openTab(tabId("share", shareId))}
-      onOpenVideo={openVideoFile}
       onLinkFolder={() => void linkFolder()}
       canLinkFolders={canLinkFolders()}
       recent={snapshot.recentFiles

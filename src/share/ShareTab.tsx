@@ -339,6 +339,7 @@ function ShareTab(props: ShareTabProps) {
             muted={props.muted}
             onVolumeChange={props.onVolumeChange}
             controls={controls}
+            sharerName={view.sharerName}
             onCommand={onCommand}
             remote={remote}
             onElement={setElement}
@@ -352,6 +353,7 @@ function ShareTab(props: ShareTabProps) {
             muted={props.muted}
             onVolumeChange={props.onVolumeChange}
             controls={controls}
+            sharerName={view.sharerName}
             onCommand={onCommand}
             remote={remote}
             onElement={setElement}
