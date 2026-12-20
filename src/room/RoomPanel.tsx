@@ -1,14 +1,14 @@
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import type { Member, RoomSession, RoomSnapshot } from "@theclearsky/easy-peer-room";
-import { canApprove, canShare, shareRuleOf } from "@theclearsky/easy-peer-room";
+import { canShare, shareRuleOf } from "@theclearsky/easy-peer-room";
 import { Avatar, avatarSeed } from "../social/Avatar";
 import { InviteShare } from "../social/InviteShare";
 
 /**
- * Everything about the current room: the invite, who is here, join requests
- * (for approvers), the owner's controls (Q5 sharing — a default plus per
- * person allow / deny / follow default; Q6 approvers), and leaving.
+ * Everything about the current room: the invite, who is here, the owner's
+ * controls (who may show a film: a default plus per person allow / deny /
+ * follow default; who may let people in), and leaving.
  * It lies on the room's sheet, which brings the heading and the way out.
  */
 
@@ -50,7 +50,7 @@ function RoomPanel({
   confirmOwner,
   onOpenConnection,
 }: RoomPanelProps) {
-  const { status, room, me, online, requests, code, link } = snapshot;
+  const { status, room, me, online, code, link } = snapshot;
   // Leaving takes a moment (a goodbye, then the connections close): one
   // press, shown as working, never repeated (the review's UI-9).
   const [leaving, setLeaving] = useState(false);
@@ -61,7 +61,6 @@ function RoomPanel({
   };
   const now = useNow(1000);
   const isOwner = room?.owner === me.memberId;
-  const iApprove = room ? canApprove(room, me.memberId) : false;
 
   const members: Member[] = room
     ? Object.values(room.members).sort(
@@ -77,23 +76,6 @@ function RoomPanel({
       data-wt="room-panel"
       className="wt-oldpaper flex w-full flex-col text-[13px] pointer-coarse:text-[15px]"
     >
-      {snapshot.notice && (
-        <div
-          role="status"
-          className="flex items-start gap-2 border-b border-accent/40 bg-accent/10 px-3 py-2"
-        >
-          <span className="flex-1">{snapshot.notice}</span>
-          <button
-            type="button"
-            className={SMALL_BUTTON}
-            aria-label="Dismiss"
-            onClick={() => session.dismissNotice()}
-          >
-            ✕
-          </button>
-        </div>
-      )}
-
       {status.kind === "waiting" && code && (
         <section className="flex flex-col gap-3 border-b border-secondary-dark-gray p-3">
           <p>
@@ -191,45 +173,6 @@ function RoomPanel({
           </section>
 
           {sharing}
-
-          {iApprove && requests.length > 0 && (
-            <section className="border-b border-secondary-dark-gray bg-status-warning/5 p-3">
-              <h3 className={SECTION_TITLE}>
-                Wants to join ({requests.length})
-              </h3>
-              <ul className="flex flex-col gap-2">
-                {requests.map((request) => (
-                  <li
-                    key={request.memberId}
-                    className="flex items-center gap-2"
-                  >
-                    <Avatar
-                      seed={avatarSeed(request.avatar, request.memberId)}
-                      size={28}
-                    />
-                    <span className="min-w-0 flex-1 truncate">
-                      {request.name}
-                    </span>
-                    <button
-                      type="button"
-                      className={SMALL_BUTTON}
-                      onClick={() => void session.reject(request.memberId)}
-                    >
-                      Decline
-                    </button>
-                    <button
-                      type="button"
-                      data-wt="let-in"
-                      className={`${SMALL_BUTTON} bg-accent text-primary-black hover:brightness-110`}
-                      onClick={() => void session.approve(request.memberId)}
-                    >
-                      Let in
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
 
           <section className="border-b border-secondary-dark-gray p-3">
             <h3 className={SECTION_TITLE}>People · {online.size} here</h3>

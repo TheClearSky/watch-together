@@ -73,7 +73,7 @@ function conditionsOf(step: Step): Condition[] {
   return found;
 }
 
-const ROOM_SECTIONS = ['Invite', 'Wants to join', 'People', 'Who can share a tab', 'Shared in the room', 'You are sharing', 'Chat'];
+const ROOM_SECTIONS = ['Invite', 'People', 'Who can share a tab', 'Shared in the room', 'You are sharing', 'Chat'];
 const PAGES = ['welcome', 'video', 'share', 'empty'];
 
 describe('bundled scripts', () => {

@@ -67,7 +67,7 @@ const createRoom: AppTutorial = {
       allow: [{ name: 'header.room' }],
       lines: [
         { say: 'When a friend opens the link, they **ask to join**.', mood: 'pointing' },
-        { say: 'A 🔔 appears on the Room button and here under **Wants to join** — you press **Let in**.' },
+        { say: 'They are then **at the door**, at the foot of the screen — you press **Let in**.' },
       ],
       advance: [{ when: { pred: 'room.hasRequests' }, goto: 'let-in' }],
       assist: { name: 'openRoomPanel', label: 'Open the room panel' },

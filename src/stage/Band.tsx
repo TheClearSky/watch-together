@@ -1,7 +1,7 @@
 import type { ReactNode, Ref } from 'react';
 import { Button, cx, Diamond, Icon, Kicker, menuButtonKeys, Numeral, popoverAnchorProps, Rules, Stamp, Tab, Tabs, Title, usePopover } from '../ui';
+import { LineOfNames } from '../names/LineOfNames';
 import type { BandWords, Person } from './bandModel';
-import { Names } from './Names';
 import { useProgress } from './useProgress';
 import type { FilmClock } from './useProgress';
 import { POPOVER } from './useStage';
@@ -36,6 +36,10 @@ type BandProps = {
   anchors: { title: Ref<HTMLButtonElement>; invite: Ref<HTMLButtonElement>; chat: Ref<HTMLButtonElement>; help: Ref<HTMLButtonElement> };
   sheet: SheetName | null;
   onSheet(name: SheetName): void;
+  /** The line of names' own box. */
+  credsRef: Ref<HTMLDivElement>;
+  /** People asking for something, printed under the line of names. */
+  requests: ReactNode;
 };
 
 function Count({ n, label, hook }: { n: number; label: string; hook?: string }) {
@@ -62,7 +66,7 @@ function HereCount({ here, clock }: { here: number; clock: FilmClock | null }) {
 }
 
 /** The paper band under the film: what is on, who is here, and every way on from it. */
-function Band({ view, folded, ref, anchors, sheet, onSheet }: BandProps) {
+function Band({ view, folded, ref, anchors, sheet, onSheet, credsRef, requests }: BandProps) {
   const title = usePopover(POPOVER.title);
   const invite = usePopover(POPOVER.invite);
   const chat = usePopover(POPOVER.chat);
@@ -125,11 +129,11 @@ function Band({ view, folded, ref, anchors, sheet, onSheet }: BandProps) {
           </Tabs>
         </div>
         <i className='wt-band-v' aria-hidden='true' />
-        <div className='wt-creds'>
+        <div ref={credsRef} className='wt-creds'>
           <div className='wt-cred'>
             <span className='wt-cred-k'>With</span>
             <span className='wt-cred-n'>
-              {inRoom ? <Names context='line' people={view.people} holder={view.holder} onTakeBack={view.onTakeBack} /> : null}
+              {inRoom ? <LineOfNames context='line' people={view.people} holder={view.holder} onTakeBack={view.onTakeBack} onAll={() => onSheet('room')} /> : null}
               {view.people.length < 2 && (
                 <>
                   {inRoom && <Diamond tight />}
@@ -146,6 +150,7 @@ function Band({ view, folded, ref, anchors, sheet, onSheet }: BandProps) {
               )}
             </span>
           </div>
+          {requests}
         </div>
         {inRoom && (
           <>

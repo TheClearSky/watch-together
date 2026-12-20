@@ -20,6 +20,9 @@ const SELECTORS = {
   headerRoom: '[data-wt="people"]',
   roomLabel: '[data-wt="room"]',
   knocks: '[data-wt="knocks"]',
+  // Somebody at the door, wherever the stage prints it: the band, a slip, a sheet's foot.
+  knock: '[data-wt="knock"]',
+  letIn: '[data-wt="let-in"]',
   headerTutorials: '[data-tour="tutorials"]',
   welcomeTicket: '[data-tour="ticket"]',
   welcomeInRoom: '[data-tour="ticket"][data-state="in-room"]',

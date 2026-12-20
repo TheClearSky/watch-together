@@ -1,0 +1,88 @@
+import { useLayoutEffect, useRef } from 'react';
+import type { ReactNode } from 'react';
+import type { ButtonProps } from '../ui';
+import { ASK_WORDS } from './kinds';
+import type { Ask } from './model';
+import { askId } from './model';
+import { SettledButton } from './SettledButton';
+import type { RequestDesk } from './useRequests';
+
+/** The keyboard was on this answer when its line went away. */
+let carried: { id: string; answer: string; withRing: boolean } | null = null;
+
+const hostOf = (line: HTMLElement) => line.closest<HTMLElement>('.wt-sheet, .wt-band');
+
+/** The line is gone for good: the keyboard goes to whatever it was printed on. */
+function leaveKeyboardOn(host: HTMLElement | null, withRing: boolean) {
+  if (host?.matches('.wt-sheet')) host.focus({ preventScroll: true });
+  else if (withRing) host?.querySelector<HTMLElement>('[data-wt="people"]')?.focus({ preventScroll: true });
+}
+
+/**
+ * A request moves as the band folds and sheets open (a line in the band, a
+ * slip above the strip, the foot of a sheet). The keyboard goes along with it;
+ * it is never moved to a request that has just arrived.
+ */
+function useCarriedFocus(id: string) {
+  const ref = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const root = ref.current;
+    if (!root) return;
+    if (carried?.id === id) {
+      const same = root.querySelector<HTMLElement>(`[data-answer="${carried.answer}"]`);
+      if (same) same.focus({ preventScroll: true });
+      else leaveKeyboardOn(hostOf(root), carried.withRing); // put aside: there is no "Not now" any more
+      carried = null;
+    }
+    return () => {
+      const active = document.activeElement;
+      if (!(active instanceof HTMLElement) || !root.contains(active)) return;
+      const mine = { id, answer: active.dataset.answer ?? '', withRing: active.matches(':focus-visible') };
+      const host = hostOf(root);
+      carried = mine;
+      queueMicrotask(() => {
+        if (carried !== mine) return; // it was printed somewhere else, and has the keyboard again
+        carried = null;
+        leaveKeyboardOn(host, mine.withRing);
+      });
+    };
+  }, [id]);
+  return ref;
+}
+
+type AskActionsProps = {
+  ask: Ask;
+  desk: Pick<RequestDesk, 'answer' | 'later'>;
+  /** Changes whenever the buttons may have moved. */
+  place: string;
+  size: ButtonProps['size'];
+  /** Already put aside: no "Not now" any more. */
+  aside?: boolean;
+  /** The time left, where it is printed among the buttons. */
+  clock?: ReactNode;
+};
+
+/** Yes, not now, no. */
+function AskActions({ ask, desk, place, size, aside = false, clock }: AskActionsProps) {
+  const ref = useCarriedFocus(askId(ask));
+  const words = ASK_WORDS[ask.kind];
+  const at = `${askId(ask)} ${place}`;
+  return (
+    <span ref={ref} className='wt-ask-acts'>
+      <SettledButton place={at} variant='ink' size={size} cap data-wt='let-in' data-answer='yes' aria-label={`${words.yes} ${ask.name}`} onClick={() => desk.answer(ask, true)}>
+        {words.yes}
+      </SettledButton>
+      {!aside && (
+        <SettledButton place={at} variant='line' size={size} cap data-wt='not-now' data-answer='later' aria-label={`${words.later}, ${ask.name}`} onClick={() => desk.later(ask)}>
+          {words.later}
+        </SettledButton>
+      )}
+      {clock}
+      <SettledButton place={at} variant='act' data-wt='decline' data-answer='no' className='wt-foot-act' aria-label={`${words.no} ${ask.name}`} onClick={() => desk.answer(ask, false)}>
+        {words.no}
+      </SettledButton>
+    </span>
+  );
+}
+
+export { AskActions };

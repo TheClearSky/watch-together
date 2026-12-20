@@ -1,0 +1,44 @@
+/* The line of names, in the band and in the strip. */
+.wt-names {
+  flex: 0 1 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.wt-name {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  white-space: nowrap;
+}
+/* behind the "+N": unseen and unread, but as wide as it would be */
+.wt-name[data-out] {
+  position: absolute;
+  width: max-content;
+  visibility: hidden;
+}
+/* the first one printed has no mark before it; its width stays what it was, or the line would be measured anew */
+.wt-name[data-lead]:not(:first-child) {
+  margin-left: -23px;
+}
+.wt-name[data-lead] > .wt-dia {
+  visibility: hidden;
+}
+/* no room for "has the remote": still read out, and still as wide as it would be */
+.wt-names[data-tight] .wt-rm-credit {
+  position: absolute;
+  width: max-content;
+  clip-path: inset(50%);
+}
+.wt-name b {
+  font: 700 var(--wt-t2) / 1 var(--wt-font-label);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+.wt-name-you {
+  font: 600 var(--wt-t1) / 1 var(--wt-font-label);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--wt-soft);
+}
