@@ -521,12 +521,14 @@ function VideoPlayer(props: VideoPlayerProps) {
       className='relative h-full min-h-0 select-none overflow-hidden bg-black'
       hidden={!active}
       data-player={resumeKey}
+      data-wt='player'
       onPointerMove={(event) => {
         if (event.pointerType === 'mouse') showControls();
       }}
     >
       {/* Video surface: owns taps/clicks; the controls sit above it. */}
       <div
+        data-wt='player-surface'
         className='absolute inset-0 flex items-center justify-center'
         onPointerDown={(event) => {
           if (event.pointerType === 'touch') lastTouchAt.current = performance.now();
@@ -677,6 +679,7 @@ function VideoPlayer(props: VideoPlayerProps) {
       >
         <input
           type='range'
+          data-wt='seek'
           aria-label='Seek'
           min={0}
           max={Number.isFinite(shownDuration) ? shownDuration : 0}
@@ -692,7 +695,7 @@ function VideoPlayer(props: VideoPlayerProps) {
         />
         <div className='flex items-center gap-1'>
           {locked && <span title='The sharer controls playback'>🔒</span>}
-          <button type='button' className={BUTTON} disabled={locked} onClick={toggle} aria-label={shownPlaying ? 'Pause' : 'Play'}>
+          <button type='button' data-wt={shownPlaying ? 'pause' : 'play'} className={BUTTON} disabled={locked} onClick={toggle} aria-label={shownPlaying ? 'Pause' : 'Play'}>
             {shownPlaying ? '⏸' : '▶'}
           </button>
           <button type='button' className={`${BUTTON} max-sm:hidden`} disabled={locked} onClick={() => seekBy(-10)} aria-label='Back 10 seconds'>
@@ -708,13 +711,14 @@ function VideoPlayer(props: VideoPlayerProps) {
           )}
           <span className='min-w-0 truncate px-1 text-[12px] text-primary-white/80 tabular-nums pointer-coarse:text-[13px]'>
             {formatTime(shownTime)} / {formatTime(shownDuration)}
-            {stream && <span className='ml-1 rounded bg-status-errored/80 px-1 text-[10px] text-white'>LIVE</span>}
+            {stream && <span className='ml-1 rounded bg-wax px-1 text-[10px] text-white'>LIVE</span>}
           </span>
           <span className='flex-1' />
           <button
             type='button'
             className={BUTTON}
             onClick={() => onVolumeChange(volume, !muted)}
+            data-wt={muted ? 'unmute' : 'mute'}
             aria-label={muted ? 'Unmute' : 'Mute'}
             title='Your volume only'
           >
@@ -735,6 +739,7 @@ function VideoPlayer(props: VideoPlayerProps) {
               type='button'
               className={`${BUTTON} ${captions ? 'text-accent' : ''}`}
               aria-pressed={captions !== null}
+              data-wt='subtitles'
               aria-label='Subtitles'
               onClick={() => setCaptions((current) => (current ? null : (pickerTracks[0]?.id ?? null)))}
             >
@@ -745,6 +750,7 @@ function VideoPlayer(props: VideoPlayerProps) {
             <button
               type='button'
               className={BUTTON}
+              data-wt='settings'
               aria-label='Settings'
               aria-expanded={settingsOpen}
               onClick={() => setSettingsOpen((open) => !open)}
@@ -782,6 +788,7 @@ function VideoPlayer(props: VideoPlayerProps) {
                 <label className='flex items-center justify-between gap-2'>
                   Subtitles
                   <select
+                    data-wt='subtitle-track'
                     aria-label='Subtitle track'
                     value={captions ?? ''}
                     onChange={(event) => setCaptions(event.currentTarget.value || null)}
@@ -831,6 +838,7 @@ function VideoPlayer(props: VideoPlayerProps) {
             type='button'
             className={BUTTON}
             onClick={() => void toggleFullscreen()}
+            data-wt={fullscreen ? 'fullscreen-exit' : 'fullscreen'}
             aria-label={fullscreen ? 'Exit fullscreen' : 'Fullscreen'}
           >
             {fullscreen ? '🗗' : '⛶'}

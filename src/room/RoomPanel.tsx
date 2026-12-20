@@ -76,6 +76,7 @@ function RoomPanel({
   return (
     <aside
       aria-label="Room"
+      data-wt="room-panel"
       className="flex h-full w-full flex-col overflow-y-auto border-l border-secondary-dark-gray bg-secondary-black text-[13px] md:w-[340px] md:flex-none pointer-coarse:text-[15px]"
     >
       <div className="flex items-center gap-2 border-b border-secondary-dark-gray px-3 py-2">
@@ -85,6 +86,7 @@ function RoomPanel({
         <button
           type="button"
           className={SMALL_BUTTON}
+          data-wt="room-panel-close"
           aria-label="Close room panel"
           onClick={onClose}
         >
@@ -232,6 +234,7 @@ function RoomPanel({
                     </button>
                     <button
                       type="button"
+                      data-wt="let-in"
                       className={`${SMALL_BUTTON} bg-accent text-primary-black hover:brightness-110`}
                       onClick={() => void session.approve(request.memberId)}
                     >
@@ -253,6 +256,7 @@ function RoomPanel({
                 return (
                   <li
                     key={member.id}
+                    data-wt="person"
                     className="flex flex-col gap-1 rounded px-1 py-1"
                   >
                     <div className="flex items-center gap-2">
@@ -263,6 +267,7 @@ function RoomPanel({
                           className={here ? "" : "opacity-40 grayscale"}
                         />
                         <span
+                          data-wt={here ? "online" : "offline"}
                           aria-label={here ? "online" : "offline"}
                           className={`absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-secondary-black ${here ? "bg-status-completed" : "bg-secondary-light-gray"}`}
                         />
@@ -318,6 +323,7 @@ function RoomPanel({
                         <label className="flex items-center gap-1">
                           <input
                             type="checkbox"
+                            data-wt="approver"
                             checked={room.approvers.includes(member.id)}
                             onChange={(event) =>
                               session.setApprover(
@@ -331,6 +337,7 @@ function RoomPanel({
                         </label>
                         <button
                           type="button"
+                          data-wt="make-owner"
                           className={SMALL_BUTTON}
                           onClick={() => {
                             void (
@@ -345,6 +352,7 @@ function RoomPanel({
                         </button>
                         <button
                           type="button"
+                          data-wt="remove"
                           className={`${SMALL_BUTTON} text-status-errored`}
                           onClick={() => {
                             void (
@@ -374,6 +382,7 @@ function RoomPanel({
                     <input
                       type="radio"
                       name="share-default"
+                      data-wt={`show-${value}`}
                       checked={room.shareDefault === value}
                       onChange={() => session.setShareDefault(value)}
                       className="accent-accent pointer-coarse:h-5 pointer-coarse:w-5"
@@ -405,6 +414,7 @@ function RoomPanel({
             )}
             <button
               type="button"
+              data-wt="leave"
               className={`${SMALL_BUTTON} text-status-errored`}
               disabled={leaving}
               onClick={leave}

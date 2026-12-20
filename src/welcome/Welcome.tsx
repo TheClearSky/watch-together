@@ -192,7 +192,7 @@ function Welcome(props: WelcomeProps) {
                     <span className='block truncate text-[14px] text-[#f4ead8]'>{share.title}</span>
                     <span className={`text-[12px] ${MUTED}`}>shared by {share.sharerName}</span>
                   </span>
-                  <button type='button' className={`${SECONDARY} px-4 py-1.5`} onClick={() => props.onWatch(share.shareId)}>
+                  <button type='button' data-wt='watch' className={`${SECONDARY} px-4 py-1.5`} onClick={() => props.onWatch(share.shareId)}>
                     Watch ›
                   </button>
                 </div>
@@ -260,7 +260,7 @@ function Welcome(props: WelcomeProps) {
           <span className={LABEL}>The doors are closed</span>
           <p className='font-serif text-[20px] text-[#f4ead8]'>{text}</p>
           {detail && <p className={`-mt-2 text-[13px] ${MUTED}`}>{detail} — try again; if it keeps happening, reload the page.</p>}
-          <Pill busy={pending === 'leave'} onClick={leaveRoom}>
+          <Pill data-wt='closed-ok' busy={pending === 'leave'} onClick={leaveRoom}>
             OK
           </Pill>
         </>
@@ -300,6 +300,7 @@ function Welcome(props: WelcomeProps) {
               <input
                 id={nameId}
                 data-tour='your-name'
+                data-wt='name-input'
                 autoFocus
                 className={FIELD}
                 maxLength={40}
@@ -315,6 +316,7 @@ function Welcome(props: WelcomeProps) {
                 id={nameId}
                 type='button'
                 data-tour='your-name'
+                data-wt='name'
                 onClick={() => setEditingName(true)}
                 className='group flex cursor-text items-center gap-2 rounded-full px-1 py-0.5 text-left font-serif text-[24px] text-[#f4ead8] hover:bg-white/[0.04]'
                 aria-label={`Your name: ${name || '…'} (edit)`}
@@ -328,7 +330,7 @@ function Welcome(props: WelcomeProps) {
 
         {invited ? (
           <>
-            <Pill data-tour='join-invite' disabled={!ready} busy={!ready || pending === 'join'} onClick={() => run('join', () => props.onJoin(profile(), invited))}>
+            <Pill data-tour='join-invite' data-wt='join' disabled={!ready} busy={!ready || pending === 'join'} onClick={() => run('join', () => props.onJoin(profile(), invited))}>
               {!ready ? 'Getting ready…' : pending === 'join' ? 'Joining…' : <>Join the room <span aria-hidden>›</span></>}
             </Pill>
             {failure && <p role='alert' className='-mt-1 text-center text-[13px] text-[#f1c40f]'>Couldn’t join: {failure}</p>}
@@ -346,6 +348,7 @@ function Welcome(props: WelcomeProps) {
               <div className='flex gap-2'>
                 <input
                   id={codeId}
+                  data-wt='room-code'
                   className={`${FIELD} font-mono`}
                   value={roomCode}
                   autoCapitalize='none'
@@ -367,6 +370,7 @@ function Welcome(props: WelcomeProps) {
             </div>
             <Pill
               data-tour='start-room'
+              data-wt='start'
               disabled={!ready || !createCode}
               busy={!ready || pending === 'create'}
               onClick={() => createCode && run('create', () => props.onCreate(profile(), createCode))}
@@ -387,6 +391,7 @@ function Welcome(props: WelcomeProps) {
               <input
                 aria-label='Room code or link'
                 data-tour='join-code'
+                data-wt='join-code'
                 className={`${FIELD} font-mono`}
                 placeholder='paste a code or link'
                 value={joinCode}
@@ -395,7 +400,7 @@ function Welcome(props: WelcomeProps) {
                 spellCheck={false}
                 onChange={(event) => setJoinCode(event.currentTarget.value)}
               />
-              <button type='submit' data-tour='join-submit' className={`${SECONDARY} shrink-0`} disabled={!ready || !joinNormalized || pending !== null} aria-busy={pending === 'join' || undefined}>
+              <button type='submit' data-tour='join-submit' data-wt='join-submit' className={`${SECONDARY} shrink-0`} disabled={!ready || !joinNormalized || pending !== null} aria-busy={pending === 'join' || undefined}>
                 {pending === 'join' ? <Spinner /> : null}
                 {pending === 'join' ? 'Joining…' : 'Join'}
               </button>
@@ -473,6 +478,7 @@ function Welcome(props: WelcomeProps) {
               as='button'
               type='button'
               data-tour='link-folder'
+              data-wt='link-folder'
               onClick={props.onLinkFolder}
               disabled={!props.canLinkFolders}
               className='cursor-pointer disabled:cursor-default disabled:opacity-50'

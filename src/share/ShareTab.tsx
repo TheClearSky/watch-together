@@ -237,10 +237,11 @@ function ShareTab(props: ShareTabProps) {
         {view.lost && <span className='ml-2 text-status-warning'>connection lost — waiting…</span>}
       </span>
       <span className='flex-1' />
-      <span className='flex items-center gap-1 rounded bg-primary-black p-0.5' role='radiogroup' aria-label='Source'>
+      <span className='flex items-center gap-1 rounded bg-primary-black p-0.5' role='radiogroup' aria-label='Source' data-wt='source'>
         <button
           type='button'
           role='radio'
+          data-wt='source-stream'
           aria-checked={mode === 'stream'}
           disabled={!canStream}
           title={blocked?.text ?? 'Watch the sharer’s live stream'}
@@ -252,6 +253,7 @@ function ShareTab(props: ShareTabProps) {
         <button
           type='button'
           role='radio'
+          data-wt='source-copy'
           aria-checked={mode === 'local'}
           className={`${BAR_BUTTON} ${mode === 'local' ? 'bg-primary-dark-gray text-primary-white' : 'text-primary-light-gray'}`}
           onClick={() => {
@@ -266,6 +268,7 @@ function ShareTab(props: ShareTabProps) {
       {!hasControl && !snapshot.controlPending.has(shareId) && (
         <button
           type='button'
+          data-wt='ask-control'
           className={BAR_BUTTON}
           disabled={view.controller !== null && view.controller !== shares.myId}
           title={view.controller !== null && view.controller !== shares.myId ? 'Someone else has control' : undefined}
@@ -277,7 +280,7 @@ function ShareTab(props: ShareTabProps) {
       {!hasControl && snapshot.controlPending.has(shareId) && (
         <span className='flex items-center gap-1 px-2 text-primary-light-gray'>
           Asked for control…
-          <button type='button' className={BAR_BUTTON} onClick={() => shares.cancelControlRequest(shareId)}>
+          <button type='button' data-wt='ask-cancel' className={BAR_BUTTON} onClick={() => shares.cancelControlRequest(shareId)}>
             Cancel
           </button>
         </span>
@@ -290,9 +293,9 @@ function ShareTab(props: ShareTabProps) {
           </button>
         </span>
       )}
-      {hasControl && <span className='px-2 text-status-completed'>You have control</span>}
+      {hasControl && <span data-wt='has-control' className='px-2 text-status-completed'>You have control</span>}
       {mode === 'stream' && (
-        <button type='button' className={BAR_BUTTON} title='Ask for a fresh stream' onClick={() => shares.reconnectStream(shareId)}>
+        <button type='button' data-wt='reconnect' className={BAR_BUTTON} title='Ask for a fresh stream' onClick={() => shares.reconnectStream(shareId)}>
           ↻ Reconnect
         </button>
       )}
@@ -304,12 +307,12 @@ function ShareTab(props: ShareTabProps) {
     <div className='flex h-full min-h-0 flex-col'>
       {bar}
       {suggestion && mode !== 'local' && (
-        <div className='flex flex-wrap items-center gap-2 bg-accent/15 px-3 py-2 text-[13px] pointer-coarse:text-[15px]'>
+        <div data-wt='copy-found' className='flex flex-wrap items-center gap-2 bg-accent/15 px-3 py-2 text-[13px] pointer-coarse:text-[15px]'>
           <span className='flex-1'>
             🎞 You have this video{suggestion.kind === 'file' ? ' in your library' : ''} — play your own copy in original
             quality, kept in sync with {view.sharerName}?
           </span>
-          <button type='button' className={`${BAR_BUTTON} bg-accent text-primary-black`} onClick={() => void useCopy(suggestion.file)}>
+          <button type='button' data-wt='use-copy' className={`${BAR_BUTTON} bg-accent text-primary-black`} onClick={() => void useCopy(suggestion.file)}>
             Use my copy
           </button>
           <button type='button' className={BAR_BUTTON} onClick={() => setSuggestion(null)}>
