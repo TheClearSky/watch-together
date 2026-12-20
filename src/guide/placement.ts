@@ -1,17 +1,17 @@
 /**
- * Where Pop (the character + its bubble, one box) stands: next to the thing
- * it points at, NEVER over it, inside the viewport. Pure, so it is
- * table-tested.
+ * Where Pop (the character + its bubble, one box) stands: beside the thing it
+ * points at, inside the viewport. Pure, so it is table-tested.
  *
- *            top
- *        ┌────────┐
- *   left │ target │ right        each side is tried (the preferred one first,
- *        └────────┘              then by free space); a side "fits" when the
- *          bottom                whole box is on screen beside the target.
+ *   corner      top       corner
+ *        ┌────────────┐
+ *   left │   target   │ right      on every side it may also slide along the
+ *        └────────────┘            target, or stand just past a button there
+ *   corner    bottom      corner
  *
- * When no side fits (a big target, a small phone), a viewport corner that
- * does not touch the target is used — or, failing that, the corner that
- * covers the least of it.
+ * All those places are compared: what each would hide counts most (the target
+ * first, then what the visitor has to press, then any other button), then how
+ * far it is from the target. So it hides something only where the screen has
+ * no free place at all.
  */
 
 type Box = { readonly width: number; readonly height: number };
@@ -27,9 +27,13 @@ type PlaceOptions = {
   gap?: number;
   /** How much the target is grown first (the spotlight's padding + ring). */
   avoid?: number;
+  /** What the visitor has to press or read next to the target: kept clear before anything else but the target. */
+  needed?: readonly Rect[];
+  /** Everything else that can be pressed: kept clear as far as there is room. */
+  controls?: readonly Rect[];
+  /** What is printed on the page: kept in sight where that costs nothing else. */
+  words?: readonly Rect[];
 };
-
-const SIDES: readonly Side[] = ['bottom', 'top', 'right', 'left'];
 
 function overlapArea(a: Rect, b: Rect): number {
   const width = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
@@ -39,6 +43,43 @@ function overlapArea(a: Rect, b: Rect): number {
 
 function clamp(value: number, min: number, max: number): number {
   return max < min ? min : Math.min(Math.max(value, min), max);
+}
+
+/** What hiding these costs: a whole one costs `weight`, and touching one costs half of it already. */
+function hiding(rect: Rect, others: readonly Rect[], weight: number): number {
+  let cost = 0;
+  for (const other of others) {
+    const hidden = overlapArea(rect, other);
+    if (hidden > 0) cost += weight * (0.5 + (0.5 * hidden) / (other.width * other.height));
+  }
+  return cost;
+}
+
+const grown = (rect: Rect, by: number): Rect => ({ x: rect.x - by, y: rect.y - by, width: rect.width + 2 * by, height: rect.height + 2 * by });
+
+/** The empty space between two boxes, along the longer way. */
+function distance(a: Rect, b: Rect): number {
+  const x = Math.max(b.x - (a.x + a.width), a.x - (b.x + b.width), 0);
+  const y = Math.max(b.y - (a.y + a.height), a.y - (b.y + b.height), 0);
+  return Math.hypot(x, y);
+}
+
+/** Which side of the target a box is on (`corner`: it touches it). */
+function sideOf(box: Rect, target: Rect): Side | 'corner' {
+  const sides: [Side, number][] = [
+    ['bottom', box.y - (target.y + target.height)],
+    ['top', target.y - (box.y + box.height)],
+    ['right', box.x - (target.x + target.width)],
+    ['left', target.x - (box.x + box.width)],
+  ];
+  const [side, space] = sides.reduce((best, next) => (next[1] > best[1] ? next : best));
+  return space >= 0 ? side : 'corner';
+}
+
+/** How much of the screen lies on that side of the target. */
+function beyond(viewport: Box, target: Rect, side: Side): number {
+  const { x, y, width, height } = target;
+  return { top: y, bottom: viewport.height - y - height, left: x, right: viewport.width - x - width }[side];
 }
 
 function placeGuide(
@@ -51,79 +92,50 @@ function placeGuide(
   const margin = options.margin ?? 12;
   const gap = options.gap ?? 14;
   const avoid = options.avoid ?? 10;
-  const maxX = viewport.width - box.width - margin;
-  const maxY = viewport.height - box.height - margin;
-  const clampX = (x: number) => clamp(x, margin, maxX);
-  const clampY = (y: number) => clamp(y, margin, maxY);
+  const needed = (options.needed ?? []).map((rect) => grown(rect, avoid));
+  const controls = options.controls ?? [];
+  const maxX = Math.max(margin, viewport.width - box.width - margin);
+  const maxY = Math.max(margin, viewport.height - box.height - margin);
 
-  const corners: Placed[] = [
-    { x: clampX(maxX), y: clampY(maxY), side: 'corner' },
-    { x: clampX(margin), y: clampY(maxY), side: 'corner' },
-    { x: clampX(maxX), y: clampY(margin), side: 'corner' },
-    { x: clampX(margin), y: clampY(margin), side: 'corner' },
-  ];
+  const t = target === null || preference === 'center' ? null : grown(target, avoid);
+  // Talking, not pointing: bottom-right on a computer, bottom-centre on a phone.
+  const home = { x: viewport.width < 640 ? clamp((viewport.width - box.width) / 2, margin, maxX) : maxX, y: maxY };
 
-  if (target === null || preference === 'center') {
-    // Talking, not pointing: bottom-right on a computer, bottom-centre on a phone.
-    const phone = viewport.width < 640;
-    return { x: phone ? clampX((viewport.width - box.width) / 2) : corners[0].x, y: corners[0].y, side: 'corner' };
-  }
-
-  const t: Rect = {
-    x: target.x - avoid,
-    y: target.y - avoid,
-    width: target.width + 2 * avoid,
-    height: target.height + 2 * avoid,
+  const xs = new Set([margin, maxX, home.x]);
+  const ys = new Set([margin, maxY]);
+  const beside = (rect: Rect, space: number) => {
+    xs.add(rect.x - space - box.width).add(rect.x + rect.width + space);
+    ys.add(rect.y - space - box.height).add(rect.y + rect.height + space);
   };
-  const centreX = t.x + t.width / 2;
-  const centreY = t.y + t.height / 2;
+  if (t) {
+    beside(t, gap);
+    xs.add(t.x).add(t.x + t.width - box.width).add(t.x + t.width / 2 - box.width / 2);
+    ys.add(t.y).add(t.y + t.height - box.height).add(t.y + t.height / 2 - box.height / 2);
+  }
+  for (const rect of [...needed, ...controls]) beside(rect, gap / 2);
 
-  const candidate = (side: Side): Placed & { fits: boolean } => {
-    switch (side) {
-      case 'bottom': {
-        const y = t.y + t.height + gap;
-        return { x: clampX(centreX - box.width / 2), y, side, fits: y + box.height <= viewport.height - margin };
-      }
-      case 'top': {
-        const y = t.y - gap - box.height;
-        return { x: clampX(centreX - box.width / 2), y, side, fits: y >= margin };
-      }
-      case 'right': {
-        const x = t.x + t.width + gap;
-        return { x, y: clampY(centreY - box.height / 2), side, fits: x + box.width <= viewport.width - margin };
-      }
-      case 'left': {
-        const x = t.x - gap - box.width;
-        return { x, y: clampY(centreY - box.height / 2), side, fits: x >= margin };
+  let best: Placed = { ...home, side: 'corner' };
+  let least = Infinity;
+  for (const wantedX of xs)
+    for (const wantedY of ys) {
+      const x = clamp(wantedX, margin, maxX);
+      const y = clamp(wantedY, margin, maxY);
+      const rect = { x, y, width: box.width, height: box.height };
+      const side = t ? sideOf(rect, t) : 'corner';
+      let cost = hiding(rect, needed, 20_000) + hiding(rect, controls, 400) + hiding(rect, options.words ?? [], 60);
+      if (t) {
+        const hidden = overlapArea(rect, t);
+        if (hidden > 0) cost += 1_000_000 + hidden;
+        cost += distance(rect, t) + 0.1 * Math.hypot(x + box.width / 2 - (t.x + t.width / 2), y + box.height / 2 - (t.y + t.height / 2));
+        // All the same otherwise: where the page has more room.
+        if (side !== 'corner') cost -= 0.02 * beyond(viewport, t, side);
+        if (preference !== 'auto' && preference !== 'center' && side !== preference) cost += 300;
+      } else cost += 0.2 * Math.hypot(x - home.x, y - home.y);
+      if (cost < least) {
+        least = cost;
+        best = { x, y, side };
       }
     }
-  };
-
-  // Free space beyond each side, minus what the box needs there.
-  const room: Record<Side, number> = {
-    bottom: viewport.height - (t.y + t.height) - box.height,
-    top: t.y - box.height,
-    right: viewport.width - (t.x + t.width) - box.width,
-    left: t.x - box.width,
-  };
-  const order = [...SIDES].sort((a, b) => room[b] - room[a]);
-  if (preference !== 'auto') order.sort((a, b) => Number(b === preference) - Number(a === preference));
-
-  for (const side of order) {
-    const placed = candidate(side);
-    const rect = { x: placed.x, y: placed.y, width: box.width, height: box.height };
-    if (placed.fits && overlapArea(rect, t) === 0) return { x: placed.x, y: placed.y, side };
-  }
-
-  let best = corners[0];
-  let bestOverlap = Infinity;
-  for (const corner of corners) {
-    const overlap = overlapArea({ x: corner.x, y: corner.y, width: box.width, height: box.height }, t);
-    if (overlap < bestOverlap) {
-      best = corner;
-      bestOverlap = overlap;
-    }
-  }
   return best;
 }
 

@@ -1,13 +1,16 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
+import type { MouseEvent, RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { createTutorial } from '@theclearsky/easy-tutorial-builder';
 import type { Failure, Mood, Outcome, TutorialController } from '@theclearsky/easy-tutorial-builder';
 import { useTutorialView } from '@theclearsky/easy-tutorial-builder/react';
 import { parseTutorial } from '@theclearsky/easy-tutorial-builder/schema';
 import { Pop } from '../guide/Pop';
+import { Button, Icon, Kicker } from '../ui';
 import type { TutorialId } from './catalog';
-import { revealPlayerControls } from './dom';
-import { observeApp, tutorialKit } from './kit';
+import { any, isShown, rectOf, rectsOnPage, revealPlayerControls, shown } from './dom';
+import type { Rect } from './dom';
+import { isPlainTarget, observeApp, plainTargets, tutorialKit } from './kit';
 import { inline, plainText } from './markup';
 import { tutorialProgress } from './progress';
 import { SCRIPTS } from './scripts';
@@ -18,10 +21,14 @@ import { SCRIPTS } from './scripts';
  * scripts and Pop are not in the app's main chunk.
  *
  * Where it renders: normally over the page (document.body). A modal
- * `<dialog>` (the room dialog) and a fullscreen player sit in the browser's
- * top layer, above everything else and making the rest inert — so Pop moves
+ * `<dialog>` (the folder library asks in one) and a fullscreen player sit in
+ * the browser's top layer, above everything else and making the rest inert — so Pop moves
  * INTO them while they are open, and draws its own ring there (the
  * library's spotlight stays below the top layer).
+ *
+ * The keyboard: Esc asks whether to stop, and a second Esc goes on; F6 goes
+ * from the bubble to what it points at, and back. (The room's card keeps the
+ * Tab key to itself while it is open, so Tab alone would not get there.)
  */
 
 type TutorialOverlayProps = {
@@ -30,11 +37,8 @@ type TutorialOverlayProps = {
   onFinish(outcome: Outcome | 'error'): void;
 };
 
-const RING = '#f2c14e';
-const BUTTON =
-  'cursor-pointer rounded px-2.5 py-1 text-[12px] text-primary-white hover:bg-secondary-dark-gray focus-visible:outline-2 focus-visible:outline-[#f2c14e] pointer-coarse:px-3 pointer-coarse:py-2 pointer-coarse:text-[14px]';
-const PRIMARY =
-  'cursor-pointer rounded bg-[#e23b3b] px-3 py-1 text-[12px] font-semibold text-white hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white pointer-coarse:px-4 pointer-coarse:py-2 pointer-coarse:text-[14px]';
+/** The gold of the app's own accents (the spotlight is drawn by the library, which takes a colour only). */
+const RING = '#e3c46f';
 
 /** The top-layer element Pop must live in, if any. */
 function topLayerHost(): HTMLElement {
@@ -68,6 +72,72 @@ function useTopLayerHost(active: boolean): HTMLElement {
   return host;
 }
 
+const inGuide = (node: Element | null) => node?.closest('[data-pop-guide]') != null;
+
+const FOCUSABLE = 'button:not([disabled]), a[href], input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])';
+
+function focusOn(element: HTMLElement | null): boolean {
+  const to = element?.matches(FOCUSABLE) ? element : element?.querySelector<HTMLElement>(FOCUSABLE);
+  to?.focus({ preventScroll: true });
+  return to != null;
+}
+
+/** Whether the last thing the visitor used was the keyboard. */
+function useKeyboardInUse(): { ref: RefObject<boolean>; on: boolean } {
+  const ref = useRef(false);
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    const set = (value: boolean) => () => {
+      ref.current = value;
+      setOn(value);
+    };
+    const [keys, pointer] = [set(true), set(false)];
+    document.addEventListener('keydown', keys, true);
+    document.addEventListener('pointerdown', pointer, true);
+    return () => {
+      document.removeEventListener('keydown', keys, true);
+      document.removeEventListener('pointerdown', pointer, true);
+    };
+  }, []);
+  return { ref, on };
+}
+
+type Around = { controls: readonly Rect[]; words: readonly Rect[] };
+
+/** What else is on the page, looked up a few times a second while Pop is there. */
+function useAround(active: boolean): Around {
+  const [around, setAround] = useState<Around>({ controls: [], words: [] });
+  useEffect(() => {
+    if (!active) return;
+    const look = () => {
+      const next = { controls: rectsOnPage('pressable'), words: rectsOnPage('printed') };
+      setAround((now) => (JSON.stringify(now) === JSON.stringify(next) ? now : next));
+    };
+    look();
+    const timer = window.setInterval(look, 300);
+    return () => window.clearInterval(timer);
+  }, [active]);
+  return around;
+}
+
+/** Some of it is outside the window, or scrolled out of the page or card it stands on. */
+function isCut(element: HTMLElement): boolean {
+  const rect = element.getBoundingClientRect();
+  let [top, bottom] = [0, window.innerHeight];
+  for (let parent = element.parentElement; parent && parent !== document.body; parent = parent.parentElement) {
+    if (!/auto|scroll/.test(getComputedStyle(parent).overflowY)) continue;
+    const frame = parent.getBoundingClientRect();
+    top = Math.max(top, frame.top);
+    bottom = Math.min(bottom, frame.bottom);
+  }
+  return rect.top < top - 1 || rect.bottom > bottom + 1;
+}
+
+/** The element a step points at, now. */
+function targetElement(name: string | null): HTMLElement | null {
+  return isPlainTarget(name) ? plainTargets[name]() : null;
+}
+
 export default function TutorialOverlay({ tutorialId, onFinish }: TutorialOverlayProps) {
   const [controller, setController] = useState<TutorialController | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
@@ -75,6 +145,8 @@ export default function TutorialOverlay({ tutorialId, onFinish }: TutorialOverla
   const onFinishRef = useRef(onFinish);
   onFinishRef.current = onFinish;
   const primaryRef = useRef<HTMLButtonElement>(null);
+  const speechId = useId();
+  const keyboard = useKeyboardInUse();
 
   useEffect(() => {
     // The same validation a script from outside the app would get.
@@ -96,145 +168,223 @@ export default function TutorialOverlay({ tutorialId, onFinish }: TutorialOverla
       console.warn('[tutorials]', reported);
       setFailure(reported);
     });
-    next.on('finish', (outcome) => onFinishRef.current(outcome));
+    next.on('finish', (outcome) => {
+      // The bubble goes, and the keyboard with it: back to where tutorials are found.
+      const active = document.activeElement;
+      if (keyboard.ref.current && (active === document.body || inGuide(active))) focusOn(shown('help') ?? shown('more'));
+      onFinishRef.current(outcome);
+    });
     setController(next);
     next.start();
     return () => {
       next.destroy();
       stopObserving();
     };
-  }, [tutorialId]);
+  }, [tutorialId, keyboard.ref]);
 
   const view = useTutorialView(controller);
   const running = view?.status === 'running' && controller !== null && view.step !== null;
   const host = useTopLayerHost(running);
+  const around = useAround(running);
   const stepId = view?.step?.id ?? null;
   const stepType = view?.step?.type ?? null;
   const targetName = view?.step?.type === 'point' ? view.step.target.name : null;
+  const canNext = view?.canNext ?? false;
+  const found = view !== null && view.target !== null;
 
   useEffect(() => setConfirmSkip(false), [stepId]);
 
-  // Talking steps: move focus to the main button (keyboard users continue
-  // with Enter). Pointing steps leave focus where the user is working.
+  // Talking: the keyboard goes to the main button (Enter goes on). Pointing:
+  // it stays where the visitor is working, unless it was on a button of the
+  // bubble that is gone now.
   useEffect(() => {
     if (stepType === 'say' || stepType === 'end' || stepType === 'choice') primaryRef.current?.focus({ preventScroll: true });
+    else if (stepType === 'point' && keyboard.ref.current && document.activeElement === document.body) {
+      if (!canNext || !primaryRef.current) focusOn(targetElement(targetName));
+      else primaryRef.current.focus({ preventScroll: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once for every step
   }, [stepId, stepType]);
+
+  // What a step points at may lie further down its page.
+  useEffect(() => {
+    const element = found ? targetElement(targetName) : null;
+    if (!element || !isCut(element)) return;
+    // To the middle, or to the foot of the page if that leaves Pop no room beside it on a small screen.
+    const beside = (window.innerHeight - element.offsetHeight) / 2;
+    const pop = document.querySelector<HTMLElement>('[data-pop-guide]')?.offsetHeight ?? 0;
+    element.scrollIntoView({ block: element.offsetHeight > window.innerHeight / 2 ? 'start' : beside < pop + 48 ? 'end' : 'center' });
+  }, [stepId, targetName, found]);
 
   // The player hides its controls while playing; keep them up while a step
   // points at one of them (presentational only).
+  const inBar = targetName?.startsWith('player.') || targetName?.startsWith('share.');
   useEffect(() => {
-    if (!targetName?.startsWith('player.')) return;
+    if (!inBar) return;
     revealPlayerControls();
     const timer = window.setInterval(revealPlayerControls, 1500);
     return () => window.clearInterval(timer);
-  }, [targetName]);
+  }, [inBar]);
+
+  // Keys, wherever the keyboard is. (What lies over the page takes its own Esc first.)
+  useEffect(() => {
+    if (!running) return;
+    const keys = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing) return;
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setConfirmSkip((asking) => !asking);
+      } else if (event.key === 'F6') {
+        event.preventDefault();
+        const bubble = document.querySelector<HTMLElement>('[data-pop-guide] [role="dialog"]');
+        if (!inGuide(document.activeElement)) (primaryRef.current ?? bubble?.querySelector<HTMLElement>('button'))?.focus({ preventScroll: true });
+        else if (!focusOn(targetElement(targetName))) focusOn(shown('help') ?? shown('more'));
+      }
+    };
+    document.addEventListener('keydown', keys);
+    return () => document.removeEventListener('keydown', keys);
+  }, [running, targetName]);
+
+  // A file dropped on the dimmer, or on Pop, was meant for the page under it.
+  useEffect(() => {
+    if (!running) return;
+    const kinds = ['dragenter', 'dragover', 'dragleave', 'drop'] as const;
+    const pass = (event: DragEvent) => {
+      const page = any('stage');
+      if (!page || !(event.target instanceof Element) || !event.target.closest('[data-easy-tutorial], [data-pop-guide]')) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const { clientX, clientY, dataTransfer } = event;
+      page.dispatchEvent(new DragEvent(event.type, { bubbles: true, cancelable: true, clientX, clientY, dataTransfer }));
+    };
+    for (const kind of kinds) document.addEventListener(kind, pass, true);
+    return () => {
+      for (const kind of kinds) document.removeEventListener(kind, pass, true);
+    };
+  }, [running]);
+
+  // A step may end between pressing a button of the bubble and letting go of
+  // it (a press outside a menu closes the menu): that press was not for the
+  // step that came after.
+  const pressedIn = useRef<string | null>(null);
+  const onPress = (act: () => void) => (event: MouseEvent) => {
+    const meant = event.detail === 0 || pressedIn.current === null || pressedIn.current === stepId;
+    pressedIn.current = null;
+    if (meant) act();
+  };
+
+  // Said once it is there to be heard: a region that appears with its words in it is not read out.
+  const [spoken, setSpoken] = useState('');
+  const speaking = view ? (view.hint ?? view.lines) : [];
+  const lost = failure?.reason === 'target_not_found' && failure.stepId === stepId && (view?.waitingForTarget ?? false);
+  const speech = plainText(speaking) + (lost ? ' It is not on the screen right now.' : '');
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSpoken(speech), 60);
+    return () => window.clearTimeout(timer);
+  }, [speech]);
 
   if (!running || !view || !view.step || !controller) return null;
 
-  const speaking = view.hint ?? view.lines;
-  const lost = failure?.reason === 'target_not_found' && failure.stepId === view.step.id && view.waitingForTarget;
   let mood: Mood = speaking[0]?.mood ?? (view.step.type === 'point' ? 'pointing' : 'neutral');
   if (view.hint) mood = view.hint[0]?.mood ?? 'thinking';
   if (lost) mood = 'thinking';
   if (confirmSkip) mood = 'concerned';
-  const stepNumber = Math.max(1, view.stepIndex + 1);
-  const speech = plainText(speaking);
-  const ownRing = host !== document.body && view.target !== null;
+  const opens = view.step.type === 'point' && (view.step.assist?.name.startsWith('open') ?? false);
+
+  // A dialog over everything: what the step points at may lie under it.
+  const modal = host !== document.body;
+  const within = !modal || (host.contains(targetElement(targetName)) && view.target !== null);
+  const target = within ? view.target : null;
+  const needed = modal && !within ? [...host.children].filter((child) => isShown(child) && !child.matches('[data-pop-guide]')).map(rectOf) : view.allow;
 
   const bubble = (
     <div
-      className='flex flex-col gap-2'
+      className='contents'
+      data-step={view.step.id}
+      onPointerDownCapture={() => {
+        pressedIn.current = stepId;
+      }}
       onKeyDown={(event) => {
-        // Keys pressed in the bubble are for the bubble — not the player's
-        // Space / arrow shortcuts underneath.
+        // Keys pressed in the bubble are for the bubble, not for the player's
+        // shortcuts underneath. (Esc and F6 are taken above.)
+        if (event.key === 'Escape' || event.key === 'F6') return;
         event.stopPropagation();
-        if (event.key === 'Escape') setConfirmSkip(true);
+        event.nativeEvent.stopPropagation();
       }}
     >
-      <div className='flex items-center gap-2'>
-        <span className='text-[11px] font-semibold tracking-wide text-[#f2c14e] uppercase'>🍿 Pop</span>
-        <span className='mr-auto min-w-0 truncate text-[11px] text-primary-light-gray'>
-          {view.tutorial.title} · {stepNumber}/{view.stepCount}
-        </span>
-        <button
-          type='button'
-          aria-label='Skip tutorial'
-          title='Skip tutorial (Esc)'
-          className='cursor-pointer rounded px-1.5 text-primary-light-gray hover:bg-secondary-dark-gray hover:text-primary-white focus-visible:outline-2 focus-visible:outline-[#f2c14e] pointer-coarse:px-2.5 pointer-coarse:py-1'
-          onClick={() => setConfirmSkip(true)}
-        >
-          ✕
+      <div className='wt-guide-h'>
+        <Kicker tone='dark'>
+          {view.tutorial.title}
+        </Kicker>
+        <Kicker tone='dark' as='span'>
+          {Math.max(1, view.stepIndex + 1)}/{view.stepCount}
+        </Kicker>
+        <button type='button' className='wt-guide-x' aria-label='Stop the tutorial' title='Stop the tutorial (Esc)' onClick={onPress(() => setConfirmSkip(true))}>
+          <Icon name='close' size={14} />
         </button>
       </div>
-      <div aria-live='polite' aria-atomic='true' className='sr-only'>
-        {speech}
-        {lost ? ' I can’t find it on screen.' : ''}
+      <div aria-live='polite' aria-atomic='true' className='wt-sr'>
+        {spoken}
       </div>
-      <div aria-hidden='true' className='flex flex-col gap-1'>
+      <div id={speechId} className='wt-guide-say'>
         {view.lines.map((line, index) => (
           <p key={index}>{inline(line.say)}</p>
         ))}
       </div>
       {view.hint && (
-        <div aria-hidden='true' className='rounded-md bg-secondary-black/70 px-2 py-1.5 text-[12px] pointer-coarse:text-[14px]'>
+        <div className='wt-guide-say wt-guide-hint'>
           {view.hint.map((line, index) => (
-            <p key={index}>💡 {inline(line.say)}</p>
+            <p key={index}>{inline(line.say)}</p>
           ))}
         </div>
       )}
-      {lost && (
-        <p aria-hidden='true' className='text-[12px] text-primary-light-gray pointer-coarse:text-[14px]'>
-          I can’t find it on screen. Use the button below, or skip this step.
-        </p>
+      {lost && <p className='wt-guide-soft'>It is not on the screen right now.</p>}
+      {keyboard.on && targetName !== null && !confirmSkip && (
+        <p className='wt-guide-soft'>{inline('[[F6]] goes from here to the page, and back.')}</p>
       )}
       {confirmSkip ? (
-        <div className='flex flex-wrap items-center justify-end gap-1.5'>
-          <span className='mr-auto text-[12px] pointer-coarse:text-[14px]'>Stop this tutorial?</span>
-          <button type='button' className={BUTTON} onClick={() => setConfirmSkip(false)}>
+        <div className='wt-guide-acts'>
+          <span>Stop this tutorial?</span>
+          <Button variant='act-dark' onClick={onPress(() => setConfirmSkip(false))}>
             Keep going
-          </button>
-          <button type='button' className={PRIMARY} autoFocus onClick={() => controller.skip()}>
+          </Button>
+          <Button variant='gold' size='sm' autoFocus onClick={onPress(() => controller.skip())}>
             Stop
-          </button>
+          </Button>
         </div>
       ) : (
-        <div className='flex flex-wrap items-center justify-end gap-1.5'>
-          {view.waitingForAction && !view.canNext && !lost && (
-            <span className='mr-auto flex items-center gap-1.5 text-[11px] text-primary-light-gray pointer-coarse:text-[13px]'>
-              <span className='h-1.5 w-1.5 animate-pulse rounded-full bg-[#f2c14e] motion-reduce:animate-none' />
-              your turn…
-            </span>
-          )}
+        <div className='wt-guide-acts'>
+          {view.waitingForAction && !view.canNext && !view.waitingForTarget && <span className='wt-guide-soft'>Your turn</span>}
           {view.canPrev && (
-            <button type='button' className={BUTTON} onClick={() => controller.prev()}>
+            <Button variant='act-dark' onClick={onPress(() => controller.prev())}>
               Back
-            </button>
+            </Button>
           )}
-          {view.assist && (view.waitingForTarget || view.hint !== null || targetName?.startsWith('player.')) && (
-            <button type='button' className={BUTTON} onClick={() => void controller.runAssist()}>
+          {view.assist && (view.waitingForTarget || view.hint !== null || opens) && (
+            <Button variant='act-dark' onClick={onPress(() => void controller.runAssist())}>
               {view.assist.label ?? 'Show me'}
-            </button>
+            </Button>
           )}
           {lost && !view.canNext && (
-            <button type='button' className={BUTTON} onClick={() => controller.next()}>
+            <Button variant='act-dark' onClick={onPress(() => controller.next())}>
               Skip this step
-            </button>
+            </Button>
           )}
           {view.options.map((option, index) => (
-            <button
+            <Button
               key={option.label}
               ref={index === 0 ? primaryRef : undefined}
-              type='button'
-              className={index === 0 ? PRIMARY : BUTTON}
-              onClick={() => controller.choose(index)}
+              variant={index === 0 ? 'gold' : 'act-dark'}
+              size={index === 0 ? 'sm' : 'md'}
+              onClick={onPress(() => controller.choose(view.options.indexOf(option)))}
             >
               {option.label}
-            </button>
-          ))}
+            </Button>
+          )).reverse()}
           {view.canNext && (
-            <button ref={primaryRef} type='button' className={PRIMARY} onClick={() => controller.next()}>
+            <Button ref={primaryRef} variant='gold' size='sm' onClick={onPress(() => controller.next())}>
               {view.step.type === 'end' ? 'Done' : 'Next'}
-            </button>
+            </Button>
           )}
         </div>
       )}
@@ -243,26 +393,19 @@ export default function TutorialOverlay({ tutorialId, onFinish }: TutorialOverla
 
   return createPortal(
     <>
-      {ownRing && view.target && (
-        <div
-          aria-hidden='true'
-          className='pointer-events-none fixed z-[10001] rounded-lg border-2 shadow-[0_0_0_4px_rgba(242,193,78,0.25)]'
-          style={{
-            left: view.target.x - 6,
-            top: view.target.y - 6,
-            width: view.target.width + 12,
-            height: view.target.height + 12,
-            borderColor: RING,
-          }}
-        />
+      {modal && target && (
+        <div aria-hidden='true' className='wt-guide-ring' style={{ left: target.x - 6, top: target.y - 6, width: target.width + 12, height: target.height + 12 }} />
       )}
       <Pop
         mood={mood}
         speechKey={`${view.step.id}:${view.hint ? 'hint' : ''}:${view.nudges}`}
         speechLength={speech.length}
-        target={view.target}
+        target={target}
         placement={view.placement}
+        needed={needed}
+        {...around}
         label={`Tutorial: ${view.tutorial.title}`}
+        describedBy={speechId}
       >
         {bubble}
       </Pop>

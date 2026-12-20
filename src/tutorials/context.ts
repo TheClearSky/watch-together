@@ -2,62 +2,59 @@ import { TUTORIAL_IDS } from './catalog';
 import type { TutorialId } from './catalog';
 
 /**
- * Which tutorials to offer FIRST, for where the user is ("a tutorial
- * button ... offering different tutorials based on the page you are on").
- * The app computes the context from its own state; this is a pure mapping.
+ * Which tutorials to offer FIRST, for where the visitor is. The app works out
+ * the context from its own state; this is a pure mapping.
  *
- *  page      in a room?  extra                    offered first
- *  welcome   no          no folder linked         What is it? · Open a video · Create · Join
- *  welcome   no          folder linked            Create · Join · What is it?
- *  welcome   yes         (owner)                  [Approve & who shares] · Watch a share · What is it?
- *  video     no                                   Player basics · Create · Join
- *  video     yes         may share                Share this tab · Player basics · [Approve…]
- *  video     yes         may not share            Player basics · Watch a share · [Approve…]
- *  share     —                                    Watch a share · Player basics
- *  empty     —                                    Open a video · What is it? · [Create · Join]
- *
- * `narrow` (phone layout) changes nothing here: every tutorial works on
- * phones, and the scripts branch on the layout themselves at run time.
+ *  where                                  offered first
+ *  start page                             What is it? · Create a room · Join · Open a film
+ *  start page, a folder is linked         Create a room · Join · Open a film · What is it?
+ *  at somebody's door                     Join · Watch what they show · What is it?
+ *  a room with no film on, mine           Create a room (its invitation) · Show a film · Your room
+ *  a room with no film on, not mine       Watch what they show · [Show a film] · What is it?
+ *  my film, in a room                     Show a film · [Your room] · Player
+ *  my film, in a room where I may not     Player · Watch what they show
+ *  somebody else's film                   Watch what they show · Player · [Your room]
+ *  my film, on my own                     Player · Create a room · Open a film
+ *  nothing (a film that is gone)          Open a film · What is it? · …
  */
 
 type TutorialContext = {
   readonly page: 'welcome' | 'video' | 'share' | 'empty';
+  /** On the way into somebody's room: invited, knocking, or turned away. */
+  readonly atDoor: boolean;
   readonly inRoom: boolean;
   readonly isOwner: boolean;
   readonly canShare: boolean;
   readonly hasFolder: boolean;
-  readonly narrow: boolean;
 };
 
 type TutorialChoice = {
   /** For this page, most relevant first. */
   readonly forThisPage: TutorialId[];
-  /** Every tutorial, in catalogue order (the menu shows the ones not
-   *  already listed above under "All tutorials"). */
+  /** Every tutorial, in catalogue order (the Help page shows the ones not
+   *  already listed above under "All the others"). */
   readonly all: TutorialId[];
 };
 
-function forPage(ctx: TutorialContext): TutorialId[] {
-  const owner: TutorialId[] = ctx.inRoom && ctx.isOwner ? ['owner-controls'] : [];
-  const roomEntry: TutorialId[] = ctx.inRoom ? [] : ['create-room', 'join-room'];
-  switch (ctx.page) {
-    case 'welcome':
-      if (ctx.inRoom) return [...owner, 'watch-share', 'welcome-tour'];
-      return ctx.hasFolder ? [...roomEntry, 'welcome-tour'] : ['welcome-tour', 'open-video', ...roomEntry];
+function forPage({ page, atDoor, inRoom, isOwner, canShare, hasFolder }: TutorialContext): TutorialId[] {
+  const mine: TutorialId[] = inRoom && isOwner ? ['owner-controls'] : [];
+  switch (page) {
     case 'video':
-      if (!ctx.inRoom) return ['player-basics', ...roomEntry];
-      return ctx.canShare ? ['share-tab', 'player-basics', ...owner] : ['player-basics', 'watch-share', ...owner];
+      if (!inRoom) return ['player-basics', 'create-room', 'open-video'];
+      return canShare ? ['share-tab', ...mine, 'player-basics'] : ['player-basics', 'watch-share'];
     case 'share':
-      return ['watch-share', 'player-basics'];
+      return ['watch-share', 'player-basics', ...mine];
+    case 'welcome':
+      if (inRoom) return isOwner ? ['create-room', 'share-tab', 'owner-controls'] : ['watch-share', ...(canShare ? (['share-tab'] as const) : []), 'welcome-tour'];
+      if (atDoor) return ['join-room', 'watch-share', 'welcome-tour'];
+      return hasFolder ? ['create-room', 'join-room', 'open-video', 'welcome-tour'] : ['welcome-tour', 'create-room', 'join-room', 'open-video'];
     case 'empty':
-      return ['open-video', 'welcome-tour', ...roomEntry];
+      return inRoom ? ['open-video', 'watch-share', ...mine] : ['open-video', 'welcome-tour', 'create-room', 'join-room'];
   }
 }
 
-function tutorialsForContext(ctx: TutorialContext): TutorialChoice {
-  const seen = new Set<TutorialId>();
-  const forThisPage = forPage(ctx).filter((id) => (seen.has(id) ? false : (seen.add(id), true)));
-  return { forThisPage, all: [...TUTORIAL_IDS] };
+function tutorialsForContext(context: TutorialContext): TutorialChoice {
+  return { forThisPage: forPage(context), all: [...TUTORIAL_IDS] };
 }
 
 export { tutorialsForContext };
