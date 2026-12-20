@@ -100,10 +100,18 @@ const SEGMENT_CHILDREN = new Set([
 
 const UNKNOWN = -1;
 
-/** Sequential reader over a large source with a sliding window. */
+type Window = { start: number; bytes: Uint8Array };
+
+/** Windows asked for before they are needed. A browser hands a file over
+ *  through several queues: with two reads on their way 1.5 GB took 2.2 s
+ *  instead of 3.6, more of them gained nothing. */
+const READS_AHEAD = 2;
+
+/** Sequential reader over a large source: one window in hand, the next ones
+ *  already being read. */
 class Cursor {
-  private window: Uint8Array = new Uint8Array(0);
-  private windowStart = 0;
+  private window: Window = { start: 0, bytes: new Uint8Array(0) };
+  private ahead: { start: number; read: Promise<Window> }[] = [];
   position = 0;
 
   constructor(
@@ -115,22 +123,57 @@ class Cursor {
     return this.source.size;
   }
 
-  /** Make bytes [position, position + n) available; false at end of file. */
-  private async ensure(n: number): Promise<boolean> {
-    const start = this.position - this.windowStart;
-    if (start >= 0 && start + n <= this.window.length) return true;
-    if (this.position + n > this.source.size) return false;
+  private read(start: number, length: number): Promise<Window> {
+    return this.source.read(start, length).then((bytes) => ({ start, bytes }));
+  }
+
+  /** Move on to the window that begins at `start` and has at least `n`
+   *  bytes, and have the ones after it read meanwhile. */
+  private async advance(start: number, n: number): Promise<void> {
+    while (this.ahead.length > 0 && this.ahead[0].start !== start) this.ahead.shift();
+    if (n > this.windowBytes) this.ahead = [];
     const length = Math.max(n, this.windowBytes);
-    this.window = await this.source.read(this.position, length);
-    this.windowStart = this.position;
-    return this.window.length >= n;
+    const wanted = this.ahead.shift()?.read ?? this.read(start, length);
+    let next = this.ahead.length > 0 ? this.ahead[this.ahead.length - 1].start + this.windowBytes : start + length;
+    for (; this.ahead.length < READS_AHEAD - 1 && next < this.source.size; next += this.windowBytes) this.readAhead(next);
+    this.window = await wanted;
+    if (next < this.source.size) this.readAhead(next);
+  }
+
+  private readAhead(start: number) {
+    const read = this.read(start, this.windowBytes);
+    read.catch(() => {}); // told when it is needed, if it ever is
+    this.ahead.push({ start, read });
   }
 
   async bytes(n: number): Promise<Uint8Array | null> {
-    if (!(await this.ensure(n))) return null;
-    const start = this.position - this.windowStart;
+    const from = this.position;
+    if (from + n > this.source.size) return null;
+    const { start, bytes } = this.window;
+    const end = start + bytes.length;
+    if (from >= start && from + n <= end) {
+      this.position += n;
+      return bytes.subarray(from - start, from - start + n);
+    }
+    if (from >= start && from < end && n <= this.windowBytes) {
+      // It lies across the end of this window: the rest begins the next one.
+      const head = bytes.subarray(from - start);
+      await this.advance(end, 0);
+      const tail = this.window.bytes.subarray(0, n - head.length);
+      if (tail.length < n - head.length) return null;
+      const whole = new Uint8Array(n);
+      whole.set(head);
+      whole.set(tail, head.length);
+      this.position += n;
+      return whole;
+    }
+    // In the next window, or (a large element was passed over) further on.
+    const next = this.ahead.find((window) => from >= window.start && from + n <= window.start + this.windowBytes);
+    await this.advance(next?.start ?? from, n);
+    const at = from - this.window.start;
+    if (this.window.bytes.length < at + n) return null;
     this.position += n;
-    return this.window.subarray(start, start + n);
+    return this.window.bytes.subarray(at, at + n);
   }
 
   /** A vint. `keepMarker` for element IDs; sizes drop the marker and map

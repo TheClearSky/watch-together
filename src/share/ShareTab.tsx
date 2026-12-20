@@ -12,6 +12,7 @@ import type { LocalCopy } from './findLocalCopy';
 import { findLocalCopy, matchesShare } from './findLocalCopy';
 import { useLocalSync } from './localSync';
 import { NightSlip } from './NightSlip';
+import { keepOwnCopy, ownCopyOf } from './ownCopy';
 import { Position, PositionCard } from './PositionCard';
 import { retryLink } from './retryLink';
 import type { ShareController, ShareView } from './shareController';
@@ -28,8 +29,9 @@ import './share.css';
  *  - MY OWN COPY: I play my own identical file, kept in time (localSync).
  *
  * When my library or opened files hold the same file (same size and sampled
- * hash), that is SAID; it never switches on its own. I can also pick a file
- * by hand; a different one is refused, with the reason.
+ * hash), that is SAID; it never switches on its own, but for one case: I was
+ * watching my copy of this very film before the page was loaded again. I can
+ * also pick a file by hand; a different one is refused, with the reason.
  *
  * While there is no picture, a card says where the film is by the sharer's
  * clock, which needs no stream.
@@ -85,7 +87,9 @@ function ShareTab(props: ShareTabProps) {
   const [mode, setMode] = useState<'stream' | 'local' | null>(null);
   /** My file, and the fingerprint it was found to have. */
   const [mine, setMine] = useState<{ file: File; key: string } | null>(null);
-  const [found, setFound] = useState<LocalCopy | null>(null);
+  const [copy, setCopy] = useState<{ copy: LocalCopy; key: string } | null>(null);
+  /** The film I was watching from my own file before the page was loaded again. */
+  const before = useRef(useState(() => ownCopyOf(shareId))[0]);
   /** The offer to play my own copy was declined. */
   const [declined, setDeclined] = useState(false);
   const [note, setNote] = useState<ShareNote | null>(null);
@@ -132,21 +136,43 @@ function ShareTab(props: ShareTabProps) {
   // Look for my own copy once the fingerprint is known, again when they move
   // to another film, and when there are other files to look in.
   const fingerprintKey = keyOf(view);
+  const found = copy !== null && copy.key === fingerprintKey ? copy.copy : null;
+  useEffect(() => setDeclined(false), [fingerprintKey]);
   useEffect(() => {
-    setFound(null);
-    setDeclined(false);
-  }, [fingerprintKey]);
-  useEffect(() => {
-    if (!view?.fingerprint) return;
+    if (!view?.fingerprint || fingerprintKey === null) return;
     let cancelled = false;
     void findLocalCopy(view.fingerprint, { openedFiles: props.openedFiles, library: props.library }).then((copy) => {
-      if (!cancelled) setFound(copy);
+      if (!cancelled) setCopy(copy && { copy, key: fingerprintKey });
     });
     return () => {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the fingerprint
   }, [fingerprintKey, props.filesKey]);
+
+  // My copy, as before the reload: once, and only if it is this film and can
+  // be read without asking. `stream` by then is only what came first.
+  useEffect(() => {
+    if (over || fingerprintKey === null || before.current === null) return;
+    if (before.current === fingerprintKey && !found) return; // not found yet
+    const same = before.current === fingerprintKey;
+    before.current = null; // another film: that is a new choice
+    if (!found || !same || mode === 'local') return;
+    setMine({ file: found.file, key: fingerprintKey });
+    setMode('local');
+  }, [found, fingerprintKey, mode, over]);
+  useEffect(() => {
+    if (mode === 'local' && mine) keepOwnCopy(shareId, mine.key);
+  }, [mode, mine, shareId]);
+  /** I chose their stream: that holds after a reload too. */
+  const chooseStream = () => {
+    before.current = null;
+    keepOwnCopy(shareId, null);
+  };
+  const reconnect = () => {
+    chooseStream();
+    shares.reconnectStream(shareId);
+  };
 
   // They moved on to another film: say so; my copy is the wrong one now.
   const title = view?.title ?? null;
@@ -159,8 +185,9 @@ function ShareTab(props: ShareTabProps) {
   useEffect(() => {
     if (mode !== 'local' || !mine || fingerprintKey === null || mine.key === fingerprintKey) return;
     setMine(null);
+    keepOwnCopy(shareId, null);
     setMode(canStream ? 'stream' : null);
-  }, [fingerprintKey, mine, mode, canStream]);
+  }, [fingerprintKey, mine, mode, canStream, shareId]);
   useEffect(() => {
     if (note?.kind !== 'switched') return;
     const timer = window.setTimeout(() => setNote(null), SWITCHED_MS);
@@ -287,8 +314,12 @@ function ShareTab(props: ShareTabProps) {
       // From my own copy the way back is always open: it leads to the wait.
       streamOff={!canStream && (mode !== 'local' || !view.streamable)}
       streamNote={stream !== null && mode !== 'local' ? null : !view.streamable ? 'not from their browser' : mode === 'local' && canStream ? null : lost ? 'lost' : 'trying'}
-      onReconnect={mode === 'stream' && stream ? () => shares.reconnectStream(shareId) : null}
-      onStream={() => (mode === 'stream' ? shares.reconnectStream(shareId) : setMode(canStream ? 'stream' : null))}
+      onReconnect={mode === 'stream' && stream ? reconnect : null}
+      onStream={() => {
+        if (mode === 'stream') return reconnect();
+        chooseStream();
+        setMode(canStream ? 'stream' : null);
+      }}
       onCopy={() => mode !== 'local' && playMine()}
     />
   );
@@ -384,7 +415,15 @@ function ShareTab(props: ShareTabProps) {
                 <Button variant='act-dark' data-wt='use-copy' className='wt-waiting-act' onClick={playMine}>
                   Use my copy
                 </Button>
-                <Button variant='act-dark' data-wt='keep-streaming' className='wt-waiting-act' onClick={() => setDeclined(true)}>
+                <Button
+                  variant='act-dark'
+                  data-wt='keep-streaming'
+                  className='wt-waiting-act'
+                  onClick={() => {
+                    chooseStream();
+                    setDeclined(true);
+                  }}
+                >
                   Keep streaming
                 </Button>
               </NightSlip>
