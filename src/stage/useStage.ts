@@ -18,16 +18,25 @@ type StageInput = {
   company: boolean;
 };
 
-/** Heights in px. A finger's strip and bar are taller; the band has the room already. */
-const sizesFor = (coarse: boolean) => ({ strip: coarse ? 44 : 40, band: 112, bar: coarse ? 62 : 56 });
+/** The row of pages at the foot of a phone held upright, under the band and the strip. In px. */
+const NAV_PX = 50;
+
+/** Heights in px. A finger's strip and bar are taller; the band has the room already. On a phone the band's tabs
+ *  are in a row of their own, which the strip and the band stand on. */
+const sizesFor = ({ coarse, nav, keyboard }: { coarse: boolean; nav: boolean; keyboard: boolean }) => {
+  const bar = coarse ? 62 : 56;
+  // (Typing, the film and the lines need that row's room more.)
+  if (nav) return { strip: 48 + (keyboard ? 0 : NAV_PX), band: 74 + NAV_PX, bar };
+  return { strip: coarse ? 44 : 40, band: 112, bar };
+};
 
 /** The strip throws a shadow on the film's foot: subtitles stand clear of it. */
 const STRIP_SHADOW = 16;
 
-/** A phone held upright: tall enough for a film, its bar and some messages. */
-const UPRIGHT = '(max-width: 767px) and (max-aspect-ratio: 3/4) and (min-height: 540px)';
-/** ... and taller still: the band fits under all that, and stays. */
-const TALL = '(min-height: 640px)';
+/** A phone held upright. */
+const PHONE = '(max-width: 767px) and (max-aspect-ratio: 3/4)';
+/** ... and tall enough for a film, its bar and some messages. */
+const UPRIGHT = `${PHONE} and (min-height: 540px)`;
 
 /** Something is in fullscreen. */
 function useFullscreen(): boolean {
@@ -44,18 +53,24 @@ function useFullscreen(): boolean {
 /** The stage's moving parts: the fold, what is open over the film, and who has the keyboard. */
 function useStage({ filmKey, band, company }: StageInput) {
   const coarse = useMediaQuery('(pointer: coarse)');
-  const chatOnStrip = useMediaQuery('(min-width: 480px)');
+  const wideStrip = useMediaQuery('(min-width: 480px)');
   const { typing, keyboard } = useKeyboard('.wt-chat');
   const upright = useSteadyQuery(UPRIGHT, typing);
-  const tall = useSteadyQuery(TALL, typing);
+  const phone = useSteadyQuery(PHONE, typing);
   const fullscreen = useFullscreen();
+  /** A phone's row of pages: WATCH, ROOM, INVITE, MORE. */
+  const nav = phone && !fullscreen && band;
   /** The chat lies under the film, and the player's bar between them: nothing there comes and goes. */
   const chatUnder = upright && !fullscreen && company && band && filmKey !== null;
-  const sizes = sizesFor(coarse);
+  const sizes = sizesFor({ coarse, nav: phone && !fullscreen, keyboard: keyboard !== 'down' });
 
   const [sheet, setSheet] = useState<SheetTab | null>(null);
+  /** People was turned to inside the room's card; on a phone it is a page of its own otherwise. */
+  const [inCard, setInCard] = useState(false);
   const [tour, setTour] = useState(false);
   const open = useSyncExternalStore(popovers.subscribe, popovers.current, () => null);
+  /** What lies over the stage of a phone, above the band. Turned on its side the same is a sheet, or a popover. */
+  const leaf: Leaf | null = !nav ? null : sheet !== null ? (sheet === 'people' && !inCard ? 'room' : null) : open === POPOVER.invite ? 'invite' : null;
 
   // The player on screen says when its controls show. Until it has spoken
   // (another film just came on, or a share with no picture yet) they are up.
@@ -77,13 +92,15 @@ function useStage({ filmKey, band, company }: StageInput) {
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
   const [focused, setFocused] = useState(false);
+  const onBand = open === POPOVER.title || open === POPOVER.invite;
   const input = {
     film: band && filmKey !== null,
-    chrome: chatUnder ? tall : chromeVisible,
+    // (Under the film the bar never goes, so it says nothing about the band: a tap does.)
+    chrome: !chatUnder && chromeVisible,
     awake,
     focused,
-    popover: sheet !== null ? 'other' : open === null ? 'none' : open === POPOVER.chat ? 'chat' : 'other',
-    chatOnStrip,
+    popover: sheet !== null ? 'other' : open === null || (chatUnder && !onBand) ? 'none' : open === POPOVER.chat ? 'chat' : 'other',
+    chatOnStrip: nav || wideStrip,
     tour,
   } as const;
   // What a phone's keyboard leaves of the page is for the film and the chat.
@@ -91,11 +108,21 @@ function useStage({ filmKey, band, company }: StageInput) {
 
   // Opening a sheet closes whatever popover was up; a popover whose button is
   // gone with the band closes too.
-  const openSheet = useCallback((tab: SheetTab) => {
+  const openSheet = useCallback((tab: SheetTab, card = false) => {
     popovers.close();
     setSheet(tab);
+    setInCard(card);
   }, []);
   const closeSheet = useCallback(() => setSheet(null), []);
+  /** WATCH: whatever lies over the stage goes. */
+  const toStage = useCallback(() => {
+    popovers.close();
+    setSheet(null);
+  }, []);
+  const openInvite = useCallback(() => {
+    setSheet(null);
+    popovers.open(POPOVER.invite);
+  }, []);
   useEffect(() => () => popovers.close(), [band]);
 
   // The phone is turned: the chat goes along, from under the film to its popover if it was being written in.
@@ -149,11 +176,14 @@ function useStage({ filmKey, band, company }: StageInput) {
     },
   };
 
+  const unfold = () => wake(UNFOLD_MS);
   return {
     sizes,
     folded,
     chatUnder,
     keyboard,
+    nav,
+    leaf,
     keepChrome: chatUnder || holdsBand(input),
     /** From the player's foot, which stands on the strip (on its bar, with the chat under the film). */
     subtitleLift: chatUnder ? 0 : folded ? STRIP_SHADOW : sizes.band - sizes.strip + sizes.bar,
@@ -161,9 +191,14 @@ function useStage({ filmKey, band, company }: StageInput) {
     sheet,
     openSheet,
     closeSheet,
-    unfold: () => wake(UNFOLD_MS),
+    toStage,
+    openInvite,
+    unfold,
+    /** A tap on a film that has its bar under it, always up: the band comes, or goes. */
+    onFilmTap: chatUnder ? () => (folded ? unfold() : rest()) : undefined,
     wake,
-    rest,
+    /** The film was touched. (With the bar under it, what the touch is comes a moment later: see above.) */
+    onFilmDown: chatUnder ? undefined : rest,
     setTour,
     bandRef,
     stripRef,
@@ -173,6 +208,8 @@ function useStage({ filmKey, band, company }: StageInput) {
 }
 
 type StageState = ReturnType<typeof useStage>;
+/** The pages a phone has over its stage. */
+type Leaf = 'room' | 'invite';
 
 export { POPOVER, useStage };
-export type { StageState };
+export type { Leaf, StageState };

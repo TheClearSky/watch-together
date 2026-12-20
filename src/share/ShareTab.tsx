@@ -49,12 +49,14 @@ type ShareTabProps = {
   onVolumeChange(volume: number, muted: boolean): void;
   /** The way to ask for the remote, for the player's bar. */
   remote?: React.ReactNode;
+  /** "Save a copy", for a phone's bar: elsewhere it is in the band. */
+  saveCopy?: React.ReactNode;
   /** The sharer's embedded subtitles (stream mode has no file to read). */
   remoteSubtitles?: SubtitlePayload | null;
   /** Ask the sharer for them (called once the stream is watched). */
   onRequestSubtitles?(): void;
   /** The player's part in the stage: the fold, fullscreen, the subtitles' room. */
-  stage: Required<Pick<VideoPlayerProps, 'onChromeChange' | 'keepChrome' | 'fullscreenTarget' | 'subtitleLift'>>;
+  stage: Required<Pick<VideoPlayerProps, 'onChromeChange' | 'keepChrome' | 'fullscreenTarget' | 'subtitleLift'>> & Pick<VideoPlayerProps, 'onTap'>;
   /** The controls are up; what lies over the film here comes and goes with them. */
   shown: boolean;
   /** Whoever shows it is no longer in the room. */
@@ -360,6 +362,7 @@ function ShareTab(props: ShareTabProps) {
           {props.remote}
         </>
       ),
+      right: props.saveCopy,
     },
     sharerName: name,
     onCommand,

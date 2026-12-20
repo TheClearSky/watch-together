@@ -205,6 +205,14 @@
   padding: 0 16px;
   border-bottom: 1px solid rgb(244 241 232 / 0.16);
 }
+/* a low phone: the lines need its room */
+@media (max-height: 620px) {
+  .wt-phone-chat-h {
+    height: 0;
+    overflow: hidden;
+    border: 0;
+  }
+}
 .wt-phone-chat .wt-chat-list {
   padding: 0 16px;
 }

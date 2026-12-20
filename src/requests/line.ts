@@ -40,6 +40,8 @@ type Line = {
   folded: 'stays' | 'a-while' | 'never';
   /** Only where the line of names, which says the same, is not on screen. */
   unlessNamed?: boolean;
+  /** About the remote of the film on screen: a phone has a line for that under the film. */
+  underFilm?: boolean;
   /** Read out when it comes. */
   spoken?: string;
 };

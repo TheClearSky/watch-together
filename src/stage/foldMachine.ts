@@ -25,7 +25,7 @@ type FoldInput = {
   focused: boolean;
   /** What is open over the film. */
   popover: 'none' | 'chat' | 'other';
-  /** The strip has a CHAT tab for the chat to point at (not on a phone). */
+  /** The strip has a CHAT tab for the chat to point at (not where it has no room for one). */
   chatOnStrip: boolean;
   /** A tutorial is pointing at things. */
   tour: boolean;

@@ -54,8 +54,9 @@ function BandRequests({ desk, onAll }: { desk: RequestDesk; onAll(): void }) {
   );
 }
 
-/** A slip over the film's foot: one at a time, the oldest first. */
-function SlipRequest({ desk, spot }: { desk: RequestDesk; spot: string }) {
+/** A slip over the film's foot: one at a time, the oldest first. A phone's is one line high: to decline somebody at
+ *  the door is on its room's page. */
+function SlipRequest({ desk, spot, phone }: { desk: RequestDesk; spot: string; phone: boolean }) {
   const ask = desk.shown[0];
   if (!ask) return null;
   return (
@@ -69,7 +70,8 @@ function SlipRequest({ desk, spot }: { desk: RequestDesk; spot: string }) {
         since={ask.since}
         windowMs={ask.windowMs}
         more={desk.shown.length - 1}
-        actions={<AskActions ask={ask} desk={desk} place={spot} size='sm' />}
+        clock={phone ? 'beside' : 'numeral'}
+        actions={<AskActions ask={ask} desk={desk} place={spot} size='sm' brief={phone} />}
       />
     </div>
   );

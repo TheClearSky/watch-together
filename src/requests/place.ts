@@ -23,9 +23,10 @@ function requestPlace({ sheet, band, folded, finger, credsWidth }: PlaceInput): 
 /**
  * Where the slips stand: above the strip, above the open band and the player's
  * bar, at the foot of a page with neither, out of the way of a popover, or over
- * the film's foot where the chat lies under the film.
+ * the film's foot where the chat lies under the film. On a phone's own pages
+ * ('leaf') they stand above the band.
  */
-type Spot = 'strip' | 'up' | 'page' | 'beside' | 'top' | 'film' | 'sheet';
+type Spot = 'strip' | 'up' | 'page' | 'beside' | 'top' | 'film' | 'sheet' | 'leaf';
 
 type SpotInput = { sheet: boolean; band: boolean; folded: boolean; wide: boolean; popover: boolean; under?: boolean };
 

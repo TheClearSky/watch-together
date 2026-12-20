@@ -16,6 +16,8 @@ type FoldedStripProps = {
   chatRef: Ref<HTMLButtonElement>;
   /** Not where the chat lies under the film already. */
   chatTab: boolean;
+  /** A phone's: the title has the room, and the pages are in the row under it. */
+  phone: boolean;
   onSheet(tab: SheetTab): void;
   onTitle(): void;
   onUnfold(): void;
@@ -33,9 +35,11 @@ function ProgressRule({ clock }: { clock: BandView['clock'] }) {
 
 /** The band folded to 40 px while the film plays. A press on the paper itself
  *  unfolds it; the title, the tabs and Take back work from here. */
-function FoldedStrip({ view, folded, ref, chatRef, chatTab, onSheet, onTitle, onUnfold }: FoldedStripProps) {
+function FoldedStrip({ view, folded, ref, chatRef, chatTab, phone, onSheet, onTitle, onUnfold }: FoldedStripProps) {
   const chat = usePopover(POPOVER.chat);
   const inRoom = view.roomLabel !== null;
+  // On a phone with nobody to talk to the title has that room too.
+  const chatHere = inRoom && chatTab && (!phone || view.people.length > 1);
   return (
     <section
       ref={ref}
@@ -53,9 +57,9 @@ function FoldedStrip({ view, folded, ref, chatRef, chatTab, onSheet, onTitle, on
           <Title size='t22' as='span'>
             {view.words.title}
           </Title>
-          <Icon name='chev' size={14} />
+          {!phone && <Icon name='chev' size={14} />}
         </button>
-        {view.viewers !== null && (
+        {view.viewers !== null && !phone && (
           <Plate size='sm' icon='projector' className='wt-strip-wide'>
             {showingPlate(view.viewers)}
           </Plate>
@@ -65,12 +69,16 @@ function FoldedStrip({ view, folded, ref, chatRef, chatTab, onSheet, onTitle, on
             <span>Show to the room</span>
           </Button>
         )}
-        {inRoom && <i className='wt-strip-v wt-strip-wide' aria-hidden='true' />}
+        {inRoom && !phone && <i className='wt-strip-v wt-strip-wide' aria-hidden='true' />}
         <span className='wt-strip-who'>
           {inRoom && (
             <>
-              <LineOfNames context='strip' people={view.people} holder={view.holder} onTakeBack={view.onTakeBack} onAll={() => onSheet('people')} />
-              <i className='wt-strip-v wt-strip-wide' aria-hidden='true' />
+              {!phone && (
+                <>
+                  <LineOfNames context='strip' people={view.people} holder={view.holder} onTakeBack={view.onTakeBack} onAll={() => onSheet('people')} />
+                  <i className='wt-strip-v wt-strip-wide' aria-hidden='true' />
+                </>
+              )}
               <span className='wt-strip-here'>
                 <Numeral size='t22' tight>
                   {view.people.length}
@@ -88,19 +96,25 @@ function FoldedStrip({ view, folded, ref, chatRef, chatTab, onSheet, onTitle, on
             {view.copying.percent}%
           </span>
         )}
-        <Tabs label={inRoom ? 'Room' : 'Film'} layout='strip' className='wt-strip-tabs'>
-          {inRoom && chatTab && (
-            <Tab ref={chatRef} data-part='chat' on={chat.open} {...popoverAnchorProps(POPOVER.chat, chat.open)} onClick={chat.toggle}>
-              CHAT
-              <Count n={view.unread} label='unread messages' />
-            </Tab>
-          )}
-          <Tab data-part='more' aria-haspopup='dialog' onClick={() => onSheet(moreTab(inRoom))}>
-            MORE
-            <AsksCount view={view} />
-          </Tab>
-          <Tab help data-part='help' aria-haspopup='dialog' onClick={() => onSheet('help')} />
-        </Tabs>
+        {(!phone || chatHere) && (
+          <Tabs label={inRoom ? 'Room' : 'Film'} layout='strip' className='wt-strip-tabs'>
+            {chatHere && (
+              <Tab ref={chatRef} data-part='chat' on={chat.open} {...popoverAnchorProps(POPOVER.chat, chat.open)} onClick={chat.toggle}>
+                CHAT
+                <Count n={view.unread} label='unread messages' />
+              </Tab>
+            )}
+            {!phone && (
+              <>
+                <Tab data-part='more' aria-haspopup='dialog' onClick={() => onSheet(moreTab(inRoom))}>
+                  MORE
+                  <AsksCount view={view} />
+                </Tab>
+                <Tab help data-part='help' aria-haspopup='dialog' onClick={() => onSheet('help')} />
+              </>
+            )}
+          </Tabs>
+        )}
         <Button variant='act' cap iconAfter='chevu' data-wt='unfold' data-part='unfold' aria-label='Unfold the band' className='wt-foot-act wt-unfold' onClick={onUnfold}>
           <span>Unfold</span>
         </Button>

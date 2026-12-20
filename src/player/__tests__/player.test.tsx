@@ -158,6 +158,10 @@ describe('the settings', () => {
     expect(popoverRoom(800, 56)).toBe(712);
     expect(popoverRoom(160, 62)).toBe(120);
   });
+  it('fit under the bar where there is more room', () => {
+    expect(popoverRoom(568, 388, 62)).toBe(294);
+    expect(popoverRoom(800, 56, 56)).toBe(712);
+  });
 });
 
 describe('the bar', () => {

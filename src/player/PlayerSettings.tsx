@@ -44,7 +44,7 @@ function PlayerSettings(props: PlayerSettingsProps) {
     const measure = () => {
       const top = bar.current?.getBoundingClientRect().top;
       const box = host.getBoundingClientRect();
-      setRoom(popoverRoom(box.height, top === undefined ? 0 : box.bottom - top));
+      setRoom(popoverRoom(box.height, top === undefined ? 0 : box.bottom - top, bar.current?.offsetHeight ?? 0));
     };
     measure();
     const observer = new ResizeObserver(measure);

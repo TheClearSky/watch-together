@@ -1026,6 +1026,27 @@
 .wt-lower .wt-btn {
   margin-top: 4px;
 }
+/* the time small beside the name, which may take two lines */
+.wt-lower-n--beside {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  white-space: normal;
+}
+.wt-lower-n--beside > span {
+  display: -webkit-box;
+  min-width: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+.wt-lower-n--beside > small {
+  flex: none;
+  font: 700 var(--wt-t2) / 1 var(--wt-font-label);
+  letter-spacing: 0.12em;
+  color: var(--wt-soft);
+}
 /* +N waiting behind it, on its edge */
 .wt-lower-more {
   position: absolute;

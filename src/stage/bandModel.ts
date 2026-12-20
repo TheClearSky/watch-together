@@ -19,17 +19,22 @@ type BandFacts = {
   mineShowing: boolean;
 };
 
+const NOW = 'Now showing';
+
 type BandWords = { kicker: string[]; title: string };
 
 function bandWords({ room, door, film, shownBy, over, others, mineShowing }: BandFacts): BandWords {
   const title = film !== null ? filmLabel(film).title : room ? roomTitle(room) : 'Watch Together';
   if (over) return { title, kicker: room ? [room, 'This showing has ended'] : ['This showing has ended'] };
   if (!room) return { title, kicker: [door === null ? 'Just you' : door.state === 'waiting' ? `Asking to join ${door.code}` : `The doors of ${door.code} are closed`] };
-  if (film !== null) return { title, kicker: shownBy ? [room, 'Now showing', `Shown by ${shownBy}`] : [room, 'Only you see this film'] };
+  if (film !== null) return { title, kicker: shownBy ? [room, NOW, `Shown by ${shownBy}`] : [room, 'Only you see this film'] };
   if (mineShowing) return { title, kicker: [room, 'Your film is still showing'] };
   if (others.length === 0) return { title, kicker: [room, 'Nothing showing yet'] };
   return { title, kicker: [room, others.length === 1 ? `${others[0]} is showing a film` : `${others.length} films are showing`] };
 }
+
+/** Where the line over the title is short: that it is shown by somebody says that it is showing. */
+const shortKicker = (kicker: readonly string[]) => (kicker.length > 2 ? kicker.filter((part) => part !== NOW) : kicker);
 
 type Person = { id: string; name: string; seed: number; owner: boolean; me: boolean; admittedAt: number };
 
@@ -43,5 +48,5 @@ function showingPlate(viewers: number): string {
   return `Showing · ${viewers > 0 ? `${viewers} on stream` : 'nobody yet'}`;
 }
 
-export { bandWords, lineOfNames, showingPlate };
+export { bandWords, lineOfNames, shortKicker, showingPlate };
 export type { BandFacts, BandWords, Person };

@@ -10,11 +10,11 @@ import type { RequestDesk } from './useRequests';
 /** The keyboard was on this answer when its line went away. */
 let carried: { id: string; answer: string; withRing: boolean } | null = null;
 
-const hostOf = (line: HTMLElement) => line.closest<HTMLElement>('.wt-sheet, .wt-band');
+const hostOf = (line: HTMLElement) => line.closest<HTMLElement>('.wt-sheet, .wt-leaf, .wt-band');
 
 /** The line is gone for good: the keyboard goes to whatever it was printed on. */
 function leaveKeyboardOn(host: HTMLElement | null, withRing: boolean) {
-  if (host?.matches('.wt-sheet')) host.focus({ preventScroll: true });
+  if (host?.matches('.wt-sheet, .wt-leaf')) host.focus({ preventScroll: true });
   else if (withRing) host?.querySelector<HTMLElement>('[data-wt="people"]')?.focus({ preventScroll: true });
 }
 
@@ -60,17 +60,21 @@ type AskActionsProps = {
   aside?: boolean;
   /** The time left, where it is printed among the buttons. */
   clock?: ReactNode;
+  /** Printed instead of the plain yes: "Let Meera in". */
+  yes?: ReactNode;
+  /** Only yes and not now; no is a page away. */
+  brief?: boolean;
 };
 
 /** Yes, not now, no. Where it cannot wait there is no "not now", and no is a button like yes. */
-function AskActions({ ask, desk, place, size, aside = false, clock }: AskActionsProps) {
+function AskActions({ ask, desk, place, size, aside = false, clock, yes, brief = false }: AskActionsProps) {
   const ref = useCarriedFocus(askId(ask));
   const words = ASK_WORDS[ask.kind];
   const at = `${askId(ask)} ${place}`;
   return (
     <span ref={ref} className='wt-ask-acts'>
       <SettledButton place={at} variant='ink' size={size} cap data-wt={words.hooks.yes} data-answer='yes' aria-label={ask.kind === 'door' ? `${words.yes} ${ask.name}` : `${words.yes}, ${askSentence(ask)}`} onClick={() => desk.answer(ask, true)}>
-        {words.yes}
+        {yes ?? words.yes}
       </SettledButton>
       {words.later !== undefined && !aside && (
         <SettledButton place={at} variant='line' size={size} cap data-wt='not-now' data-answer='later' aria-label={`${words.later}, ${ask.name}`} onClick={() => desk.later(ask)}>
@@ -78,16 +82,18 @@ function AskActions({ ask, desk, place, size, aside = false, clock }: AskActions
         </SettledButton>
       )}
       {words.later !== undefined && clock}
-      <SettledButton
-        place={at}
-        {...(words.later === undefined ? { variant: 'line', size, cap: true } : { variant: 'act', className: 'wt-foot-act' })}
-        data-wt={words.hooks.no}
-        data-answer='no'
-        aria-label={words.later === undefined ? `${words.no}, ${askSentence(ask)}` : `${words.no} ${ask.name}`}
-        onClick={() => desk.answer(ask, false)}
-      >
-        {words.no}
-      </SettledButton>
+      {(words.later === undefined || !brief) && (
+        <SettledButton
+          place={at}
+          {...(words.later === undefined ? { variant: 'line', size, cap: true } : { variant: 'act', className: 'wt-foot-act' })}
+          data-wt={words.hooks.no}
+          data-answer='no'
+          aria-label={words.later === undefined ? `${words.no}, ${askSentence(ask)}` : `${words.no} ${ask.name}`}
+          onClick={() => desk.answer(ask, false)}
+        >
+          {words.no}
+        </SettledButton>
+      )}
       {words.later === undefined && clock}
     </span>
   );

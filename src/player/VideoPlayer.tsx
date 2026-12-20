@@ -87,6 +87,8 @@ type VideoPlayerProps = {
   startLabel?: string;
   /** The chrome showed or hid (also called once when this player comes on). */
   onChromeChange?(visible: boolean): void;
+  /** The film was tapped once (by a finger, and not twice). */
+  onTap?(): void;
   /** Holds the chrome up: something of the shell's needs it. */
   keepChrome?: boolean;
   /** What goes fullscreen instead of the player alone; it must contain it. */
@@ -195,6 +197,8 @@ function VideoPlayer(props: VideoPlayerProps) {
   const lastTap = useRef<Tap | null>(null);
   const singleTapTimer = useRef<number | undefined>(undefined);
   const enteredByRotation = useRef(false);
+  const onTapRef = useRef(props.onTap);
+  onTapRef.current = props.onTap;
   /** When the last touch happened. Browsers follow a tap with synthetic
    *  `click`/`dblclick` events whose `pointerType` is not reliably "touch"
    *  (Chrome's device emulation reports none), so mouse handlers check THIS:
@@ -626,6 +630,7 @@ function VideoPlayer(props: VideoPlayerProps) {
         setHanded(false);
         setControlsShown(false);
       } else showControls();
+      onTapRef.current?.();
     }, DOUBLE_TAP_MS);
   };
 
