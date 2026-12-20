@@ -21,7 +21,7 @@ import { randomAvatar } from '../social/Avatar';
 import { friendlyName } from '../social/names';
 import { isString, readPreference, writePreference } from '../storage';
 import { NO_NEWS, watchDoor, withDoorNews } from './doorWatch';
-import { identityStore, relaySettings, ROOM_NAMESPACE, tabStorage } from './peerConfig';
+import { identityStore, relayUse, ROOM_NAMESPACE, tabStorage } from './peerConfig';
 
 const isAvatar = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 0 && (value as number) <= 65535;
 
@@ -72,7 +72,7 @@ function getRoomSession(): Promise<RoomSession> {
       name: savedName(),
       avatar: savedAvatar(),
       storage: tabStorage,
-      turnServers: relaySettings.relayServers,
+      turnServers: relayUse.servers,
       namespace: ROOM_NAMESPACE,
       logger: debugLog,
       // Feature D: the Nostr-relay message fallback for peers with no direct

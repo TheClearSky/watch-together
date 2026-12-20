@@ -8,7 +8,23 @@ import { createLogBuffer } from '@theclearsky/easy-peer-room';
 
 const buffer = createLogBuffer({ title: 'watch-together debug log', maxEntries: 3000 });
 
-const { log: debugLog, text: dumpDebugLog, size: debugLogSize, clear: clearDebugLog, subscribe: subscribeDebugLog } = buffer;
+const { log: debugLog, size: debugLogSize, clear: clearDebugLog, subscribe: subscribeDebugLog } = buffer;
+
+/** Words that must never be read out of the log (a relay server's username and password). */
+const hidden = new Set<() => readonly string[]>();
+
+function hideFromLog(words: () => readonly string[]): () => void {
+  hidden.add(words);
+  return () => void hidden.delete(words);
+}
+
+/** The log as text, without the hidden words. (One or two letters are in every line: those stay.) */
+function dumpDebugLog(): string {
+  const words = new Set([...hidden].flatMap((list) => list()).filter((word) => word.trim().length > 2));
+  // (Inside an entry's data they are written the way JSON writes them.)
+  const written = [...words].flatMap((word) => [word, JSON.stringify(word).slice(1, -1), encodeURIComponent(word)]).sort((a, b) => b.length - a.length);
+  return written.reduce((text, word) => text.replaceAll(word, '•••'), buffer.text());
+}
 
 let hooked = false;
 
@@ -24,4 +40,4 @@ function captureConsole() {
   window.addEventListener('unhandledrejection', (event) => debugLog('window', 'unhandledrejection', event.reason));
 }
 
-export { captureConsole, clearDebugLog, debugLog, debugLogSize, dumpDebugLog, subscribeDebugLog };
+export { captureConsole, clearDebugLog, debugLog, debugLogSize, dumpDebugLog, hideFromLog, subscribeDebugLog };

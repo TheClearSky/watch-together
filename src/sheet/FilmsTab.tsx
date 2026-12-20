@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
-import { Button, Kicker } from '../ui';
+import { Button, Icon, Kicker } from '../ui';
 import { filmLabel } from '../start/filmLabel';
+import type { RecentFilm } from '../start/RecentFilms';
 import type { MyFilm } from './OpenCard';
 
 type RoomFilms = {
@@ -65,12 +66,52 @@ function Showing({ mine, others, nameOf, onWatch, onGoTo, onTakeBack, onStop }: 
   );
 }
 
-/** What the room is watching, and my own films: the open ones and the folder. */
-function FilmsTab({ room, library }: { room: RoomFilms | null; library: ReactNode }) {
+type Recent = {
+  films: readonly RecentFilm[];
+  onOpen(id: string): void;
+};
+
+/** The last few films, for opening one again. */
+function Recently({ films, onOpen }: Recent) {
+  return (
+    <section className='wt-card-sec wt-card-hair'>
+      <Kicker as='h3'>Recently watched</Kicker>
+      <ul className='wt-lessons'>
+        {films.slice(0, 3).map(({ id, name, detail }) => (
+          <li key={id}>
+            <button type='button' data-wt='recent-row' title={name} onClick={() => onOpen(id)}>
+              <Icon name='clock' size={20} />
+              <b>{filmLabel(name).title}</b>
+              {detail && <small>{detail}</small>}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+type FilmsTabProps = {
+  room: RoomFilms | null;
+  /** The films that are open, or null while none is. */
+  open: ReactNode;
+  recent: Recent;
+  library: ReactNode;
+};
+
+/** What the room is watching, and my own films: the open ones, the last ones, and all there are. */
+function FilmsTab({ room, open, recent, library }: FilmsTabProps) {
   return (
     <div className='wt-card-page' data-wt='films-page'>
       {room && <Showing {...room} />}
-      {library}
+      {open && (
+        <section className='wt-card-sec wt-card-hair'>
+          <Kicker as='h3'>Open films</Kicker>
+          <div className='wt-opened efm-paper'>{open}</div>
+        </section>
+      )}
+      {recent.films.length > 0 && <Recently {...recent} />}
+      <section className='wt-card-sec wt-card-rule'>{library}</section>
     </div>
   );
 }

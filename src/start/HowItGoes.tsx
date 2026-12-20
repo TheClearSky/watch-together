@@ -1,15 +1,7 @@
 import type { Ref } from 'react';
 import { Button, Icon, Kicker, Numeral, Paper, Title } from '../ui';
+import { ABOUT_LINKS, EVENING } from './about';
 import { StageFigure } from './StageFigure';
-
-const LINES = [
-  "Pick a film. Its title is printed on tonight's card.",
-  'Copy the invitation. Friends knock, you let them in.',
-  'The film plays from your computer. Nothing is uploaded.',
-  'Everyone sees the same moment, kept in sync.',
-  'Hand someone the remote, and take it back any time.',
-  'Own the same file? Play your own copy in full quality.',
-];
 
 /** Below the fold: the stage, the evening in six lines, the way back up, the small print. */
 function HowItGoes({ ref, onBackToCard }: { ref?: Ref<HTMLElement>; onBackToCard(): void }) {
@@ -22,7 +14,7 @@ function HowItGoes({ ref, onBackToCard }: { ref?: Ref<HTMLElement>; onBackToCard
         <div className="st-stagerow">
           <StageFigure />
           <ol className="st-deck">
-            {LINES.map((line, index) => (
+            {EVENING.map((line, index) => (
               <Paper as="li" body="slip" key={line} className="st-line">
                 <Numeral size="t6">{index + 1}</Numeral>
                 <p>{line}</p>
@@ -39,15 +31,11 @@ function HowItGoes({ ref, onBackToCard }: { ref?: Ref<HTMLElement>; onBackToCard
           </Button>
         </div>
         <nav aria-label="About" className="st-links">
-          <a className="wt-act-dark" href="https://github.com/TheClearSky/watch-together" target="_blank" rel="noreferrer">
-            Source <Icon name="ext" size={14} />
-          </a>
-          <a className="wt-act-dark" href={`${import.meta.env.BASE_URL}THIRD_PARTY_LICENSES.txt`} target="_blank" rel="noreferrer">
-            Licences
-          </a>
-          <a className="wt-act-dark" href={`${import.meta.env.BASE_URL}THIRD_PARTY_NOTICES.txt`} target="_blank" rel="noreferrer">
-            Subtitle renderer notices
-          </a>
+          {ABOUT_LINKS.map(({ label, href, away }) => (
+            <a key={label} className="wt-act-dark" href={href} target="_blank" rel="noreferrer">
+              {label} {away && <Icon name="ext" size={14} />}
+            </a>
+          ))}
         </nav>
       </div>
     </section>
