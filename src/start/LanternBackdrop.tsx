@@ -5,7 +5,7 @@ import { afterFirstPaint, idle, inLine } from './stage3d/pace';
 
 /** Everything on the first screen that is read or pressed: the lanterns keep clear of it. */
 const WORDS =
-  '.st-hero, .st-row > *, .st-alert, .st-drop, .st-roomacts > *, .st-invite, .st-showing > *, .st-recent > .wt-kicker, .st-mini, .st-nofilms, .st-cue';
+  '.st-hero, .st-row > *, .st-alert, .st-drop, .st-film, .st-nobody, .st-roomacts > *, .st-recents-k, .st-recent > .wt-kicker, .st-mini, .st-more-rooms, .st-nofilms, .st-cue';
 
 /** The layer behind the first screen: dim paper lanterns, drifting. Empty where they cannot be drawn. */
 function LanternBackdrop({ page }: { page: RefObject<HTMLElement | null> }) {
@@ -41,7 +41,10 @@ function LanternBackdrop({ page }: { page: RefObject<HTMLElement | null> }) {
       .catch((error: unknown) => console.warn('[start] no lanterns tonight:', error));
     return () => {
       over = true;
-      sky?.dispose();
+      const gone = sky;
+      // Giving the canvas back can take half a second: not while the page that comes next is drawn.
+      if (at.isConnected) gone?.dispose();
+      else void idle().then(() => gone?.dispose());
     };
   }, [page, still]);
 

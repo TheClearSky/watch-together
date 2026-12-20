@@ -953,6 +953,12 @@
     animation: wt-burn 1.6s var(--wt-burn-delay, 0s) cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
   }
 }
+/* turned on meanwhile: a glide under way stops */
+@media (prefers-reduced-motion: reduce) {
+  .wt-exp-rule {
+    transition: none;
+  }
+}
 
 /* ---- LowerThird : a request rising above the strip ------------------------------------- */
 .wt-lower-zone {

@@ -57,6 +57,8 @@ function newId(): string {
 
 class OpenedFiles {
   private entries = new Map<string, OpenedEntry>();
+  /** Came back from an earlier session, and not picked again since. */
+  private readonly remembered = new Set<string>();
   private readonly listeners = new Set<() => void>();
   private version = 0;
   private readonly ready: Promise<void>;
@@ -102,6 +104,7 @@ class OpenedFiles {
         file = await handle.getFile().catch(() => null);
       }
       this.entries.set(id, { ...stored, file });
+      this.remembered.add(id);
     }
     this.emit();
   }
@@ -125,6 +128,7 @@ class OpenedFiles {
       if (existing) {
         existing.file = file;
         existing.handle = handle ?? existing.handle;
+        this.remembered.delete(existing.id);
         added.push(existing.id);
         continue;
       }
@@ -182,7 +186,13 @@ class OpenedFiles {
     return true;
   }
 
+  /** Forgets what an earlier session left behind, except these. A film picked while the page was still starting is not left behind. */
+  forgetLeftovers(keep: ReadonlySet<string>): void {
+    for (const id of [...this.remembered]) if (!keep.has(id)) void this.forget(id);
+  }
+
   async forget(id: string): Promise<void> {
+    this.remembered.delete(id);
     if (!this.entries.delete(id)) return;
     this.emit();
     await this.store.delete(`entry:${id}`).catch(() => {});

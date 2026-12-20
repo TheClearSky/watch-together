@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import type { RoomSession, RoomSnapshot } from '@theclearsky/easy-peer-room';
 import { canApprove, isMember } from '@theclearsky/easy-peer-room';
-import { ASK_WORDS, knock, namesAre } from './kinds';
-import type { Ask, Desk } from './model';
-import { EMPTY_DESK, markAnswered, nextExpiry, putAside, splitDesk, syncDesk } from './model';
+import { ASK_WORDS, knock } from './kinds';
+import type { Ask, AskKind, Desk } from './model';
+import { EMPTY_DESK, markAnswered, nextExpiry, putAside, splitDesk, stands, syncDesk } from './model';
 
 /** The spoken line is taken away again, so the same words can be said twice. */
 const SPOKEN_MS = 5_000;
@@ -24,16 +24,25 @@ type RequestDesk = {
 type RequestsInput = {
   session: RoomSession | null;
   snapshot: RoomSnapshot | null;
+  /** What is asked of me besides the door (the remote, a copy), and how I answer that. */
+  others: readonly Ask[];
+  onAnswer(ask: Ask, yes: boolean): void;
   /** Someone else said yes ("Meera is in"). */
   onSettled(text: string): void;
 };
 
-/** The requests waiting for me. Whoever may not decide has none. */
-function useRequests({ session, snapshot, onSettled }: RequestsInput): RequestDesk {
+/** One sentence for each kind that came. */
+function arrivals(asks: readonly Ask[]): string {
+  const kinds = [...new Set<AskKind>(asks.map((ask) => ask.kind))];
+  return kinds.map((kind) => ASK_WORDS[kind].arrived(asks.filter((ask) => ask.kind === kind).map((ask) => ask.name))).join('. ');
+}
+
+/** The requests waiting for me. Whoever may not let people in hears of no knock. */
+function useRequests({ session, snapshot, others, onAnswer, onSettled }: RequestsInput): RequestDesk {
   const room = snapshot?.status.kind === 'in-room' ? snapshot.room : null;
   const mayDecide = room !== null && canApprove(room, snapshot!.me.memberId);
   const knocks = snapshot?.requests;
-  const asks = useMemo(() => (mayDecide && knocks ? knocks.map(knock) : []), [mayDecide, knocks]);
+  const asks = useMemo(() => [...(mayDecide && knocks ? knocks.map(knock) : []), ...others], [mayDecide, knocks, others]);
 
   const [desk, setDesk] = useState<Desk>(EMPTY_DESK);
   const latest = useRef(desk);
@@ -45,9 +54,9 @@ function useRequests({ session, snapshot, onSettled }: RequestsInput): RequestDe
 
   useEffect(() => {
     if (!room) return change(EMPTY_DESK);
-    const { desk: next, arrived, settled } = syncDesk(latest.current, asks, (ask) => isMember(room, ask.from), Date.now());
+    const { desk: next, arrived, settled } = syncDesk(latest.current, asks, (ask) => ask.kind === 'door' && isMember(room, ask.from), Date.now());
     change(next);
-    if (arrived.length > 0) setSpoken(ASK_WORDS[arrived[0].kind].arrived(namesAre(arrived.map((ask) => ask.name))));
+    if (arrived.length > 0) setSpoken(arrivals(arrived));
     for (const ask of settled) onSettled(ASK_WORDS[ask.kind].settled(ask.name));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only the room's news runs this
   }, [room, asks, change]);
@@ -67,14 +76,16 @@ function useRequests({ session, snapshot, onSettled }: RequestsInput): RequestDe
     return () => window.clearTimeout(timer);
   }, [desk, looked]);
 
-  const { shown, waiting } = splitDesk(desk, Date.now());
+  const now = Date.now();
+  const { shown, waiting } = splitDesk(desk, now);
   return {
-    all: desk.open,
+    all: desk.open.filter((ask) => stands(ask, now)),
     shown,
     waiting,
     answer: (ask, yes) => {
       change(markAnswered(latest.current, ask));
-      void (yes ? session?.approve(ask.from) : session?.reject(ask.from));
+      if (ask.kind !== 'door') onAnswer(ask, yes);
+      else void (yes ? session?.approve(ask.from) : session?.reject(ask.from));
     },
     later: (ask) => change(putAside(latest.current, ask)),
     spoken,

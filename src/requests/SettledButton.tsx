@@ -24,7 +24,7 @@ function SettledButton({ place, onClick, ...rest }: ButtonProps & { place: strin
   return (
     <Button
       {...rest}
-      aria-disabled={!settled || undefined}
+      aria-disabled={!settled || rest['aria-disabled'] || undefined}
       onClick={(event) => {
         if (settled) onClick?.(event);
       }}

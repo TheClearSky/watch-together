@@ -1,12 +1,12 @@
 import type { AppTutorial } from '../kit';
 
-/** Data only: watch someone's share — stream or my copy, ask for control, save a copy. */
+/** Data only: watch someone's share — stream or my copy, ask for the remote, save a copy. */
 const watchShare: AppTutorial = {
   format: 1,
   id: 'watch-share',
   revision: 1,
   title: 'Watch a share: stream or your copy',
-  summary: 'Stream or play your own copy, ask for control, save a copy.',
+  summary: 'Stream or play your own copy, ask for the remote, save a copy.',
   estimatedMinutes: 2,
   requires: ['rooms', 'sharing'],
   steps: [
@@ -53,7 +53,7 @@ const watchShare: AppTutorial = {
       target: { name: 'share.askControl' },
       skipIf: { not: { pred: 'shown', args: { target: 'share.askControl' } } },
       lines: [
-        { say: '**✋ Ask for control** — once the sharer allows it, you can pause and seek for everyone.', mood: 'pointing' },
+        { say: '**Ask for the remote** — once they give it to you, you can pause and seek for everyone.', mood: 'pointing' },
       ],
       advance: [{ when: { pred: 'share.controlAsked' }, goto: 'next' }],
       next: true,

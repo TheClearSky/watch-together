@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Button, Diamond, RemoteMark, Stamp } from '../ui';
 import type { Person } from '../stage/bandModel';
+import { SettledButton } from '../requests/SettledButton';
 import { fitNames } from './fitNames';
 import './names.css';
 
@@ -77,14 +78,13 @@ function LineOfNames({ context, people, holder, onTakeBack, onAll }: LineOfNames
           <span key={person.id} className='wt-name' data-out={printed[index] === '0' || undefined} data-lead={index === lead || undefined}>
             {index > 0 && <Diamond tight />}
             <Stamp name={person.name} seed={person.seed} owner={person.owner} size={context === 'line' ? 'xs' : 'sm'} />
-            <RemoteMark context={context} holder={holds}>
+            <RemoteMark context={context} holder={holds} note={person.me && <span className='wt-name-you'>You</span>}>
               <b>{person.name}</b>
             </RemoteMark>
-            {person.me && <span className='wt-name-you'>You</span>}
             {holds && onTakeBack && (
-              <Button variant='act' cap data-wt='band-take-back' className='wt-foot-act' onClick={onTakeBack}>
+              <SettledButton place={person.id} variant='act' cap data-wt='band-take-back' className='wt-foot-act' aria-label={`Take the remote back from ${person.name}`} onClick={onTakeBack}>
                 Take back
-              </Button>
+              </SettledButton>
             )}
           </span>
         );

@@ -100,4 +100,4 @@ function useRoom(): { session: RoomSession | null; snapshot: RoomSnapshot | null
   return { session, snapshot };
 }
 
-export { rememberAvatar, rememberName, savedAvatar, savedName, useRoom };
+export { getRoomSession, rememberAvatar, rememberName, savedAvatar, savedName, useRoom };

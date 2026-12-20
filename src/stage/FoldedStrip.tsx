@@ -1,7 +1,7 @@
 import type { Ref } from 'react';
 import { Button, cx, Icon, Numeral, Plate, popoverAnchorProps, Tab, Tabs, Title, usePopover } from '../ui';
 import type { BandView } from './Band';
-import { Count } from './Band';
+import { AsksCount, Count } from './Band';
 import { LineOfNames } from '../names/LineOfNames';
 import { showingPlate } from './bandModel';
 import { useProgress } from './useProgress';
@@ -75,6 +75,12 @@ function FoldedStrip({ view, folded, ref, chatRef, onSheet, onTitle, onHelp, onU
             </>
           )}
         </span>
+        {view.copying && (
+          <span className='wt-kicker wt-strip-copy' data-wt='strip-copy' role='img' aria-label={`${view.copying.label}, ${view.copying.percent}%`} title={view.copying.label}>
+            <Icon name='download' size={14} />
+            {view.copying.percent}%
+          </span>
+        )}
         <Tabs label={inRoom ? 'Room' : 'Film'} layout='strip' className='wt-strip-tabs'>
           {inRoom && (
             <Tab ref={chatRef} data-part='chat' on={chat.open} {...popoverAnchorProps(POPOVER.chat, chat.open)} onClick={chat.toggle}>
@@ -84,7 +90,7 @@ function FoldedStrip({ view, folded, ref, chatRef, onSheet, onTitle, onHelp, onU
           )}
           <Tab data-part='more' aria-haspopup='dialog' onClick={() => onSheet('more')}>
             MORE
-            <Count n={view.knocks} label='at the door' />
+            <AsksCount view={view} />
           </Tab>
           <Tab help data-part='help' aria-haspopup='menu' onClick={onHelp} />
         </Tabs>

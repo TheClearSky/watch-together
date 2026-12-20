@@ -14,7 +14,6 @@ import {
   revealPlayerControls,
   roomSection,
   shown,
-  textOf,
   visibleVideo,
   withText,
 } from './dom';
@@ -68,7 +67,7 @@ const plainTargets = {
   /** "📡 Sharing · 2" and its stop button. */
   'player.sharing': () => shown('stopShare')?.parentElement ?? null,
   'room.panel': () => shown('roomPanel'),
-  /** The room panel's "Share invite" / "Copy invite link" button. */
+  /** The room panel's invitation. */
   'room.copyLink': () => shown('roomShareInvite'),
   'room.letIn': () => shown('letIn'),
   /** Who is at the door, with the answers. */
@@ -76,8 +75,11 @@ const plainTargets = {
   'share.source': () => shown('shareSource'),
   'share.stream': () => withText('shareRadios', 'Stream'),
   'share.myCopy': () => withText('shareRadios', 'My copy'),
-  'share.askControl': () =>
-    withText('contentButtons', 'Ask for control') ?? withText('contentButtons', 'Asked for control'),
+  'share.askControl': () => {
+    const ask = shown('askRemote') ?? shown('askRemoteCancel');
+    // Off while somebody else has the remote.
+    return ask?.getAttribute('aria-disabled') === 'true' ? null : ask;
+  },
   'share.saveCopy': () => shown('saveCopy'),
 } satisfies Record<string, () => HTMLElement | null>;
 
@@ -140,9 +142,7 @@ const tutorialKit = defineKit({
       const radio = withText('shareRadios', str(args, 'mode') === 'local' ? 'My copy' : 'Stream');
       return radio?.getAttribute('aria-checked') === 'true';
     },
-    'share.controlAsked': () =>
-      withText('contentButtons', 'Asked for control') !== null ||
-      (any('content') !== null && /You have control/.test(textOf(any('content')!))),
+    'share.controlAsked': () => shown('askRemoteCancel') !== null || any('haveRemote') !== null,
     'layout.narrow': () => isNarrow(),
     'folders.supported': () => canLinkFolders(),
   },

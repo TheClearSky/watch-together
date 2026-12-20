@@ -30,12 +30,14 @@ export interface RemoteMarkProps {
   holder: boolean;
   /** The name, as the context prints it. */
   children: ReactNode;
+  /** Printed right after the name, before the credit: "You". */
+  note?: ReactNode;
   className?: string;
 }
 
 export const REMOTE_LABEL = 'has the remote';
 
-export function RemoteMark({ context, holder, children, className }: RemoteMarkProps) {
+export function RemoteMark({ context, holder, children, note, className }: RemoteMarkProps) {
   // React's "adjust state when a prop changes" pattern: the hand-over class is set in the same render that first
   // draws the mark, so there is no frame of the finished mark before the rule starts drawing.
   const [was, setWas] = useState(holder);
@@ -45,10 +47,17 @@ export function RemoteMark({ context, holder, children, className }: RemoteMarkP
     setHandover(holder);
   }
 
-  if (!holder) return <>{children}</>;
+  if (!holder)
+    return (
+      <>
+        {children}
+        {note}
+      </>
+    );
   return (
     <span className={cx('wt-rm', `wt-rm--${context}`, handover && 'wt-rm--handover', className)} data-remote-holder="">
       <span className="wt-rm-name">{children}</span>
+      {note}
       {context === 'chat' ? null : (
         <span className="wt-rm-credit">
           {context === 'card' ? (

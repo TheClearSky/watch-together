@@ -7,21 +7,27 @@
  */
 
 /** Add a kind here and in `kinds.ts` (its words), and the same places show it. */
-type AskKind = 'door';
+type AskKind = 'door' | 'remote' | 'copy';
 
 type Ask = {
   kind: AskKind;
   /** The member who asks. */
   from: string;
   name: string;
+  /** Their stamp's pattern; none for somebody who is not in yet. */
+  seed?: number;
+  /** What it is about, when the same person can ask twice: the film, the copy. */
+  about?: string;
+  /** Printed with it: the file and its size. */
+  detail?: { name: string; size: string };
   /** When it was asked, and for how long it stands (ms). */
   since: number;
   windowMs: number;
 };
 
 /** One request. The same person asking again later is another one. */
-const askId = (ask: Ask) => `${ask.kind}:${ask.from}:${ask.since}`;
-const sameAsker = (a: Ask, b: Ask) => a.kind === b.kind && a.from === b.from;
+const askId = (ask: Ask) => `${ask.kind}:${ask.from}:${ask.about ?? ''}:${ask.since}`;
+const sameAsker = (a: Ask, b: Ask) => a.kind === b.kind && a.from === b.from && a.about === b.about;
 
 type Desk = {
   /** Still unanswered, the oldest first. */
@@ -75,15 +81,20 @@ const markAnswered = (desk: Desk, ask: Ask): Desk => ({ ...desk, answered: new S
 const msLeft = (ask: Ask, now: number) => ask.since + ask.windowMs - now;
 
 /**
- * What to show and what only to count. A request whose time is up is normally
- * taken back by the room itself. Where the room still holds it (somebody who
- * is reached through the relays only) it can still be answered, so it is
- * counted with the ones put aside, never dropped.
+ * Can it still be answered? A request whose time is up is taken back by the
+ * one who asked. Only a knock may outlive its time: the room goes on holding
+ * somebody who is reached through the relays.
+ */
+const stands = (ask: Ask, now: number) => ask.kind === 'door' || msLeft(ask, now) > 0;
+
+/**
+ * What to show and what only to count: a knock past its time is counted with
+ * the ones put aside, never dropped.
  */
 function splitDesk(desk: Desk, now: number): { shown: Ask[]; waiting: Ask[] } {
   const shown: Ask[] = [];
   const waiting: Ask[] = [];
-  for (const ask of desk.open) (desk.aside.has(askId(ask)) || msLeft(ask, now) <= 0 ? waiting : shown).push(ask);
+  for (const ask of desk.open.filter((ask) => stands(ask, now))) (desk.aside.has(askId(ask)) || msLeft(ask, now) <= 0 ? waiting : shown).push(ask);
   return { shown, waiting };
 }
 
@@ -104,5 +115,5 @@ function bandLines(shown: readonly Ask[], waiting: number): { printed: Ask[]; mo
   return { printed, more: all - printed.length };
 }
 
-export { askId, bandLines, EMPTY_DESK, markAnswered, msLeft, nextExpiry, OUTCOME_MS, putAside, splitDesk, syncDesk };
+export { askId, bandLines, EMPTY_DESK, markAnswered, msLeft, nextExpiry, OUTCOME_MS, putAside, splitDesk, stands, syncDesk };
 export type { Ask, AskKind, Desk };

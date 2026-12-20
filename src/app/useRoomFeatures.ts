@@ -13,7 +13,8 @@ const EMPTY_SHARES: ShareSnapshot = {
   shares: [],
   mine: [],
   streams: new Map(),
-  controlPending: new Set(),
+  controlPending: new Map(),
+  controlEnds: new Map(),
   controlNotes: new Map(),
 };
 const EMPTY_CHAT = { lines: [], unread: 0 };

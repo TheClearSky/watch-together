@@ -27,7 +27,8 @@ describe('doorView', () => {
   });
   it('a failure beats the pending start, so the reason is read', () => {
     expect(view('error', { opening: true })).toBe('closed');
-    expect(view('in-room', { opening: true })).toBe('in-room');
+    // (in a room the stage takes over; the card stays only for the moment in between)
+    expect(view('in-room', { opening: true })).toBe('start');
   });
 });
 
@@ -66,15 +67,15 @@ describe('filmLabel', () => {
 describe('RecentFilms', () => {
   const none = () => {};
   it('draws nothing it has no data for', () => {
-    expect(renderToStaticMarkup(<RecentFilms films={[]} onOpen={none} />)).toBe('');
-    const html = renderToStaticMarkup(<RecentFilms films={[{ id: 'a', name: 'Paper Moon.mp4', detail: '' }]} onOpen={none} />);
+    expect(renderToStaticMarkup(<RecentFilms films={[]} title="Recently watched" onOpen={none} />)).toBe('');
+    const html = renderToStaticMarkup(<RecentFilms films={[{ id: 'a', name: 'Paper Moon.mp4', detail: '' }]} title="Recently watched" onOpen={none} />);
     expect(html).toContain('Paper Moon');
     expect(html).toContain('MP4');
     expect(html).not.toContain('st-mini-k');
     expect(html).not.toContain('<img');
   });
   it('offers a folder before the first film, where the browser can', () => {
-    expect(renderToStaticMarkup(<RecentFilms films={[]} onOpen={none} onLinkFolder={none} />)).toContain('data-wt="link-folder"');
+    expect(renderToStaticMarkup(<RecentFilms films={[]} title="Recently watched" onOpen={none} onLinkFolder={none} />)).toContain('data-wt="link-folder"');
   });
 });
 
@@ -83,7 +84,7 @@ describe('ActionRow', () => {
   const none = () => {};
   const row = (props: Partial<Parameters<typeof ActionRow>[0]> = {}) =>
     renderToStaticMarkup(
-      <ActionRow ready canStart action={idle} onPickFilm={none} onStartWithoutFilm={none} onWatchAlone={none} onJoin={none} onHowItWorks={none} {...props} />,
+      <ActionRow ready canStart filmComing={false} action={idle} onPickFilm={none} onStartWithoutFilm={none} onWatchAlone={none} onJoin={none} onHowItWorks={none} {...props} />,
     );
   const button = (html: string, hook: string) => new RegExp(`<button[^>]*data-wt="${hook}"[^>]*>.*?</button>`).exec(html)?.[0] ?? '';
 

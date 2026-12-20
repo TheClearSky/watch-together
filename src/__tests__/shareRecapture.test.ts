@@ -188,3 +188,22 @@ describe('stream track after the end of the video', () => {
     expect(mocked.added[0].videoTrack?.readyState).toBe('live');
   });
 });
+
+describe('a film shown before its header was read', () => {
+  it('is captured as soon as it has a picture', async () => {
+    const { deepak, asha, mocked } = await room();
+    const video = capturableVideo();
+    const capture = video.captureStream;
+    // What Chrome gives for an element that knows nothing about its film yet.
+    video.readyState = 0;
+    video.captureStream = () => new FakeMediaStream();
+    const shareId = deepak.shares.startShare({ tabId: 'file:x', title: 'film.mp4', element: video as unknown as HTMLVideoElement, file: null })!;
+    video.readyState = 1;
+    video.captureStream = capture;
+    video.fire('loadedmetadata');
+    await until(() => asha.shares.getSnapshot().shares[0]?.streamable === true, 'share seen');
+    asha.shares.watchStream(shareId);
+    await until(() => mocked.added.length === 1, 'stream sent');
+    expect(mocked.added[0].videoTrack?.readyState).toBe('live');
+  });
+});

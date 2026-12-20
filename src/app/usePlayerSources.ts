@@ -121,14 +121,15 @@ function usePlayerSources({
     });
   }, [shareSnapshot.mine]);
 
-  const startSharing = (source: PlayerSource) => {
-    if (!shares) return;
+  /** Shows a tab's film to the room. Null: it is not shown, and a notice has said why. */
+  const startSharing = (source: PlayerSource): string | null => {
+    if (!shares) return null;
     if (!inRoom) {
       toaster.show({
         message: "Create or join a room first, then share.",
         action: { label: "Start a room", run: goToTicket },
       });
-      return;
+      return null;
     }
     const shareId = shares.startShare({
       tabId: source.tabId,
@@ -138,9 +139,10 @@ function usePlayerSources({
     });
     if (!shareId) {
       toaster.show({ message: "The room owner has not allowed you to share." });
-      return;
+      return null;
     }
     setSharedSources((current) => new Map(current).set(source.tabId, source));
+    return shareId;
   };
 
   /** Next file in a SHARED tab: the share moves with it (same viewers). */
