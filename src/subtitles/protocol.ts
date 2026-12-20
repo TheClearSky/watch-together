@@ -192,8 +192,6 @@ function trackLabel(track: Pick<SubtitleTrack, 'number' | 'name' | 'language'>):
 
 export {
   applyWorkerMessage,
-  BATCH_MAX_EVENTS,
-  BATCH_MS,
   createEventBatcher,
   createProgressThrottle,
   fontMessage,

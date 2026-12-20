@@ -1,11 +1,11 @@
-/** The redesign's primitives: static ones and behaviour (popover, menu, sheet, lower third, expiry rule, hold seal, motion). */
-export { Paper, OnInk, type PaperProps, type PaperBody } from './Paper';
-export { Rules, Diamond, Hair, type RulesProps } from './Rules';
+/** The primitives every page is built from: static ones and behaviour (popover, menu, sheet, lower third, expiry rule, hold seal, motion). */
+export { Paper, type PaperProps, type PaperBody } from './Paper';
+export { Rules, Diamond, type RulesProps } from './Rules';
 export { Kicker, type KickerProps } from './Kicker';
 export { Title, type TitleProps, type TitleSize } from './Title';
 export { Numeral, type NumeralProps, type NumeralSize } from './Numeral';
 export { Stamp, type StampProps, type StampSize } from './Stamp';
-export { RemoteMark, REMOTE_LABEL, type RemoteMarkProps, type RemoteMarkContext } from './RemoteMark';
+export { RemoteMark, type RemoteMarkProps, type RemoteMarkContext } from './RemoteMark';
 export { Icon, ICON_NAMES, type IconName, type IconSize, type IconProps } from './icons';
 export { Button, type ButtonProps, type ButtonVariant } from './Button';
 export { Field, type FieldProps } from './Field';
@@ -13,7 +13,7 @@ export { Tabs, Tab, type TabsProps, type TabProps } from './Tabs';
 export { Plate, type PlateProps } from './Plate';
 export { squeezeFor, squeezeMargin } from './squeeze';
 export { clampFill, progressFill, knockFill, fillPercent } from './numeralFill';
-export { PLATES, plateForSeed, plateFor, seedFromId, newFaceSeed, initialOf, type Plate as StampPlate } from './stampModel';
+export { PLATES, plateForSeed, plateFor, seedFromId, newFaceSeed, initialOf } from './stampModel';
 export { cx } from './cx';
 
 // ---- behaviour

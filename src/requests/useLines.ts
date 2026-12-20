@@ -85,5 +85,5 @@ function useLines(lines: readonly Line[]): LineDesk {
   return { lines, quiet, hold, spoken };
 }
 
-export { A_WHILE_MS, useLines };
+export { useLines };
 export type { LineDesk };

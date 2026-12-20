@@ -93,5 +93,5 @@ async function extractEmbeddedSubtitles(file: Blob, handlers: ExtractHandlers = 
   });
 }
 
-export { extractEmbeddedSubtitles, looksLikeMatroska };
+export { extractEmbeddedSubtitles };
 export type { ExtractHandlers };

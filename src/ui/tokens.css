@@ -1,4 +1,4 @@
-/* The redesign's design tokens.
+/* The design tokens.
  *
  * ONE source of values: the `--wt-*` variables on :root below (plain CSS, so `ui.css` and any
  * component can read them with or without Tailwind). The `@theme inline` block maps them to
@@ -45,14 +45,13 @@
   --wt-veil: rgba(0, 0, 28, 0.72);
   --wt-bar: #05041a;
   --wt-bar-hairline: rgba(217, 169, 60, 0.35);
-  --wt-subtitle-plate: rgba(0, 0, 0, 0.72);
 
   /* ---- fonts (no Georgia, no font-serif) -------------------------------------------- */
   --wt-font-ui: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --wt-font-display: 'Shippori Mincho B1', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --wt-font-label: 'Barlow Condensed', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 
-  /* ---- the type ladder (§3.4): desktop 8 sizes ------------------------------------------- */
+  /* ---- the type ladder: desktop 8 sizes ------------------------------------------- */
   --wt-t1: 11px; /* kickers, roles, counts, the REMOTE credit */
   --wt-t2: 13px; /* labels, tabs, small buttons, chat names/times */
   --wt-t3: 15px; /* body, buttons, chat text */
@@ -61,7 +60,6 @@
   --wt-t5: 30px; /* lower-third clock, phone strip title */
   --wt-t6: 46px; /* band title, position card title, explainer numerals */
   --wt-t7: 112px; /* hero title, hero numeral, knock clock */
-  --wt-t8: 112px;
 
   /* ---- the paper's body: a 4-step diagonal edge, warm-neutral to cool grey ---------- */
   --wt-edge-card: inset 0 1px 0 #fffdf7, 1px 1px 0 #e3e0d8, 2px 2px 0 #d6d3cc, 3px 3px 0 #c9c7c6, 4px 4px 0 #b9b8bd,
@@ -78,8 +76,7 @@
     --wt-t5: 22px;
     --wt-t6: 30px;
     --wt-t7: 48px;
-    --wt-t8: 48px;
-  }
+    }
 }
 /* the same ladder forced on one subtree (the gallery's phone frames; a 390 px preview) */
 .wt-phone {
@@ -87,7 +84,6 @@
   --wt-t5: 22px;
   --wt-t6: 30px;
   --wt-t7: 48px;
-  --wt-t8: 48px;
 }
 
 /* ---- Tailwind 4 names for the same values ------------------------------------------------- */
@@ -131,7 +127,6 @@
   --text-t5: var(--wt-t5);
   --text-t6: var(--wt-t6);
   --text-t7: var(--wt-t7);
-  --text-t8: var(--wt-t8);
 
   --shadow-edge-card: var(--wt-edge-card);
   --shadow-edge-slip: var(--wt-edge-slip);

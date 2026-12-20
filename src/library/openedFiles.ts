@@ -1,7 +1,6 @@
 /**
- * Videos opened ONE AT A TIME, without linking a folder (2026-10-03: "i
- * should be able to open a file in browser, linking a folder shouldn't be
- * necessary").
+ * Videos opened ONE AT A TIME: most people have one film to watch, and should
+ * not have to hand over a folder for it.
  *
  * Two ways in, by browser:
  *  - `showOpenFilePicker` (Chrome/Edge desktop): we get a FileSystemFileHandle,
@@ -265,5 +264,5 @@ function isVideoName(name: string, type = ''): boolean {
   return type.startsWith('video/') || /\.(mp4|m4v|mkv|webm|mov|ogv)$/i.test(name);
 }
 
-export { droppedVideos, isVideoName, OpenedFiles, pickOneVideo };
+export { droppedVideos, OpenedFiles, pickOneVideo };
 export type { OpenedEntry };

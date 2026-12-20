@@ -21,7 +21,7 @@
   initial-value: 1;
 }
 
-/* ---- the base type of a redesigned root (on <body>) -------------------------------------------- */
+/* ---- the base type (on <body>) -------------------------------------------- */
 .wt-ui {
   font-family: var(--wt-font-ui);
   font-size: var(--wt-t3);
@@ -101,10 +101,6 @@
 .wt-rules--full {
   left: 0;
   right: 0;
-}
-.wt-hair {
-  height: 0;
-  border-top: 1px solid var(--wt-ink);
 }
 /* the printed diamond between names and statements */
 .wt-dia {
@@ -355,7 +351,7 @@
 .wt-phone .wt-btn--cap {
   font-size: var(--wt-t3);
 }
-/* the 24 px in-line button of the line of names (`.cr .btn.sm`); a 40 px hit area through ::before (R3) */
+/* the 24 px in-line button of the line of names (`.cr .btn.sm`); a 40 px hit area through ::before */
 .wt-btn.wt-btn--xs {
   min-height: 24px;
   height: 24px;

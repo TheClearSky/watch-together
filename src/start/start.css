@@ -554,10 +554,7 @@
   margin-top: 15px;
 }
 .st-door-row,
-.st-door-acts,
-.st-knock,
-.st-people,
-.st-people li {
+.st-door-acts {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -575,10 +572,6 @@
   gap: 8px;
   min-width: 0;
 }
-.st-knock {
-  flex-wrap: nowrap;
-  align-items: flex-start;
-}
 .st-strong {
   font-weight: 700;
 }
@@ -588,17 +581,6 @@
 }
 .st-page .wt-paper .st-soft {
   color: var(--wt-soft);
-}
-.st-page .st-people {
-  gap: 8px 20px;
-}
-.st-page .st-people li {
-  gap: 8px;
-}
-.st-person {
-  font: 700 var(--wt-t2) / 1.2 var(--wt-font-label);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
 }
 .st-show.wt-paper {
   display: flex;
@@ -781,6 +763,10 @@
   .st-recents {
     order: 1;
     margin-top: 28px;
+  }
+  /* nothing to show, and no folders to link on a phone */
+  .st-recents[data-empty] {
+    display: none;
   }
   .st-film {
     order: 2;

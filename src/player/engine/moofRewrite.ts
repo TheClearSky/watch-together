@@ -28,7 +28,7 @@ const TRUN_DATA_OFFSET = 0x000001;
 /** Rewrite a moof (at file offset `moofStart`) to be MSE-legal, or null if unsupported. */
 export function patchMoof(moof: Uint8Array, moofStart: number): Uint8Array | null {
   const top = walkBoxes(moof)[0];
-  if (!top || top.type !== 'moof' || top.headerSize !== 8) return null; // 64-bit moof header unsupported (F18)
+  if (!top || top.type !== 'moof' || top.headerSize !== 8) return null; // 64-bit moof header unsupported
   const m = Uint8Array.from(moof);
   const dv = new DataView(m.buffer, m.byteOffset, m.byteLength);
 
@@ -53,7 +53,7 @@ export function patchMoof(moof: Uint8Array, moofStart: number): Uint8Array | nul
       return null; // multi-track implicit base chaining — don't guess; fall back to native
     }
     const truns = kids.filter((k) => k.type === 'trun');
-    for (const trun of truns) if (!(dv.getUint32(trun.start + trun.headerSize) & TRUN_DATA_OFFSET)) return null; // need data_offset (F29)
+    for (const trun of truns) if (!(dv.getUint32(trun.start + trun.headerSize) & TRUN_DATA_OFFSET)) return null; // need data_offset
     trafs.push({ traf, tfhd, fb, flags, base, hasBaseField, truns });
   }
 

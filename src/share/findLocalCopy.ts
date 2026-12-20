@@ -1,6 +1,6 @@
 /**
- * "Do I already have this video?" — for Q7 ("suggest switching to local copy
- * if hashes match"). Looks through videos opened this session and the linked
+ * "Do I already have this video?" — then I can watch my own copy, which looks
+ * better than a stream. Looks through videos opened this session and the linked
  * library: exact size first (cheap), then the sampled hash (≤ 3 MiB read).
  */
 import type { FileLibrary } from '@theclearsky/easy-folder-management-ui';

@@ -18,9 +18,9 @@ const createRoom: AppTutorial = {
       allow: [{ name: 'start.empty' }, { name: 'start.name' }, { name: 'start.face' }, { name: 'start.roomName' }, { name: 'start.roomDice' }, { name: 'start.recentFilm' }],
       skipIf: { not: { pred: 'page.start' } },
       lines: [
-        { say: 'Press **Pick a film…** and choose one. A room opens around it, and the film waits until you play it.', mood: 'pointing' },
+        { say: 'Press **Pick a film…**: a room opens around it, and the film waits until you play it.', mood: 'pointing' },
         { say: 'No film yet? Press **Start without a film**.' },
-        { say: 'Press your name, or the room’s, to change it.' },
+        { say: 'Press a name to change it.' },
       ],
       advance: [
         { when: { pred: 'room.in' }, goto: 'opening' },

@@ -1,19 +1,17 @@
 /**
- * Moving a multi-GB file over ONE RTCDataChannel, peer to peer (Q7:
- * "offer downloading from player which sends a request to the streamer,
- * creating local copy").
+ * Moving a multi-GB file over ONE RTCDataChannel, peer to peer.
  *
- * Why not Trystero's binary actions (research R2 §1.1): they load the whole
+ * Why not Trystero's binary actions: they load the whole
  * file into memory, pre-build every chunk, and silently truncate a send that
- * stalls 10 s. So: our own negotiated channel (R2 R1), and this:
+ * stalls 10 s. So: our own negotiated channel, and this:
  *
  *  - 64 KiB messages (Chromium's max message is 256 KiB, and a 1 MiB send
- *    CLOSES the channel — measured in R2); each binary message is an 8-byte
+ *    CLOSES the channel, measured); each binary message is an 8-byte
  *    offset header + bytes.
  *  - Backpressure: stop queueing above 4 MiB buffered, resume at 1 MiB
  *    (`bufferedamountlow`) — never "send queue is full".
  *  - Integrity: after every 4 MiB block the sender sends the block's SHA-256
- *    (WebCrypto, ~1 GB/s — R2 R5). The receiver holds at most one block in
+ *    (WebCrypto, ~1 GB/s). The receiver holds at most one block in
  *    memory, verifies it, and only THEN writes it — corrupted bytes never
  *    reach the disk. A mismatch fails the transfer.
  *  - Resume: a transfer can start at any block boundary (`offset`).
@@ -297,15 +295,5 @@ function receiveFile(
   });
 }
 
-/** A ByteSink over a WritableStream (an OPFS / File System Access writable). */
-function streamSink(writable: WritableStream<Uint8Array> | FileSystemWritableFileStream): ByteSink {
-  const writer = (writable as WritableStream<Uint8Array>).getWriter();
-  return {
-    write: (chunk) => writer.write(chunk),
-    close: () => writer.close(),
-    abort: (reason) => writer.abort(reason),
-  };
-}
-
-export { BLOCK_BYTES, CHUNK_BYTES, receiveFile, sendFile, streamSink, TransferError };
+export { BLOCK_BYTES, receiveFile, sendFile, TransferError };
 export type { ByteSink, ChannelLike, Progress };

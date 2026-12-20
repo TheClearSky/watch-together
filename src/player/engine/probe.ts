@@ -9,7 +9,7 @@ import type { ByteReader, ProbeResult } from './types';
  * The case we route to MSE: a FRAGMENTED mp4 (moof present / moov has mvex) whose
  * header carries NO usable total duration — only a real `mvhd` duration counts,
  * because native Chrome ignores `mehd` for a fragmented file and scans the whole
- * thing anyway (proven by the 2026-10-04 spike + a field file). Everything else
+ * thing anyway (measured). Everything else
  * (normal MP4 with a duration, all MKV/WebM, non-MP4) routes native.
  */
 

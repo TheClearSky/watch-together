@@ -1,5 +1,5 @@
 /**
- * Feature D — the Nostr-relay message fallback — over an IN-MEMORY bus, with
+ * The Nostr-relay message fallback over an IN-MEMORY bus, with
  * WebRTC made impossible (an isolated transport that never connects any peer).
  * Proves that with NO direct path two people can still join/approve, chat, see
  * each other online, and exchange the share announce/state + clock samples that
@@ -68,42 +68,42 @@ async function member(network: ReturnType<typeof createMemoryBusNetwork>, name: 
 describe('relay-bus fallback (no direct WebRTC path)', () => {
   it('join → approve → chat → share state + clock, all over the bus', async () => {
     const network = createMemoryBusNetwork();
-    const deepak = await member(network, 'Deepak');
+    const dev = await member(network, 'Dev');
     const asha = await member(network, 'Asha');
 
-    const code = await deepak.session.create();
+    const code = await dev.session.create();
     await asha.session.join(code);
 
-    // Admission happens over the bus: Deepak sees the request, approves it.
-    await until(() => deepak.session.getSnapshot().requests.length === 1, 'Deepak sees the bus join request');
-    expect(deepak.session.getSnapshot().requests[0].name).toBe('Asha');
-    await deepak.session.approve(asha.id);
+    // Admission happens over the bus: Dev sees the request, approves it.
+    await until(() => dev.session.getSnapshot().requests.length === 1, 'Dev sees the bus join request');
+    expect(dev.session.getSnapshot().requests[0].name).toBe('Asha');
+    await dev.session.approve(asha.id);
     await until(() => asha.session.getSnapshot().status.kind === 'in-room', 'Asha admitted over the bus');
 
     // Both see each other online (presence travels on the bus).
-    await until(() => deepak.session.getSnapshot().online.size === 2, 'Deepak sees 2 online');
+    await until(() => dev.session.getSnapshot().online.size === 2, 'Dev sees 2 online');
     await until(() => asha.session.getSnapshot().online.size === 2, 'Asha sees 2 online');
 
     // Chat crosses the bus.
-    deepak.chat.send('popcorn ready?');
+    dev.chat.send('popcorn ready?');
     await until(() => messagesOf(asha.chat.getSnapshot().lines).some((l) => l.text === 'popcorn ready?'), 'Asha gets the chat line');
-    expect(messagesOf(asha.chat.getSnapshot().lines).at(-1)!.name).toBe('Deepak');
+    expect(messagesOf(asha.chat.getSnapshot().lines).at(-1)!.name).toBe('Dev');
 
-    // Deepak shares a file; Asha (My copy) receives the announce + playback state.
+    // Dev shares a file; Asha (My copy) receives the announce + playback state.
     const video = fakeVideo();
     const file = new File([new Uint8Array(2048).fill(9)], 'ep.mkv');
-    const shareId = deepak.shares.startShare({ tabId: 'file:x', title: 'ep.mkv', element: video as unknown as HTMLVideoElement, file })!;
-    await until(() => asha.shares.view(shareId)?.sharer === deepak.id, 'Asha sees the share over the bus');
+    const shareId = dev.shares.startShare({ tabId: 'file:x', title: 'ep.mkv', element: video as unknown as HTMLVideoElement, file })!;
+    await until(() => asha.shares.view(shareId)?.sharer === dev.id, 'Asha sees the share over the bus');
     await until(() => asha.shares.view(shareId)?.state != null, 'Asha receives playback state');
     const state = asha.shares.view(shareId)!.state!;
     expect(state.playing).toBe(true);
     expect(state.t).toBeGreaterThanOrEqual(30);
 
-    // Clock sync for "My copy": Asha pings, Deepak pongs — a sample lands.
+    // Clock sync for "My copy": Asha pings, Dev pongs — a sample lands.
     asha.shares.startClock(shareId);
     await until(() => asha.shares.clock(shareId).remoteNow(Date.now()) != null, 'Asha gets a clock sample over the bus', 6000);
 
-    await deepak.session.leave();
+    await dev.session.leave();
     await asha.session.leave();
   }, 20000);
 

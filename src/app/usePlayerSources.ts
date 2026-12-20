@@ -43,7 +43,7 @@ function usePlayerSources({
   const [subtitles, setSubtitles] = useState<SubtitleTrackInput[]>([]);
   /** Players' elements by tab (sharing captures them). */
   const elements = useRef(new Map<string, HTMLVideoElement | null>());
-  /** What a SHARED tab plays — kept even while another tab is shown (Q8). */
+  /** What a SHARED tab plays — kept even while another tab is shown. */
   const [sharedSources, setSharedSources] = useState<
     ReadonlyMap<string, PlayerSource>
   >(new Map());
@@ -64,8 +64,8 @@ function usePlayerSources({
       siblings.map((sibling) => sibling.name),
     );
     let cancelled = false;
-    // One unreadable subtitle file must not hide the others (the review's
-    // UI-12): keep what loaded, say which failed.
+    // One unreadable subtitle file must not hide the others: keep
+    // what loaded, say which failed.
     const wanted = siblings.filter((sibling) => names.includes(sibling.name));
     void Promise.allSettled(
       wanted.map(async (sibling) => ({
@@ -183,7 +183,7 @@ function usePlayerSources({
     };
   }
   // Every player that must exist: the active one, plus every tab I share —
-  // a shared tab keeps playing for everyone while I look at another (Q8).
+  // a shared tab keeps playing for everyone while I look at another.
   const playerSources: PlayerSource[] = [];
   if (activeSource) {
     // Coming back to a tab I share: keep ITS File object — a freshly loaded

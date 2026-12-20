@@ -55,26 +55,26 @@ async function room() {
     const session = new RoomSession({ identity, join: network.join, name, handshakeTimeoutMs: 2000 });
     return { session, id: identity.memberId, shares: new ShareController(session) };
   };
-  const deepak = await make('Deepak');
+  const dev = await make('Dev');
   const asha = await make('Asha');
-  const code = await deepak.session.create();
+  const code = await dev.session.create();
   await asha.session.join(code);
-  await until(() => deepak.session.getSnapshot().requests.length === 1, 'request');
-  await deepak.session.approve(asha.id);
+  await until(() => dev.session.getSnapshot().requests.length === 1, 'request');
+  await dev.session.approve(asha.id);
   await until(() => asha.session.getSnapshot().online.size === 2, 'Asha in');
-  return { deepak, asha };
+  return { dev, asha };
 }
 
 describe('watching together', () => {
   it("a share appears for the room with its sharer, title and live state", async () => {
-    const { deepak, asha } = await room();
+    const { dev, asha } = await room();
     const video = fakeVideo();
     const file = new File([new Uint8Array(4096).fill(7)], 'ep02.mkv');
-    const shareId = deepak.shares.startShare({ tabId: 'file:x', title: 'ep02.mkv', element: video as unknown as HTMLVideoElement, file });
+    const shareId = dev.shares.startShare({ tabId: 'file:x', title: 'ep02.mkv', element: video as unknown as HTMLVideoElement, file });
     expect(shareId).toMatch(/^[a-z0-9]{6,16}$/);
     await until(() => asha.shares.getSnapshot().shares.length === 1, 'Asha sees the share');
     const view = asha.shares.getSnapshot().shares[0];
-    expect(view).toMatchObject({ sharer: deepak.id, sharerName: 'Deepak', title: 'ep02.mkv', streamable: false });
+    expect(view).toMatchObject({ sharer: dev.id, sharerName: 'Dev', title: 'ep02.mkv', streamable: false });
     // The fingerprint follows once hashed.
     await until(() => asha.shares.getSnapshot().shares[0].fingerprint !== null, 'fingerprint arrives');
     expect(asha.shares.getSnapshot().shares[0].fingerprint).toMatchObject({ name: 'ep02.mkv', size: 4096 });
@@ -88,65 +88,65 @@ describe('watching together', () => {
   });
 
   it('stopping a share ends it for viewers', async () => {
-    const { deepak, asha } = await room();
-    const shareId = deepak.shares.startShare({ tabId: 'file:x', title: 'film.mp4', element: fakeVideo() as unknown as HTMLVideoElement, file: null })!;
+    const { dev, asha } = await room();
+    const shareId = dev.shares.startShare({ tabId: 'file:x', title: 'film.mp4', element: fakeVideo() as unknown as HTMLVideoElement, file: null })!;
     await until(() => asha.shares.getSnapshot().shares.length === 1, 'share seen');
-    deepak.shares.stopShare(shareId);
+    dev.shares.stopShare(shareId);
     await until(() => asha.shares.getSnapshot().shares.length === 0, 'share gone');
   });
 
-  it('Q5: a member who may not share cannot start one, and an existing share stops when revoked', async () => {
-    const { deepak, asha } = await room();
-    deepak.session.setShareRule(asha.id, 'deny');
+  it('a member who may not share cannot start one, and an existing share stops when revoked', async () => {
+    const { dev, asha } = await room();
+    dev.session.setShareRule(asha.id, 'deny');
     await until(() => asha.session.getSnapshot().room?.shareRules[asha.id] === 'deny', 'rule arrives');
     expect(asha.shares.canShareNow()).toBe(false);
     expect(asha.shares.startShare({ tabId: 'file:a', title: 'x', element: null, file: null })).toBeNull();
-    deepak.session.setShareRule(asha.id, 'allow');
+    dev.session.setShareRule(asha.id, 'allow');
     await until(() => asha.shares.canShareNow(), 'allowed again');
     asha.shares.startShare({ tabId: 'file:a', title: 'mine.mp4', element: fakeVideo() as unknown as HTMLVideoElement, file: null });
-    await until(() => deepak.shares.getSnapshot().shares.length === 1, 'owner sees it');
-    deepak.session.setShareRule(asha.id, 'deny');
+    await until(() => dev.shares.getSnapshot().shares.length === 1, 'owner sees it');
+    dev.session.setShareRule(asha.id, 'deny');
     await until(() => asha.shares.getSnapshot().mine.length === 0, "Asha's share stopped");
-    await until(() => deepak.shares.getSnapshot().shares.length === 0, 'gone for the owner');
+    await until(() => dev.shares.getSnapshot().shares.length === 0, 'gone for the owner');
   });
 
   it('a viewer asks for control; once granted, their commands drive the sharer', async () => {
-    const { deepak, asha } = await room();
+    const { dev, asha } = await room();
     const video = fakeVideo();
-    const shareId = deepak.shares.startShare({ tabId: 'file:x', title: 'ep.mkv', element: video as unknown as HTMLVideoElement, file: null })!;
+    const shareId = dev.shares.startShare({ tabId: 'file:x', title: 'ep.mkv', element: video as unknown as HTMLVideoElement, file: null })!;
     await until(() => asha.shares.getSnapshot().shares.length === 1, 'share seen');
     let asked = '';
-    deepak.shares.onControlRequest = (_id, _member, name) => (asked = name);
+    dev.shares.onControlRequest = (_id, _member, name) => (asked = name);
     asha.shares.sendControl(shareId, { type: 'play' }); // not granted: ignored
     asha.shares.requestControl(shareId);
     await until(() => asked === 'Asha', 'sharer asked');
     expect(video.paused).toBe(true);
-    deepak.shares.grantControl(shareId, asha.id);
+    dev.shares.grantControl(shareId, asha.id);
     await until(() => asha.shares.hasControl(shareId), 'Asha has control');
     asha.shares.sendControl(shareId, { type: 'seek', t: 300 });
     asha.shares.sendControl(shareId, { type: 'play' });
     await until(() => !video.paused && video.currentTime === 300, 'commands applied');
-    deepak.shares.grantControl(shareId, null);
+    dev.shares.grantControl(shareId, null);
     await until(() => !asha.shares.hasControl(shareId), 'revoked');
   });
 
   it('a newcomer learns about shares already running', async () => {
-    const { deepak } = await room();
-    deepak.shares.startShare({ tabId: 'file:x', title: 'late.mp4', element: fakeVideo() as unknown as HTMLVideoElement, file: null });
+    const { dev } = await room();
+    dev.shares.startShare({ tabId: 'file:x', title: 'late.mp4', element: fakeVideo() as unknown as HTMLVideoElement, file: null });
     // Ravi joins after the share started.
-    const network = (deepak.session as unknown as { joinTransport: unknown }).joinTransport;
+    const network = (dev.session as unknown as { joinTransport: unknown }).joinTransport;
     const identity = await createEphemeralIdentity();
     const ravi = new RoomSession({ identity, join: network as never, name: 'Ravi', handshakeTimeoutMs: 2000 });
     const raviShares = new ShareController(ravi);
-    await ravi.join(deepak.session.getSnapshot().code!);
-    await until(() => deepak.session.getSnapshot().requests.length === 1, 'request');
-    await deepak.session.approve(identity.memberId);
+    await ravi.join(dev.session.getSnapshot().code!);
+    await until(() => dev.session.getSnapshot().requests.length === 1, 'request');
+    await dev.session.approve(identity.memberId);
     await until(() => raviShares.getSnapshot().shares.some((share) => share.title === 'late.mp4'), 'Ravi sees the share');
   });
 
   it('clock sync: a viewer measures the offset to the sharer', async () => {
-    const { deepak, asha } = await room();
-    const shareId = deepak.shares.startShare({ tabId: 'file:x', title: 'x', element: fakeVideo() as unknown as HTMLVideoElement, file: null })!;
+    const { dev, asha } = await room();
+    const shareId = dev.shares.startShare({ tabId: 'file:x', title: 'x', element: fakeVideo() as unknown as HTMLVideoElement, file: null })!;
     await until(() => asha.shares.getSnapshot().shares.length === 1, 'share seen');
     asha.shares.startClock(shareId);
     await until(() => asha.shares.clock(shareId).sampleCount >= 3, 'clock samples');

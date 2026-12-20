@@ -27,7 +27,7 @@ const videoPolicy = extensionPolicy({
   openable: VIDEO_EXTENSIONS,
   content: 'binary',
   // Downloads in progress are written as `<name>.part` and stay out of the
-  // tree until complete (G12), next to the usual dot-files and swap files.
+  // tree until complete, next to the usual dot-files and swap files.
   isHidden: (name) =>
     name.startsWith('.') || name === 'node_modules' || /\.(crswap|part)$/i.test(name),
 });
@@ -112,5 +112,5 @@ function createVideoWorkspace() {
   return { library, workspace, openVideo, openedFiles, prompts };
 }
 
-export { createVideoWorkspace, tabKinds, VIDEO_EXTENSIONS, videoPolicy };
+export { createVideoWorkspace, videoPolicy };
 export type { VideoDocument };

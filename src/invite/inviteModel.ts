@@ -70,5 +70,5 @@ async function shareInvite(invite: Invite): Promise<'sent' | 'closed' | 'no-shee
 /** Instagram takes no link from the web: its messages are opened to paste into. */
 const INSTAGRAM_MESSAGES = 'https://www.instagram.com/direct/inbox/';
 
-export { canNativeShare, copyText, INSTAGRAM_MESSAGES, inviteMessage, inviteText, inviteWays, shareInvite };
+export { copyText, INSTAGRAM_MESSAGES, inviteMessage, inviteText, inviteWays, shareInvite };
 export type { Invite };

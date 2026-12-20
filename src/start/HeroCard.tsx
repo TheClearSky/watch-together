@@ -69,4 +69,4 @@ function HeroCard({ profile, roomCode, onRoomCode, onNewRoomCode, roomCodeValid 
   );
 }
 
-export { HeroCard, START_TITLE_ID };
+export { HeroCard };

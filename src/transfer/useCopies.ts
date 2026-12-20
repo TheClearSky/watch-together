@@ -7,7 +7,7 @@ import type { VideoDocument } from '../library/videoWorkspace';
 import { copyAsk } from '../requests/kinds';
 import type { Line } from '../requests/line';
 import type { Ask } from '../requests/model';
-import { avatarSeed } from '../social/Avatar';
+import { avatarSeed } from '../social/seed';
 import { copyPrint, incoming, outgoing } from './copyLines';
 import { formatSize } from './size';
 

@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { Ask } from '../requests/model';
-import { avatarSeed } from '../social/Avatar';
+import { avatarSeed } from '../social/seed';
 import { cx, formatLeft, Icon, KNOCK_WINDOW_MS, expiryLeftMs, RemoteMark, Stamp, Title, useExpiryNow } from '../ui';
 import type { Person } from './peopleModel';
 import { roleOf } from './peopleModel';

@@ -2,7 +2,7 @@
  * Embedded subtitles (and their fonts) out of a Matroska/WebM file, fast.
  *
  * WHY OUR OWN: `matroska-subtitles` (MIT) decodes every element through Node
- * streams — measured 62 s for the 1.47 GB Slime S4 episode in Repos/. This
+ * streams — measured 62 s for a 1.47 GB file. This
  * scanner reads the file sequentially in large windows but DECODES only what
  * subtitles need: element headers, the Tracks and Attachments sections, and
  * blocks that belong to a subtitle track. Every other element (video/audio

@@ -19,7 +19,8 @@ if (roomParam && !location.hash) {
 const root = createRoot(document.getElementById('root')!);
 
 // Hidden network check (`…/watch-together/?netprobe`): measures this
-// network's NAT for the serverless direct-link research. Its own lazy chunk.
+// network's NAT, which decides how two people can be linked directly. Its own
+// lazy chunk.
 if (new URLSearchParams(location.search).has('netprobe')) {
   void import('./netprobe/NetProbe').then(({ NetProbe }) =>
     root.render(

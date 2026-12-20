@@ -1,5 +1,5 @@
 /**
- * Paper: the redesign's one surface. Grain + a 100deg light fall-off + a 4-step diagonal edge, in four
+ * Paper: the app's one surface. Grain + a 100deg light fall-off + a 4-step diagonal edge, in four
  * bodies: `card` (the hero, the invitation, the sheet), `slip` (lower thirds, popovers, mini cards), `band` (the
  * band and the strip) and `flat` (paper inside paper). Text on it is ink; kickers turn `kick-paper`.
  * Optional printed double rules (`rules`), inset as the design prints them.
@@ -30,9 +30,4 @@ export function Paper({ as = 'div', body = 'card', rules, className, children, r
       {children}
     </Tag>
   );
-}
-
-/** An ink plate inside paper: text goes back to the dark-ground colours. */
-export function OnInk({ className, ...rest }: HTMLAttributes<HTMLDivElement>) {
-  return <div className={cx('wt-on-ink', className)} {...rest} />;
 }

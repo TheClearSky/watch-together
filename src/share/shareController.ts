@@ -7,12 +7,12 @@
  * playback state on every change plus a 1 s heartbeat. Media goes ONLY to
  * viewers who chose stream mode (`subscribe`): video from
  * `video.captureStream()`, audio from the Web Audio split (audioRouting.ts),
- * so the sharer's own volume never reaches anyone (spike S2). A new file in
- * the shared tab swaps tracks with `replaceTrack` (S2 T8 / R2 R9). Quality per
- * viewer (R2 R10/R11): 720p30 ≈ 2.5 Mbps by default, full resolution ≈ 5 Mbps
+ * so the sharer's own volume never reaches anyone. A new file in
+ * the shared tab swaps tracks with `replaceTrack`. Quality per
+ * viewer: 720p30 ≈ 2.5 Mbps by default, full resolution ≈ 5 Mbps
  * for ≤ 3 stream viewers; `contentHint = 'motion'`.
  *
- * VIEWER. Sees every share it may (receivers re-check the room's Q5 rules),
+ * VIEWER. Sees every share it may (receivers re-check who may show films),
  * subscribes for the stream or plays its own copy kept in time with
  * `clockSync` + `driftController`. A viewer can ask for control; the sharer
  * grants or revokes it and stays the authority (commands are applied to the
@@ -222,13 +222,13 @@ class ShareController {
       transport: (room) => this.attach(room),
       peerActive: (peerId) => this.onPeerActive(peerId),
       peerGone: (peerId, memberId) => this.onPeerGone(peerId, memberId),
-      // Leaving on purpose: tell viewers my shares ended (the review's
-      // SYNC-11 — without it they waited 30 s on a frozen frame).
+      // Leaving on purpose: tell viewers my shares ended (without
+      // it they would wait 30 s on a frozen frame).
       leaving: () => {
         for (const share of this.hosted.values()) this.send({ t: 'end', shareId: share.shareId });
       },
     });
-    // Permission changes (Q5) take effect live, both ways.
+    // Permission changes take effect live, both ways.
     this.unsubscribeRoom = session.subscribe(() => this.enforcePermissions());
   }
 
@@ -414,7 +414,7 @@ class ShareController {
     if (changed) this.emit();
   }
 
-  /** Control housekeeping, every heartbeat (the review's UI-6 / SYNC-10). */
+  /** Control housekeeping, every heartbeat. */
   private checkControl() {
     const now = this.now();
     let changed = false;
@@ -626,7 +626,7 @@ class ShareController {
         // Shown before its header was read: there was no picture to capture yet.
         const first = share.streamable && !share.stream ? captureVideoTrack(element) : null;
         if (first) this.openStream(share, element, first);
-        // A fresh source needs a fresh captured track (S2 T8).
+        // A fresh source needs a fresh captured track.
         else this.recapture(share, element, false);
         this.send(this.announcement(share));
         this.broadcastState(share);
@@ -930,7 +930,7 @@ class ShareController {
     const room = this.session.getSnapshot().room;
     switch (message.t) {
       case 'announce': {
-        if (room && !canShare(room, from)) return; // Q5, enforced by every receiver
+        if (room && !canShare(room, from)) return; // enforced by every receiver
         const previous = this.views.get(message.shareId);
         if (previous && previous.sharer !== from) return; // someone else's id
         if (previous?.ended && !this.endedByLoss.has(message.shareId)) return; // it really ended
@@ -972,7 +972,7 @@ class ShareController {
         if (view.sharer !== from) return;
         if (view.ended && !this.endedByLoss.has(message.shareId)) return;
         // Out of order (the relays deliver in any order): an older state
-        // would roll playback back (the review's SYNC-7).
+        // would roll playback back.
         const lastSeq = this.lastSeq.get(message.shareId);
         if (lastSeq !== undefined && message.seq <= lastSeq) return;
         this.lastSeq.set(message.shareId, message.seq);

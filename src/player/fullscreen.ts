@@ -1,6 +1,5 @@
 /**
- * Fullscreen that behaves on phones (2026-10-03: "making the video fullscreen
- * in landscape mode if wanted").
+ * Fullscreen that behaves on phones: in landscape, if wanted.
  *
  *  - Normal path: the player CONTAINER goes fullscreen (so our controls and
  *    subtitles come along), then, for a landscape video on a touch device,

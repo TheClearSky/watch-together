@@ -7,7 +7,7 @@ import type { PlaybackSource } from './types';
  * React seam over the playback engine. Given a File it resolves a PlaybackSource
  * (native or MSE), exposes its object URL for the <video>, and — if the MSE path
  * dispatches 'error' — transparently swaps in a NativeSource so the file still
- * plays (D-MSE-3a). `status` is 'probing' while the head is being read so the
+ * plays. `status` is 'probing' while the head is being read so the
  * player can show a Loading state instead of a blank gap (no first-paint delay
  * regression). The VideoPlayer renders `url` and calls `source.attach(el)`.
  */

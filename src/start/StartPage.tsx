@@ -84,6 +84,7 @@ function StartPage(props: StartPageProps) {
   const filmComing = isUnderWay(film);
   // The room just opened from this card is not one from before.
   const earlier = status.kind === 'in-room' ? recentRooms.filter((room) => room.code !== snapshot?.code) : recentRooms;
+  const anyRecent = earlier.length > 0 || props.recent.length > 0;
   // A film on its way keeps the card it was picked on, whatever its room is doing meanwhile.
   const room = status.kind === 'idle' && props.knockedAt !== null ? 'waiting' : status.kind;
   const view = filmComing ? 'start' : doorView({ room, invited: inviteCode !== null, opening: action.pending === 'create' });
@@ -175,8 +176,8 @@ function StartPage(props: StartPageProps) {
               Or drop a film anywhere on this page. It opens paused, with the invitation ready to copy.
             </p>
           )}
-          <div className="st-recents" data-rooms={earlier.length > 0 || undefined}>
-            <Kicker className="st-recents-k">Recent · Tap to show it tonight</Kicker>
+          <div className="st-recents" data-rooms={earlier.length > 0 || undefined} data-empty={!anyRecent || undefined}>
+            {anyRecent && <Kicker className="st-recents-k">Recent · Tap to show it tonight</Kicker>}
             <div className="st-recents-row">
               {earlier.length > 0 && <RoomCards rooms={earlier} disabled={!ready || filmComing || action.pending !== null} onRejoin={join} />}
               <RecentFilms films={props.recent} title="Recently watched · Click to show it tonight" onOpen={props.onOpenRecent} onLinkFolder={props.canLinkFolders ? props.onLinkFolder : undefined} />

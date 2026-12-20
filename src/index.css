@@ -10,26 +10,6 @@
 @import './ui/tokens.css';
 @import './ui/ui.css';
 
-/* The old token names, pointed at the new palette until the last component that
- * uses them is rebuilt. Status colours have no hue any more: state is said in
- * words and marks, never by green, yellow or red alone. */
-@theme static {
-  --color-primary-white: #f4f1e8;
-  --color-primary-black: #05041a;
-  --color-secondary-black: #0a0826;
-  --color-primary-dark-gray: #100e30;
-  --color-secondary-dark-gray: #2b2945;
-  --color-primary-gray: #6b6880;
-  --color-secondary-light-gray: #8f8ca3;
-  --color-primary-light-gray: #c9c6d6;
-
-  /* Gold; text ON it is dark (text-primary-black). */
-  --color-accent: #e3c46f;
-  --color-status-completed: #f4f1e8;
-  --color-status-warning: #e3c46f;
-  --color-status-errored: #f4f1e8;
-}
-
 @layer base {
   /* The app owns the whole viewport. */
   html,

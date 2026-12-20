@@ -22,12 +22,12 @@ const MORE_PX = 34;
 /** The space before "has the remote". */
 const CREDIT_GAP_PX = 13;
 
-/** How much of the row this line may take: what its neighbours leave. */
+/** How much of the row this line may take: what its neighbours leave. (The sentence after it only takes what is left over.) */
 function roomFor(line: HTMLElement, gap: number): number {
   const row = line.parentElement!;
   const style = getComputedStyle(row);
   let room = row.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-  for (const other of row.children) if (other !== line) room -= (other as HTMLElement).offsetWidth + gap;
+  for (const other of row.children) if (other !== line) room -= (other.classList.contains('wt-cred-tail') ? 0 : (other as HTMLElement).offsetWidth) + gap;
   return room;
 }
 

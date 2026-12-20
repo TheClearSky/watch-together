@@ -1,12 +1,11 @@
 /**
- * Step 4 of the 2026-12-12 review fixes: control handoff and leaving, as
- * mocked simulations (in-memory WebRTC + relay bus).
- * - UI-6 / SYNC-10: a control request is answered, withdrawn or expires —
+ * Control handoff and leaving, as mocked simulations (in-memory WebRTC + relay bus).
+ * - a control request is answered, withdrawn or expires —
  *   never stuck; a controller who left (or stays unreachable) loses control.
- * - SYNC-7: an older state arriving late is dropped.
- * - SYNC-11: a sharer who leaves ends the share for viewers at once.
- * - NET-7: a member who missed a handover still accepts the new owner.
- * - SYNC-8: My copy at its end stays on the last frame.
+ * - an older state arriving late is dropped.
+ * - a sharer who leaves ends the share for viewers at once.
+ * - a member who missed a handover still accepts the new owner.
+ * - my own copy at its end stays on the last frame.
  */
 import { describe, expect, it, vi } from 'vitest';
 import { createEphemeralIdentity, createMemoryBusNetwork, createMemoryNetwork, RoomSession } from '@theclearsky/easy-peer-room';
@@ -64,7 +63,7 @@ async function leaveAll(...members: Member[]) {
 describe('asking for control', () => {
   it('"No" ends the request on both sides, with a note for the asker', async () => {
     const world = await makeWorld();
-    const pc = await world.add('Deepak');
+    const pc = await world.add('Dev');
     const phone = await world.add('Asha');
     await room(pc, phone);
     const closed = vi.fn();
@@ -83,7 +82,7 @@ describe('asking for control', () => {
 
   it('an unanswered request is withdrawn after the wait, on both sides', async () => {
     const world = await makeWorld();
-    const pc = await world.add('Deepak');
+    const pc = await world.add('Dev');
     const phone = await world.add('Asha');
     await room(pc, phone);
     const closed = vi.fn();
@@ -101,7 +100,7 @@ describe('asking for control', () => {
 
   it('Cancel withdraws it at the sharer', async () => {
     const world = await makeWorld();
-    const pc = await world.add('Deepak');
+    const pc = await world.add('Dev');
     const phone = await world.add('Asha');
     await room(pc, phone);
     const shareId = share(pc);
@@ -116,7 +115,7 @@ describe('asking for control', () => {
 
   it('a sharer that cannot be reached is said so, not left pending', async () => {
     const world = await makeWorld();
-    const pc = await world.add('Deepak');
+    const pc = await world.add('Dev');
     const phone = await world.add('Asha');
     await room(pc, phone);
     const shareId = share(pc);
@@ -200,7 +199,7 @@ describe('what the pages show of an ask', () => {
 describe('a controller who goes away', () => {
   it('loses control at once when they leave the room', async () => {
     const world = await makeWorld();
-    const pc = await world.add('Deepak');
+    const pc = await world.add('Dev');
     const phone = await world.add('Asha');
     await room(pc, phone);
     const shareId = share(pc);
@@ -214,7 +213,7 @@ describe('a controller who goes away', () => {
 
   it('loses control after the grace when they stay unreachable', async () => {
     const world = await makeWorld();
-    const pc = await world.add('Deepak');
+    const pc = await world.add('Dev');
     const phone = await world.add('Asha');
     await room(pc, phone);
     const shareId = share(pc);
@@ -233,7 +232,7 @@ describe('a controller who goes away', () => {
 
   it('keeps control through a short blip', async () => {
     const world = await makeWorld();
-    const pc = await world.add('Deepak');
+    const pc = await world.add('Dev');
     const phone = await world.add('Asha');
     await room(pc, phone);
     const shareId = share(pc);
@@ -252,7 +251,7 @@ describe('a controller who goes away', () => {
 describe('states and leaving', () => {
   it('an older state that arrives late is ignored', async () => {
     const world = await makeWorld();
-    const pc = await world.add('Deepak');
+    const pc = await world.add('Dev');
     const phone = await world.add('Asha');
     await room(pc, phone);
     const shareId = share(pc);
@@ -270,7 +269,7 @@ describe('states and leaving', () => {
 
   it('an older announce arriving after a grant does not take control away', async () => {
     const world = await makeWorld();
-    const pc = await world.add('Deepak');
+    const pc = await world.add('Dev');
     const phone = await world.add('Asha');
     await room(pc, phone);
     const shareId = share(pc);
@@ -287,7 +286,7 @@ describe('states and leaving', () => {
 
   it('a sharer who leaves ends the share for viewers at once (no 30 s frozen frame)', async () => {
     const world = await makeWorld();
-    const pc = await world.add('Deepak');
+    const pc = await world.add('Dev');
     const phone = await world.add('Asha');
     await room(pc, phone);
     const shareId = share(pc);

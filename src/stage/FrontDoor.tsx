@@ -9,15 +9,17 @@ type FrontDoorProps = {
   films: number;
   filmsRef: Ref<HTMLButtonElement>;
   onSheet(tab: SheetTab): void;
+  /** The keyboard came to the row, which may have gone up with the page. */
+  onReach(): void;
   /** Something lies over the whole page. */
   inert: boolean;
 };
 
 /** On the pages with no band: a quiet row with the same ways on. */
-function FrontDoor({ films, filmsRef, onSheet, inert }: FrontDoorProps) {
+function FrontDoor({ films, filmsRef, onSheet, onReach, inert }: FrontDoorProps) {
   const menu = usePopover(POPOVER.films);
   return (
-    <Tabs label='Watch Together' layout='band' className='wt-front' data-wt='front-door' inert={inert}>
+    <Tabs label='Watch Together' layout='band' className='wt-front' data-wt='front-door' inert={inert} onFocus={(event) => event.target.matches(':focus-visible') && onReach()}>
       {films > 0 && (
         <Tab ref={filmsRef} data-wt='open-films' {...popoverAnchorProps(POPOVER.films, menu.open, 'menu')} onClick={menu.toggle}>
           OPEN FILMS

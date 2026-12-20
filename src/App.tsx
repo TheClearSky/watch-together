@@ -35,7 +35,7 @@ import { createVideoWorkspace } from "./library/videoWorkspace";
 import { ShowControls } from "./player/ShowControls";
 import { VideoPlayer } from "./player/VideoPlayer";
 import { getRoomSession, rememberAvatar, rememberName } from "./room/useRoom";
-import { avatarSeed } from "./social/Avatar";
+import { avatarSeed } from "./social/seed";
 import { stageTheme } from "./theme/stageTheme";
 import { StartPage } from "./start/StartPage";
 import type { DoorHandle } from "./start/StartPage";
@@ -266,9 +266,9 @@ function App() {
     read: () => library.getFile(id),
   });
   const linkFolder = async () => {
-    // Read-only or read & write? (The owner: "even that should ask, when
-    // clicking link folder".) The picker then runs from the dialog button's
-    // click, which still counts as the user's gesture.
+    // Read-only or read & write? Asked before every link, so that nobody hands
+    // over a folder for writing without meaning to. The picker then runs from
+    // the dialog button's click, which still counts as the user's gesture.
     const access = await dialog.ask(accessChoice());
     if (access === "cancel") return;
     try {

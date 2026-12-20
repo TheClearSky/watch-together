@@ -6,7 +6,7 @@
  * implementation. `installFakeMedia()` swaps the globals for one test.
  */
 
-export class FakeTimeRanges {
+class FakeTimeRanges {
   constructor(private readonly ranges: [number, number][] = []) {}
   get length(): number {
     return this.ranges.length;
@@ -25,7 +25,7 @@ function domError(name: string): Error {
   return e;
 }
 
-export class FakeSourceBuffer extends EventTarget {
+class FakeSourceBuffer extends EventTarget {
   updating = false;
   appends = 0;
   appendedBytes = 0;
@@ -142,9 +142,4 @@ export function installFakeMedia(): { created: FakeMediaSource[]; restore(): voi
 /** A real File over given bytes (MseSource reads via File.slice().arrayBuffer(), which jsdom supports). */
 export function fileFromBytes(bytes: Uint8Array, name = 'test.mp4'): File {
   return new File([bytes as BlobPart], name, { type: 'video/mp4' });
-}
-
-/** Resolve all currently-queued microtasks (SourceBuffer updateend cascades). */
-export async function settle(times = 5): Promise<void> {
-  for (let i = 0; i < times; i++) await Promise.resolve();
 }

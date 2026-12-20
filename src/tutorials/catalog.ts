@@ -39,9 +39,5 @@ const TUTORIAL_META: Readonly<Record<TutorialId, TutorialMeta>> = {
   'watch-share': { id: 'watch-share', title: 'Watch what they show', minutes: 2, revision: 3 },
 };
 
-function isTutorialId(value: unknown): value is TutorialId {
-  return typeof value === 'string' && (TUTORIAL_IDS as readonly string[]).includes(value);
-}
-
-export { isTutorialId, TUTORIAL_IDS, TUTORIAL_META };
+export { TUTORIAL_IDS, TUTORIAL_META };
 export type { TutorialId, TutorialMeta };

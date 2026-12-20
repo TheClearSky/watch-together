@@ -45,7 +45,7 @@ export async function findMoofAtOrAfter(read: ByteReader, from: number, size: nu
   return null;
 }
 
-/** The decode time (seconds) of the fragment at `offset` from its tfdt, with a size guard (F13). */
+/** The decode time (seconds) of the fragment at `offset` from its tfdt, with a size guard. */
 async function resolveMoofTime(read: ByteReader, offset: number, total: number, trackId: number, timescale: number): Promise<number | null> {
   if (!timescale || offset + 16 > total) return null;
   const hdr = new DataView(await read(offset, offset + 16));

@@ -127,7 +127,7 @@ export interface HoldMachine {
 }
 
 /** After a confirm the seal shows its closed ring this long, then rests again. */
-export const DONE_REST_MS = 1500;
+const DONE_REST_MS = 1500;
 
 export function createHoldMachine(
   initial: Partial<HoldConfig>,

@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { ActionRow } from '../ActionRow';
 import { doorView } from '../doorView';
+import { IDLE } from '../filmFirst';
 import { filmLabel } from '../filmLabel';
 import { RecentFilms } from '../RecentFilms';
+import { StartPage } from '../StartPage';
 import type { DoorAction } from '../useDoorAction';
 
 describe('doorView', () => {
@@ -50,6 +52,41 @@ describe('RecentFilms', () => {
   });
   it('offers a folder before the first film, where the browser can', () => {
     expect(renderToStaticMarkup(<RecentFilms films={[]} title="Recently watched" onOpen={none} onLinkFolder={none} />)).toContain('data-wt="link-folder"');
+  });
+});
+
+describe('StartPage', () => {
+  const none = () => {};
+  const nothing = async () => {};
+  const page = (props: Partial<Parameters<typeof StartPage>[0]>) =>
+    renderToStaticMarkup(
+      <StartPage
+        session={null}
+        snapshot={null}
+        inviteCode={null}
+        knockedAt={null}
+        onDismissInvite={none}
+        onPickFilm={none}
+        film={IDLE}
+        onFilmWay={none}
+        onWatchAlone={none}
+        onStartRoom={nothing}
+        onJoin={nothing}
+        onOpenConnection={none}
+        recentRooms={[]}
+        onForgetRoom={none}
+        recent={[]}
+        onOpenRecent={none}
+        onLinkFolder={none}
+        canLinkFolders={false}
+        {...props}
+      />,
+    );
+  it('heads the recent films and rooms only when there are some', () => {
+    expect(page({})).not.toContain('Tap to show it tonight');
+    expect(page({ canLinkFolders: true })).not.toContain('Tap to show it tonight');
+    expect(page({ recent: [{ id: 'a', name: 'Paper Moon.mp4', detail: '' }] })).toContain('Tap to show it tonight');
+    expect(page({ recentRooms: [{ code: 'quiet-harbor-2210', seen: 1 }] })).toContain('Tap to show it tonight');
   });
 });
 

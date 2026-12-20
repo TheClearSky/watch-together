@@ -7,8 +7,8 @@ import tailwindcss from '@tailwindcss/vite';
 
 /**
  * A LINKED LIBRARY'S REBUILD RELOADS THE PAGE — it is never hot-swapped.
- * Learned in Nodestra (2026-09-27): a hot swap of a file:-linked library left
- * the app holding OLD and NEW copies of it at once, and state was lost. A
+ * A hot swap of a file:-linked library leaves the app holding OLD and NEW
+ * copies of it at once, and state is lost. A
  * full reload boots one consistent copy. It waits until the build has
  * finished writing (the build empties dist/ first).
  */
@@ -125,15 +125,15 @@ export default defineConfig({
   // format cannot bundle (the build fails without this).
   worker: { format: 'es' },
   build: {
-    // The one big chunk is three.js for the Welcome page's 3D stage (~680 kB,
-    // ~200 kB gzip): lazy, fetched only when the Welcome page shows.
+    // The one big chunk is three.js for the start page's 3D stage (~680 kB,
+    // ~200 kB gzip): lazy, fetched only when the stage scrolls into view.
     chunkSizeWarningLimit: 750,
     rollupOptions: {
       output: {
         // ONE long-lived vendor chunk: an app update re-downloads only the app.
-        // (Several hand-made vendor chunks — react / library / p2p — imported
-        // each other in a circle, and the live site crashed on load with
-        // "Cannot access 'lt' before initialization" (2026-10-03). A single
+        // (Several hand-made vendor chunks — react / library / p2p — import
+        // each other in a circle, and the built site crashes on load with
+        // "Cannot access 'lt' before initialization". A single
         // vendor chunk cannot form a cycle: it never imports app code.)
         // The big lazy libraries stay in their own on-demand chunks.
         manualChunks(id) {
@@ -149,7 +149,6 @@ export default defineConfig({
     // copies otherwise — a second React crashes hooks.
     dedupe: ['react', 'react-dom', 'zod', '@theclearsky/easy-folder-management-ui'],
     alias: {
-      '@': fileURLToPath(new URL('./src', import.meta.url)),
       // JASSUB imports `rvfc-polyfill` (GPL-3.0) for a side effect every
       // supported browser already provides natively; an empty stand-in keeps
       // GPL code out of this MIT app (src/subtitles/rvfcNoop.ts).

@@ -23,7 +23,7 @@ export interface PlaybackSource {
   attach(video: HTMLVideoElement): void;
   /** Idempotent teardown: revokes the url, removes every listener/timer, stops feeding. */
   dispose(): void;
-  /** 'error' → the source failed and the caller should fall back to native (D-MSE-3a). */
+  /** 'error' → the source failed and the caller should fall back to native. */
   readonly events: EventTarget;
 }
 

@@ -48,7 +48,7 @@ describe('the initial printed on a stamp', () => {
     expect(initialOf('1️⃣ Ravi')).toBe('R'); // a keycap emoji is a digit in disguise
   });
   it('keeps a whole grapheme in scripts without case', () => {
-    expect(initialOf('दीपक')).toBe('दी');
+    expect(initialOf('मीरा')).toBe('मी');
     expect(initialOf('さくら')).toBe('さ');
     expect(initialOf('明美')).toBe('明');
     expect(initialOf('علي')).toBe('ع');

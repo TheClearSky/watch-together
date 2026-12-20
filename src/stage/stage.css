@@ -91,6 +91,28 @@
   }
 }
 
+/* the card at a room's door stands higher and would meet the row: earlier with OPEN FILMS in it */
+@media (max-width: 1339px) {
+  .wt-stage[data-band='none']:has(.wt-door) .wt-stage-content {
+    top: 44px;
+  }
+  .wt-stage[data-band='none']:has(.wt-door) .wt-front {
+    top: 0;
+    height: 44px;
+    transform: none;
+  }
+}
+@media (max-width: 1599px) {
+  .wt-stage[data-band='none']:has(.wt-door):has([data-wt='open-films']) .wt-stage-content {
+    top: 44px;
+  }
+  .wt-stage[data-band='none']:has(.wt-door):has([data-wt='open-films']) .wt-front {
+    top: 0;
+    height: 44px;
+    transform: none;
+  }
+}
+
 /* ---- the band -------------------------------------------------------------------------------------------- */
 .wt-foot {
   position: absolute;
@@ -227,6 +249,36 @@
   align-items: center;
   gap: 10px;
   padding: 3px 4px;
+  container-type: inline-size;
+}
+/* one long name is as wide as the line, not wider */
+.wt-creds .wt-cred-n .wt-name b {
+  max-width: max(76px, calc(100cqw - 112px));
+  margin-block: -0.25em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.5;
+}
+/* What fits on one line of it is seen: the rest wraps to a line below, which is not. The empty first piece lets even
+   the first words go. */
+.wt-cred-tail {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 14px;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  overflow: hidden;
+}
+.wt-cred-tail > * {
+  flex: none;
+  display: flex;
+  align-items: center;
+  height: 14px;
+  white-space: nowrap;
+}
+.wt-cred-bit {
+  gap: 10px;
 }
 .wt-foot-act.wt-act {
   flex: none;
@@ -264,6 +316,14 @@
   align-items: flex-start;
   gap: 10px;
   padding: 22px 28px 0 8px;
+}
+/* my own name leaves room for the names of the others */
+.wt-band-aside .wt-name b {
+  max-width: max(96px, calc(100vw - 1180px));
+  margin-block: -0.25em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.5;
 }
 
 /* ---- the strip -------------------------------------------------------------------------------------------- */
@@ -474,24 +534,18 @@
 }
 /* ---- narrower than the line of names needs ---------------------------------------------------------------- */
 @media (max-width: 1199px) {
-  .wt-cred-wide {
+  .wt-cred-k {
+    flex-basis: auto;
+  }
+}
+@media (max-width: 1009px) {
+  .wt-band-aside .wt-name b {
     display: none;
   }
 }
 @media (max-width: 1099px) {
-  .wt-cred-k {
-    flex-basis: auto;
-  }
-  /* one long name is as wide as the line, not wider */
-  .wt-cred-n {
-    container-type: inline-size;
-  }
-  .wt-cred-n .wt-name b {
-    max-width: max(76px, calc(100cqw - 112px));
-    margin-block: -0.25em;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    line-height: 1.5;
+  .wt-band-left {
+    flex-basis: 400px;
   }
   .wt-strip-wide,
   .wt-strip-who .wt-names {

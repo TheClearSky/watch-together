@@ -10,7 +10,7 @@ import type { PlaybackSource, ProbeResult } from './types';
  * The engine's front door. Reads the head once, classifies it, then routes:
  * only the pathological case — a FRAGMENTED mp4 with no usable duration whose
  * codecs MSE supports — goes through MSE; everything else (normal MP4, all MKV)
- * stays on the proven native object-URL path (D-MSE-1a). The head is handed to
+ * stays on the proven native object-URL path. The head is handed to
  * MseSource so it isn't read twice.
  *
  * On any MSE failure the caller (usePlaybackSource) listens for the source's
@@ -30,7 +30,7 @@ export async function createPlaybackSource(file: File, opts: { onDiag?: Diag } =
     let head = new Uint8Array(await read(0, Math.min(HEAD, file.size)));
     const moovEnd = moovEndInHead(head);
     if (moovEnd !== null && moovEnd > head.length && moovEnd <= file.size) {
-      head = new Uint8Array(await read(0, moovEnd)); // cover a moov larger than the 2 MB head (D3/F26)
+      head = new Uint8Array(await read(0, moovEnd)); // cover a moov larger than the 2 MB head
     }
     const result = classify(head, file.size);
     onDiag({ phase: 'probe', detail: result });

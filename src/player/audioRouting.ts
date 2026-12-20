@@ -5,7 +5,7 @@
  *   <video> ─► MediaElementSource ─┬─► Gain (MY volume) ─► speakers
  *                                  └─► MediaStreamDestination ─► a share's audio track
  *
- * Measured in Chrome (research/2026-10-01/S2-capture-spike.md): with my gain
+ * Measured in Chrome: with my gain
  * at 0 the room still hears full audio, and `element.volume` does not touch
  * the graph — but `element.muted = true` SILENCES the source node, the room
  * included. So mute is `gain = 0` here, and the element is never muted.

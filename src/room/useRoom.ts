@@ -17,7 +17,7 @@ import {
 import type { RoomSnapshot } from '@theclearsky/easy-peer-room';
 import { useRoomSnapshot } from '@theclearsky/easy-peer-room/react';
 import { debugLog } from '../debuglog/log';
-import { randomAvatar } from '../social/Avatar';
+import { randomAvatar } from '../social/seed';
 import { friendlyName } from '../social/names';
 import { isString, readPreference, writePreference } from '../storage';
 import { NO_NEWS, watchDoor, withDoorNews } from './doorWatch';
@@ -75,10 +75,10 @@ function getRoomSession(): Promise<RoomSession> {
       turnServers: relayUse.servers,
       namespace: ROOM_NAMESPACE,
       logger: debugLog,
-      // Feature D: the Nostr-relay message fallback for peers with no direct
+      // The Nostr-relay message fallback for peers with no direct
       // WebRTC path (join/approve, chat, presence, "My copy" sync).
       joinBus: door.join,
-      // 2026-12-12: build a DIRECT link for members reachable only over the
+      // Build a DIRECT link for members reachable only over the
       // bus (IPv6, port prediction, the birthday trick) — the library's directlink.
       rescue: createRescueFactory({ config: rescueConfigFromUrl(), logger: debugLog }),
     });
@@ -120,4 +120,4 @@ function useRoom(): { session: RoomSession | null; snapshot: RoomSnapshot | null
   return { session, snapshot: useMemo(() => snapshot && withDoorNews(snapshot, news), [snapshot, news]) };
 }
 
-export { getRoomSession, rememberAvatar, rememberName, savedAvatar, savedName, useRoom };
+export { getRoomSession, rememberAvatar, rememberName, useRoom };
