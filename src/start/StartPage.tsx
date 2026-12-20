@@ -13,6 +13,7 @@ import { HeroCard } from './HeroCard';
 import { HowItGoes } from './HowItGoes';
 import { InRoomCard } from './InRoomCard';
 import type { FrontShare } from './InRoomCard';
+import { LanternBackdrop } from './LanternBackdrop';
 import { RecentFilms } from './RecentFilms';
 import type { RecentFilm } from './RecentFilms';
 import { useDoorAction } from './useDoorAction';
@@ -50,9 +51,10 @@ type StartPageProps = {
  * it (or, on the way into a room, the step you are at). Below it: how the
  * evening goes.
  *
- * Nothing here waits for anything heavy: it is plain HTML and CSS. The empty
- * layer behind the first screen (`data-slot="start-backdrop"`) is where a
- * drawn background goes.
+ * Nothing here waits for anything heavy: it is plain HTML and CSS. The ink of
+ * the title, the lanterns behind the first screen and the stage below it are
+ * drawn later, once the page is up and idle, and the page is whole without
+ * them.
  */
 function StartPage(props: StartPageProps) {
   const { session, snapshot, inviteCode } = props;
@@ -154,7 +156,7 @@ function StartPage(props: StartPageProps) {
   return (
     <div ref={scroller} className="st-page">
       <div className="st-first">
-        <div className="st-backdrop" data-slot="start-backdrop" aria-hidden="true" />
+        <LanternBackdrop page={scroller} />
         <section aria-label="Welcome" data-tour="ticket" data-state={status.kind} data-view={view} className="st-w st-ticket">
           {card}
           {view !== 'start' && (

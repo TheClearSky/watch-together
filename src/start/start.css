@@ -39,12 +39,30 @@
   min-height: 100cqh;
   padding: clamp(24px, (100cqh - 660px) / 2, 170px) 0 48px;
 }
-/* an empty layer behind the first screen, for a drawn background */
+/* behind the first screen: the lanterns. The canvas is one page tall, from the top */
 .st-backdrop {
   position: absolute;
   inset: 0;
   overflow: hidden;
   pointer-events: none;
+}
+.st-backdrop canvas {
+  display: block;
+  width: 100%;
+  transition: opacity 0.45s;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .st-backdrop canvas {
+    animation: st-appear 1.2s ease-out backwards;
+  }
+  .st-ink canvas {
+    animation: st-appear 0.35s linear backwards;
+  }
+}
+@keyframes st-appear {
+  from {
+    opacity: 0;
+  }
 }
 .st-ticket {
   position: relative;
@@ -55,11 +73,37 @@
 /* ---- the card ---- */
 .st-page .st-hero {
   position: relative;
+  isolation: isolate;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   min-height: 340px;
   align-content: start;
   padding: 34px 28px 38px 48px;
+}
+/* the drawn paper: over the card's own, under its words */
+.st-ink {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+.st-ink canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+/* the ink stands in for the heading, or is about to */
+.st-titlebox[data-ink] .st-title {
+  color: transparent;
+}
+/* the card can be drawn on; a finger still scrolls the page */
+.st-hero[data-paper='live'] {
+  cursor: crosshair;
+  touch-action: pan-y pinch-zoom;
+}
+.st-hero[data-paper='live'] .st-title {
+  cursor: text;
 }
 .st-hero .st-k {
   /* over the title, whose tall box reaches up here and would take the clicks */
@@ -382,17 +426,30 @@
   flex: none;
   width: 360px;
 }
-.st-fig img {
-  display: block;
-  width: 100%;
-  height: auto;
+.st-stage {
+  position: relative;
   aspect-ratio: 360 / 202;
-  object-fit: cover;
   outline: 1px solid rgba(217, 169, 60, 0.4);
   outline-offset: 6px;
   box-shadow: 0 0 0 1px var(--wt-gold);
 }
+.st-stage > * {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .st-stage canvas {
+    animation: st-appear 0.6s ease-out backwards;
+  }
+}
 .st-fig figcaption {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   margin-top: 16px;
 }
 .st-deck {

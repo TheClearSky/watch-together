@@ -5,6 +5,7 @@
  */
 
 import * as THREE from 'three';
+import { breathe } from './breathe';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   brushedDiscTextures,
@@ -67,7 +68,7 @@ function flangeGeometry(): THREE.ExtrudeGeometry {
     side(corner(r1, center + halfOuter), corner(r0, center + halfInner));
     arc(r0, center + halfInner, center - halfInner, 3);
     side(corner(r0, center - halfInner), corner(r1, center - halfOuter));
-    for (let round = 0; round < 4; round++) {
+    for (let round = 0; round < 3; round++) {
       const next: THREE.Vector2[] = [];
       for (let k = 0; k < points.length; k++) {
         const a = points[k];
@@ -102,16 +103,16 @@ function flangeGeometry(): THREE.ExtrudeGeometry {
   return geometry;
 }
 
-export function makeReel(anisotropy: number) {
+export async function makeReel(anisotropy: number) {
   const group = new THREE.Group();
   const spinner = new THREE.Group();
   group.add(spinner);
-  const disc = brushedDiscTextures(anisotropy);
+  const disc = await brushedDiscTextures(anisotropy);
 
   // Spun aluminium faces (brushed rings in the roughness map) + plainer edges.
   // NOT anisotropic: three's anisotropic shading produced NaN pixels on these
   // faces (a degenerate direction / tangent frame), and bloom spread each one
-  // over the whole frame — the scene blinked out (measured 2026-10-03: 64
+  // over the whole frame — the scene blinked out (measured: 64
   // empty frames in 1 581 with it; 0 without).
   const face = new THREE.MeshPhysicalMaterial({
     color: 0xffffff,
@@ -122,8 +123,10 @@ export function makeReel(anisotropy: number) {
     clearcoat: 0.25,
     clearcoatRoughness: 0.18,
   });
-  const edge = new THREE.MeshStandardMaterial({ color: 0xbab3a8, metalness: 1, roughness: 0.32 });
+  const edge = new THREE.MeshStandardMaterial({ color: 0xb4b7c6, metalness: 1, roughness: 0.32 });
+  await breathe();
   const flange = flangeGeometry();
+  await breathe();
   for (const side of [-1, 1]) {
     const mesh = new THREE.Mesh(flange, [face, edge]);
     mesh.position.z = side * (REEL.gap / 2 + REEL.flange / 2);
@@ -134,9 +137,10 @@ export function makeReel(anisotropy: number) {
     spinner.add(lip);
   }
 
-  // Gold-anodised hub with screws.
+  // Steel hub with screws, and one thin gold ring on its collar.
+  const gold = new THREE.MeshStandardMaterial({ color: 0xd9a93c, metalness: 1, roughness: 0.3 });
   const anodised = new THREE.MeshPhysicalMaterial({
-    color: 0xd4b06a,
+    color: 0x9ea2b8,
     metalness: 1,
     roughness: 0.34,
     clearcoat: 0.6,
@@ -148,12 +152,15 @@ export function makeReel(anisotropy: number) {
   spinner.add(hub);
   const collarGeometry = new THREE.CylinderGeometry(REEL.hub * 0.7, REEL.hub * 0.75, 0.03, 48);
   const screwGeometry = new THREE.CylinderGeometry(0.016, 0.016, 0.012, 16);
-  const darkSteel = new THREE.MeshStandardMaterial({ color: 0x1a1512, metalness: 0.9, roughness: 0.4 });
+  const darkSteel = new THREE.MeshStandardMaterial({ color: 0x12121c, metalness: 0.9, roughness: 0.4 });
   for (const side of [-1, 1]) {
     const collar = new THREE.Mesh(collarGeometry, anodised);
     collar.rotation.x = Math.PI / 2;
     collar.position.z = side * (REEL.gap / 2 + REEL.flange + 0.015);
     spinner.add(collar);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(REEL.hub * 0.72, 0.005, 8, 64), gold);
+    ring.position.z = side * (REEL.gap / 2 + REEL.flange + 0.03);
+    spinner.add(ring);
     const bore = new THREE.Mesh(new THREE.CircleGeometry(0.045, 6), darkSteel);
     bore.position.z = side * (REEL.gap / 2 + REEL.flange + 0.031);
     if (side < 0) bore.rotation.y = Math.PI;
@@ -168,9 +175,9 @@ export function makeReel(anisotropy: number) {
   }
 
   // The wound film: a drum with ring-textured faces.
-  const winding = windingTextures(anisotropy, REEL.hub / REEL.pack);
+  const winding = await windingTextures(anisotropy, REEL.hub / REEL.pack);
   const filmEdge = new THREE.MeshPhysicalMaterial({
-    color: 0x2a1a10,
+    color: 0x101228,
     roughness: 0.35,
     clearcoat: 0.8,
     clearcoatRoughness: 0.2,
@@ -197,7 +204,7 @@ export function makeReel(anisotropy: number) {
   // (painted for innerFraction = hub/pack) line up with the drum.
 
   shadows(group);
-  return { group, spinner, textures: [disc.map, disc.roughnessMap, disc.anisotropyMap, winding.map, winding.roughnessMap] };
+  return { group, spinner, textures: [disc.map, disc.roughnessMap, winding.map, winding.roughnessMap] };
 }
 
 // ── film strip ──────────────────────────────────────────────────────────
@@ -215,10 +222,10 @@ export type StripPath = {
  * can leave the reel edge-on and land flat on the floor. `update(t)` lets
  * it ripple gently in the air (positions rewritten in place).
  */
-export function makeFilmStrip(path: StripPath, width: number, anisotropy: number) {
+export async function makeFilmStrip(path: StripPath, width: number, anisotropy: number) {
   const curve = new THREE.CatmullRomCurve3(path.points, false, 'centripetal');
   const segments = 480;
-  const textures = filmStripTextures(anisotropy);
+  const textures = await filmStripTextures(anisotropy);
 
   const centre: THREE.Vector3[] = [];
   const tangent: THREE.Vector3[] = [];
@@ -297,11 +304,11 @@ export function makeFilmStrip(path: StripPath, width: number, anisotropy: number
   update(0);
 
   // MeshStandardMaterial on purpose: with MeshPhysicalMaterial (clearcoat
-  // + sheen) this ribbon rendered black on ANGLE/D3D11 (2026-10-03).
+  // + sheen) this ribbon rendered black on ANGLE/D3D11.
   const material = new THREE.MeshStandardMaterial({
     map: textures.map,
     emissiveMap: textures.emissiveMap,
-    emissive: 0xffe2c0,
+    emissive: 0xe6eaff,
     emissiveIntensity: 1.7,
     alphaMap: textures.alphaMap,
     alphaTest: 0.5,
@@ -328,9 +335,9 @@ export function makeFilmStrip(path: StripPath, width: number, anisotropy: number
 
 export const BUCKET = { height: 1.05, bottom: 0.3, top: 0.46 };
 
-export function makeBucket(anisotropy: number) {
+export async function makeBucket(anisotropy: number) {
   const group = new THREE.Group();
-  const textures = bucketTextures(anisotropy);
+  const textures = await bucketTextures(anisotropy);
   const { height, bottom, top } = BUCKET;
   // A tapered paper tub with a slight belly, and 14 shallow flutes (each
   // stripe a panel, as a folded paper tub has).
@@ -365,21 +372,21 @@ export function makeBucket(anisotropy: number) {
     clearcoat: 0.25,
     clearcoatRoughness: 0.35,
     sheen: 0.35,
-    sheenColor: new THREE.Color(0xffe2c0),
+    sheenColor: new THREE.Color(0xdfe3ff),
     sheenRoughness: 0.6,
     side: THREE.DoubleSide,
   });
   const tub = new THREE.Mesh(geometry, paper);
   group.add(tub);
   // Base disc.
-  const base = new THREE.Mesh(new THREE.CircleGeometry(bottom, 64), new THREE.MeshStandardMaterial({ color: 0xe9dcc4, roughness: 0.8 }));
+  const base = new THREE.Mesh(new THREE.CircleGeometry(bottom, 64), new THREE.MeshStandardMaterial({ color: 0xe6e4e0, roughness: 0.8 }));
   base.rotation.x = -Math.PI / 2;
   base.position.y = 0.004;
   group.add(base);
   // Rolled rim.
   const rim = new THREE.Mesh(
     new THREE.TorusGeometry(top + 0.012, 0.02, 16, 196),
-    new THREE.MeshPhysicalMaterial({ color: 0xf2e7d3, roughness: 0.55, clearcoat: 0.3, clearcoatRoughness: 0.4, sheen: 0.4, sheenColor: new THREE.Color(0xffffff) }),
+    new THREE.MeshPhysicalMaterial({ color: 0xf0eee8, roughness: 0.55, clearcoat: 0.3, clearcoatRoughness: 0.4, sheen: 0.4, sheenColor: new THREE.Color(0xffffff) }),
   );
   rim.rotation.x = Math.PI / 2;
   rim.position.y = height;
@@ -394,10 +401,10 @@ export function makeBucket(anisotropy: number) {
  * One popped kernel: a smooth union of overlapping puffs (spheres that all
  * contain the centre, so the surface is star-shaped and a sphere can be
  * pushed out onto it), with small cauliflower bumps and fine crinkles.
- * Vertex colours: creamy white on the puffs, buttery yellow in the creases
- * between them, and on some kernels a brown hull fragment in a crease.
+ * Vertex colours: white on the puffs, pale cream in the creases between
+ * them.
  */
-function kernelGeometry(seed: number, withHull: boolean): { geometry: THREE.BufferGeometry; radius: number } {
+function kernelGeometry(seed: number): { geometry: THREE.BufferGeometry; radius: number } {
   const random = seeded(seed);
   const source = new THREE.IcosahedronGeometry(1, 4);
   source.deleteAttribute('normal');
@@ -413,13 +420,11 @@ function kernelGeometry(seed: number, withHull: boolean): { geometry: THREE.Buff
   }
   const bumps = Array.from({ length: 30 }, () => ({ dir: direction(), amp: 0.02 + random() * 0.03, sharp: 30 + random() * 40 }));
   const crinkle = Array.from({ length: 5 }, () => ({ dir: direction(), freq: 14 + random() * 10, phase: random() * Math.PI * 2 }));
-  const hull = direction();
   const position = geometry.attributes.position;
   const colors = new Float32Array(position.count * 3);
   const d = new THREE.Vector3();
-  const cream = new THREE.Color(0.95, 0.9, 0.79);
-  const butter = new THREE.Color(0.88, 0.66, 0.3);
-  const hullColor = new THREE.Color(0.22, 0.09, 0.03);
+  const cream = new THREE.Color(0.94, 0.88, 0.76);
+  const crevice = new THREE.Color(0.7, 0.6, 0.42);
   const K = 26; // smooth-union sharpness: higher = crisper creases
   let maxRadius = 0;
   const color = new THREE.Color();
@@ -449,8 +454,7 @@ function kernelGeometry(seed: number, withHull: boolean): { geometry: THREE.Buff
     maxRadius = Math.max(maxRadius, r);
     // A crease is where two puffs meet (their hits nearly equal).
     const crease = 1 - Math.min(1, (best - second) / 0.09);
-    color.copy(cream).lerp(butter, crease * crease * 0.7);
-    if (withHull && d.dot(hull) > 0.82 && crease > 0.3) color.lerp(hullColor, Math.min(1, (d.dot(hull) - 0.82) * 9));
+    color.copy(cream).lerp(crevice, crease * crease * 0.7);
     colors.set([color.r, color.g, color.b], i * 3);
   }
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
@@ -461,19 +465,18 @@ function kernelGeometry(seed: number, withHull: boolean): { geometry: THREE.Buff
 type KernelPlacement = { position: THREE.Vector3; scale: number; rotation: THREE.Euler };
 
 /** Popcorn heaped in the bucket, spilt on the floor, and a few in the air. */
-export function makePopcorn(bucketPosition: THREE.Vector3, keepClear: THREE.Vector3[] = []) {
+export async function makePopcorn(bucketPosition: THREE.Vector3, keepClear: THREE.Vector3[] = []) {
   const random = seeded(1234);
-  const variants = [
-    kernelGeometry(11, false),
-    kernelGeometry(29, true),
-    kernelGeometry(47, false),
-    kernelGeometry(83, true),
-  ];
+  const variants: ReturnType<typeof kernelGeometry>[] = [];
+  for (const seed of [11, 29, 47, 83]) {
+    variants.push(kernelGeometry(seed));
+    await breathe();
+  }
   const material = new THREE.MeshPhysicalMaterial({
     vertexColors: true,
     roughness: 0.78,
     sheen: 0.6,
-    sheenColor: new THREE.Color(0xfff0d0),
+    sheenColor: new THREE.Color(0xe8ebff),
     sheenRoughness: 0.5,
   });
 
@@ -509,6 +512,7 @@ export function makePopcorn(bucketPosition: THREE.Vector3, keepClear: THREE.Vect
       if (tryPlace(p, scale, gap)) added++;
     }
   }
+  await breathe();
   // Spilt on the floor, mostly in front of and beside the bucket.
   for (let attempt = 0, added = 0; attempt < 600 && added < 22; attempt++) {
     const angle = 0.15 + random() * 2.2;
@@ -583,8 +587,8 @@ export function makePopcorn(bucketPosition: THREE.Vector3, keepClear: THREE.Vect
 // ── ticket stubs ────────────────────────────────────────────────────────
 
 /** A ticket: a thin card with a slight curl, both faces printed. */
-export function makeTicket(anisotropy: number, variant: 'red' | 'ivory', serial: number, curl: number) {
-  const map = ticketTexture(anisotropy, variant, serial);
+export async function makeTicket(anisotropy: number, variant: 'navy' | 'paper', serial: number, curl: number) {
+  const map = await ticketTexture(anisotropy, variant, serial);
   const width = 0.5;
   const height = 0.22;
   const geometry = new THREE.PlaneGeometry(width, height, 24, 2);
@@ -600,7 +604,7 @@ export function makeTicket(anisotropy: number, variant: 'red' | 'ivory', serial:
     map,
     roughness: 0.62,
     sheen: 0.4,
-    sheenColor: new THREE.Color(0xffe8c8),
+    sheenColor: new THREE.Color(0xe6e9ff),
     side: THREE.DoubleSide,
   });
   const mesh = new THREE.Mesh(geometry, material);

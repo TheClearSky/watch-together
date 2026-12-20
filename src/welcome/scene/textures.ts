@@ -5,6 +5,7 @@
  */
 
 import * as THREE from 'three';
+import { breathe } from './breathe';
 
 /** A small deterministic PRNG (mulberry32). */
 export function seeded(seed: number): () => number {
@@ -22,7 +23,7 @@ function canvas(width: number, height: number) {
   const element = document.createElement('canvas');
   element.width = width;
   element.height = height;
-  const context = element.getContext('2d');
+  const context = element.getContext('2d', { willReadFrequently: true }); // grain() reads every one back
   if (!context) throw new Error('2D canvas unavailable');
   return { element, context };
 }
@@ -41,39 +42,44 @@ function dataTexture(element: HTMLCanvasElement, anisotropy: number): THREE.Canv
 }
 
 /** Per-pixel grain over the whole canvas (±amount, grey). */
-function grain(context: CanvasRenderingContext2D, width: number, height: number, amount: number, random: () => number) {
+/** Pixels of grain laid between two breaths. */
+const STRIP = 1 << 16;
+
+async function grain(context: CanvasRenderingContext2D, width: number, height: number, amount: number, random: () => number) {
   const image = context.getImageData(0, 0, width, height);
   const data = image.data;
-  for (let i = 0; i < data.length; i += 4) {
-    const n = (random() - 0.5) * 2 * amount;
-    data[i] = Math.max(0, Math.min(255, data[i] + n));
-    data[i + 1] = Math.max(0, Math.min(255, data[i + 1] + n));
-    data[i + 2] = Math.max(0, Math.min(255, data[i + 2] + n));
+  for (let from = 0; from < data.length; from += STRIP * 4) {
+    await breathe();
+    for (let i = from; i < Math.min(data.length, from + STRIP * 4); i += 4) {
+      const n = (random() - 0.5) * 2 * amount;
+      data[i] = Math.max(0, Math.min(255, data[i] + n));
+      data[i + 1] = Math.max(0, Math.min(255, data[i + 1] + n));
+      data[i + 2] = Math.max(0, Math.min(255, data[i + 2] + n));
+    }
   }
   context.putImageData(image, 0, 0);
+  await breathe();
 }
 
 // ── brushed aluminium (reel flanges) ────────────────────────────────────
 
 /**
  * A disc of spun aluminium seen face-on: UV (0.5, 0.5) is the centre.
- *  - map: warm silver, faint fingerprints and darker handling wear, a few
+ *  - map: cool silver, faint fingerprints and darker handling wear, a few
  *    fine scratches;
- *  - roughnessMap: concentric lathe rings (each radius its own roughness);
- *  - anisotropyMap: the brushing direction, tangent to the circles, so the
- *    highlight fans out radially like on a real spun disc.
+ *  - roughnessMap: concentric lathe rings (each radius its own roughness).
  */
-export function brushedDiscTextures(anisotropy: number) {
-  const size = 1024;
+export async function brushedDiscTextures(anisotropy: number) {
+  const size = 512;
   const half = size / 2;
   const random = seeded(71);
 
   const color = canvas(size, size);
   const c = color.context;
   const base = c.createRadialGradient(half, half, 0, half, half, half);
-  base.addColorStop(0, '#c9c6c1');
-  base.addColorStop(0.7, '#bdb8b0');
-  base.addColorStop(1, '#a8a299');
+  base.addColorStop(0, '#c6c8d2');
+  base.addColorStop(0.7, '#b6b9c6');
+  base.addColorStop(1, '#9da1b2');
   c.fillStyle = base;
   c.fillRect(0, 0, size, size);
   // Concentric tone variation (the lathe).
@@ -91,10 +97,10 @@ export function brushedDiscTextures(anisotropy: number) {
     const r = half * (0.55 + random() * 0.42);
     const x = half + Math.cos(angle) * r;
     const y = half + Math.sin(angle) * r;
-    const radius = 20 + random() * 70;
+    const radius = 10 + random() * 35;
     const blotch = c.createRadialGradient(x, y, 0, x, y, radius);
-    blotch.addColorStop(0, `rgba(60,48,36,${0.05 + random() * 0.08})`);
-    blotch.addColorStop(1, 'rgba(60,48,36,0)');
+    blotch.addColorStop(0, `rgba(24,26,52,${0.05 + random() * 0.08})`);
+    blotch.addColorStop(1, 'rgba(24,26,52,0)');
     c.fillStyle = blotch;
     c.fillRect(x - radius, y - radius, radius * 2, radius * 2);
   }
@@ -103,7 +109,7 @@ export function brushedDiscTextures(anisotropy: number) {
     const angle = random() * Math.PI * 2;
     const r = half * (0.25 + random() * 0.72);
     const span = (0.02 + random() * 0.12) * (random() < 0.15 ? 3 : 1);
-    c.strokeStyle = random() < 0.6 ? `rgba(255,250,240,${0.12 + random() * 0.2})` : `rgba(40,32,26,${0.08 + random() * 0.12})`;
+    c.strokeStyle = random() < 0.6 ? `rgba(248,249,255,${0.12 + random() * 0.2})` : `rgba(22,24,40,${0.08 + random() * 0.12})`;
     c.lineWidth = 0.6 + random() * 0.8;
     c.beginPath();
     const wobble = (random() - 0.5) * 0.08;
@@ -111,8 +117,9 @@ export function brushedDiscTextures(anisotropy: number) {
     if (random() < 0.25) c.lineTo(half + Math.cos(angle + span + wobble) * r * 0.96, half + Math.sin(angle + span + wobble) * r * 0.96);
     c.stroke();
   }
-  grain(c, size, size, 6, random);
+  await grain(c, size, size, 6, random);
 
+  await breathe();
   const rough = canvas(size, size);
   const r2 = rough.context;
   r2.fillStyle = 'rgb(82,82,82)';
@@ -131,7 +138,7 @@ export function brushedDiscTextures(anisotropy: number) {
     const r = half * (0.6 + random() * 0.38);
     const x = half + Math.cos(angle) * r;
     const y = half + Math.sin(angle) * r;
-    const radius = 30 + random() * 60;
+    const radius = 15 + random() * 30;
     const blotch = r2.createRadialGradient(x, y, 0, x, y, radius);
     blotch.addColorStop(0, 'rgba(170,170,170,0.35)');
     blotch.addColorStop(1, 'rgba(170,170,170,0)');
@@ -139,45 +146,26 @@ export function brushedDiscTextures(anisotropy: number) {
     r2.fillRect(x - radius, y - radius, radius * 2, radius * 2);
   }
 
-  // Brushing direction, tangent to the circles: (−v, u) in UV space.
-  // Canvas y runs down while v runs up (flipY), so −v = (py − c).
-  const aniso = canvas(size, size);
-  const image = aniso.context.createImageData(size, size);
-  for (let py = 0; py < size; py++) {
-    for (let px = 0; px < size; px++) {
-      const dx = px + 0.5 - half;
-      const dy = py + 0.5 - half;
-      const length = Math.hypot(dx, dy) || 1;
-      const i = (py * size + px) * 4;
-      image.data[i] = ((dy / length) * 0.5 + 0.5) * 255;
-      image.data[i + 1] = ((dx / length) * 0.5 + 0.5) * 255;
-      image.data[i + 2] = 255;
-      image.data[i + 3] = 255;
-    }
-  }
-  aniso.context.putImageData(image, 0, 0);
-
   return {
     map: colorTexture(color.element, anisotropy),
     roughnessMap: dataTexture(rough.element, anisotropy),
-    anisotropyMap: dataTexture(aniso.element, anisotropy),
   };
 }
 
 // ── wound film (the face of the film pack on the reel) ──────────────────
 
-/** Concentric windings of film, dark amber to near black, UV centre (0.5, 0.5). */
-export function windingTextures(anisotropy: number, innerFraction: number) {
+/** Concentric windings of film, navy to near black, UV centre (0.5, 0.5). */
+export async function windingTextures(anisotropy: number, innerFraction: number) {
   const size = 512;
   const half = size / 2;
   const random = seeded(23);
   const color = canvas(size, size);
   const c = color.context;
-  c.fillStyle = '#1a0f09';
+  c.fillStyle = '#0a0b1c';
   c.fillRect(0, 0, size, size);
   for (let r = innerFraction * half; r < half; r += 0.7 + random() * 1.6) {
     const t = random();
-    const tone = t < 0.15 ? [96, 58, 26] : t < 0.55 ? [52, 31, 16] : [28, 17, 10];
+    const tone = t < 0.15 ? [58, 64, 120] : t < 0.55 ? [28, 31, 66] : [14, 15, 34];
     c.strokeStyle = `rgba(${tone[0]},${tone[1]},${tone[2]},${0.55 + random() * 0.45})`;
     c.lineWidth = 0.8 + random() * 1.4;
     c.beginPath();
@@ -186,7 +174,7 @@ export function windingTextures(anisotropy: number, innerFraction: number) {
   }
   // A couple of lighter leader bands (spliced sections).
   for (const fraction of [0.58, 0.83]) {
-    c.strokeStyle = 'rgba(150,104,52,0.5)';
+    c.strokeStyle = 'rgba(120,130,190,0.5)';
     c.lineWidth = 3;
     c.beginPath();
     c.arc(half, half, fraction * half, 0, Math.PI * 2);
@@ -221,60 +209,60 @@ export const FILM = {
   },
 };
 
-/** One frame of a short sequence: a sun setting over the sea behind two figures. */
+/** One frame of a short sequence: the moon rising over dark hills, a line of lanterns walking along them. */
 function paintFrame(c: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, index: number, random: () => number) {
   c.save();
   c.beginPath();
   c.rect(x, y, w, h);
   c.clip();
   const sky = c.createLinearGradient(0, y, 0, y + h);
-  sky.addColorStop(0, '#2a0d06');
-  sky.addColorStop(0.45, '#a8471a');
-  sky.addColorStop(0.62, '#f2b25c');
-  sky.addColorStop(0.64, '#5a2410');
-  sky.addColorStop(1, '#1a0805');
+  sky.addColorStop(0, '#070a2c');
+  sky.addColorStop(0.7, '#27307c');
+  sky.addColorStop(1, '#39439a');
   c.fillStyle = sky;
   c.fillRect(x, y, w, h);
-  // The sun sinks a little each frame.
-  const horizon = y + h * 0.63;
-  const sunY = horizon - h * 0.22 + (index / 11) * h * 0.24;
-  const sunX = x + w * 0.62;
-  const glow = c.createRadialGradient(sunX, sunY, 0, sunX, sunY, h * 0.5);
-  glow.addColorStop(0, 'rgba(255,236,190,0.95)');
-  glow.addColorStop(0.18, 'rgba(255,200,120,0.75)');
-  glow.addColorStop(1, 'rgba(255,140,60,0)');
-  c.fillStyle = glow;
-  c.fillRect(x, y, w, horizon - y);
-  c.fillStyle = '#fff1cf';
-  c.beginPath();
-  c.arc(sunX, sunY, h * 0.09, 0, Math.PI * 2);
-  c.fill();
-  // Sea with a glitter path under the sun.
-  c.fillStyle = '#2b0f07';
-  c.fillRect(x, horizon, w, h);
-  for (let i = 0; i < 26; i++) {
-    const yy = horizon + 2 + random() * (h * 0.33);
-    const spread = 4 + (yy - horizon) * 0.5;
-    c.fillStyle = `rgba(255,196,120,${0.25 + random() * 0.5})`;
-    c.fillRect(sunX - spread * random(), yy, 2 + random() * spread, 1.2);
+  for (let i = 0; i < 14; i++) {
+    c.fillStyle = `rgba(226,232,255,${0.3 + random() * 0.5})`;
+    c.fillRect(x + random() * w, y + random() * h * 0.5, 1.2, 1.2);
   }
-  // Two figures on a headland, left.
-  c.fillStyle = '#120503';
+  // The moon rises a little each frame.
+  const moonX = x + w * 0.68;
+  const moonY = y + h * (0.46 - (index / 11) * 0.2);
+  const glow = c.createRadialGradient(moonX, moonY, 0, moonX, moonY, h * 0.5);
+  glow.addColorStop(0, 'rgba(236,240,255,0.8)');
+  glow.addColorStop(0.3, 'rgba(160,172,240,0.35)');
+  glow.addColorStop(1, 'rgba(120,134,220,0)');
+  c.fillStyle = glow;
+  c.fillRect(x, y, w, h);
+  c.fillStyle = '#f7f6ee';
   c.beginPath();
-  c.moveTo(x, horizon + h * 0.02);
-  c.quadraticCurveTo(x + w * 0.22, horizon - h * 0.08, x + w * 0.42, horizon + h * 0.12);
-  c.lineTo(x + w * 0.42, y + h);
-  c.lineTo(x, y + h);
+  c.arc(moonX, moonY, h * 0.12, 0, Math.PI * 2);
   c.fill();
-  const figure = (fx: number, scale: number) => {
-    const top = horizon - h * 0.2 * scale;
+  // Two ridges.
+  for (const [top, fill] of [
+    [0.66, '#141a52'],
+    [0.8, '#060820'],
+  ] as const) {
+    c.fillStyle = fill;
     c.beginPath();
-    c.arc(fx, top, h * 0.032 * scale, 0, Math.PI * 2);
+    c.moveTo(x, y + h * (top + 0.06));
+    c.quadraticCurveTo(x + w * 0.3, y + h * (top - 0.1), x + w * 0.62, y + h * (top + 0.04));
+    c.quadraticCurveTo(x + w * 0.82, y + h * (top + 0.1), x + w, y + h * top);
+    c.lineTo(x + w, y + h);
+    c.lineTo(x, y + h);
     c.fill();
-    c.fillRect(fx - h * 0.028 * scale, top + h * 0.03 * scale, h * 0.056 * scale, h * 0.16 * scale);
-  };
-  figure(x + w * 0.2, 1);
-  figure(x + w * 0.27, 0.9);
+  }
+  // The lanterns, a step further each frame.
+  for (let i = 0; i < 5; i++) {
+    const lx = x + w * (0.1 + i * 0.1 + index * 0.012);
+    const ly = y + h * (0.74 - i * 0.02);
+    const flame = c.createRadialGradient(lx, ly, 0, lx, ly, h * 0.07);
+    flame.addColorStop(0, 'rgba(255,242,208,1)');
+    flame.addColorStop(0.35, 'rgba(255,232,180,0.6)');
+    flame.addColorStop(1, 'rgba(255,232,180,0)');
+    c.fillStyle = flame;
+    c.fillRect(lx - h * 0.07, ly - h * 0.07, h * 0.14, h * 0.14);
+  }
   c.restore();
 }
 
@@ -283,7 +271,7 @@ function paintFrame(c: CanvasRenderingContext2D, x: number, y: number, w: number
  * emissiveMap: the pictures alone, so the frames glow as if lit from behind;
  * alphaMap: white with black sprocket holes (alphaTest cuts them out).
  */
-export function filmStripTextures(anisotropy: number) {
+export async function filmStripTextures(anisotropy: number) {
   const { length, across, framePitch } = FILM;
   const random = seeded(5);
   const color = canvas(length, across);
@@ -293,7 +281,7 @@ export function filmStripTextures(anisotropy: number) {
   const g = glow.context;
   const a = alpha.context;
 
-  c.fillStyle = '#20140e';
+  c.fillStyle = '#0d0f24';
   c.fillRect(0, 0, length, across);
   g.fillStyle = '#000';
   g.fillRect(0, 0, length, across);
@@ -316,7 +304,7 @@ export function filmStripTextures(anisotropy: number) {
       a.fillStyle = '#000';
       roundRect(a, x, y, perfLong, perfAcross, 5);
       // A thin bright lip around each hole on the colour map.
-      c.fillStyle = 'rgba(120,84,52,0.55)';
+      c.fillStyle = 'rgba(120,128,180,0.55)';
       roundRect(c, x - 1.5, y - 1.5, perfLong + 3, perfAcross + 3, 6);
     }
   }
@@ -327,7 +315,7 @@ export function filmStripTextures(anisotropy: number) {
   const imageLength = framePitch - 22;
   for (let f = 0; f < length / framePitch; f++) {
     const x = f * framePitch + 11;
-    c.fillStyle = '#080403';
+    c.fillStyle = '#030410';
     c.fillRect(x - 3, imageTop - 3, imageLength + 6, imageHeight + 6);
     paintFrame(g, x, imageTop, imageLength, imageHeight, f, random);
     // The picture on the base is the same image, much darker.
@@ -336,15 +324,16 @@ export function filmStripTextures(anisotropy: number) {
     c.drawImage(glow.element, x, imageTop, imageLength, imageHeight, x, imageTop, imageLength, imageHeight);
     c.restore();
     // Edge print: frame numbers in the margin.
-    c.fillStyle = 'rgba(214,160,92,0.75)';
-    c.font = '600 11px Georgia, serif';
-    c.fillText(`${(f + 17) % 100}`.padStart(2, '0') + ' ▸', x + 8, across - 3);
+    c.fillStyle = 'rgba(206,212,244,0.75)';
+    c.font = '600 12px "Barlow Condensed", sans-serif';
+    c.fillText(`${(f + 17) % 100}`.padStart(2, '0') + ' >', x + 8, across - 3);
     c.fillText('SAFETY  FILM', x + 64, 10);
   }
+  await breathe();
   // Scratches and dust along the run (a projected print, not a new one).
   for (let i = 0; i < 70; i++) {
     const x = random() * length;
-    c.strokeStyle = `rgba(230,190,140,${0.05 + random() * 0.12})`;
+    c.strokeStyle = `rgba(214,220,250,${0.05 + random() * 0.12})`;
     c.lineWidth = 0.7;
     c.beginPath();
     c.moveTo(x, imageTop + random() * imageHeight * 0.4);
@@ -355,7 +344,7 @@ export function filmStripTextures(anisotropy: number) {
   g.globalCompositeOperation = 'destination-in';
   g.fillStyle = '#fff';
   g.fillRect(0, imageTop, length, imageHeight);
-  grain(c, length, across, 5, random);
+  await grain(c, length, across, 5, random);
 
   const map = colorTexture(color.element, anisotropy);
   const emissiveMap = colorTexture(glow.element, anisotropy);
@@ -370,66 +359,49 @@ export function filmStripTextures(anisotropy: number) {
 // ── popcorn bucket (striped paper) ──────────────────────────────────────
 
 /** u wraps around the bucket, v runs up it. */
-export function bucketTextures(anisotropy: number) {
-  const width = 2048;
-  const height = 1024;
+export async function bucketTextures(anisotropy: number) {
+  const width = 1024;
+  const height = 512;
   const random = seeded(9);
   const color = canvas(width, height);
   const c = color.context;
   const stripes = 14;
   const stripe = width / stripes;
   for (let i = 0; i < stripes; i++) {
-    c.fillStyle = i % 2 === 0 ? '#a8121f' : '#f1e6d2';
+    c.fillStyle = i % 2 === 0 ? '#11153f' : '#efece3';
     c.fillRect(i * stripe, 0, stripe + 1, height);
   }
-  // Ink misregistration: the red bleeds a hair into the ivory.
+  // The ink bleeds a hair into the paper.
   for (let i = 0; i < stripes; i += 2) {
     for (const edge of [i * stripe, (i + 1) * stripe]) {
-      const bleed = c.createLinearGradient(edge - 4, 0, edge + 4, 0);
-      bleed.addColorStop(0, 'rgba(168,18,31,0)');
-      bleed.addColorStop(0.5, 'rgba(168,18,31,0.35)');
-      bleed.addColorStop(1, 'rgba(168,18,31,0)');
+      const bleed = c.createLinearGradient(edge - 2, 0, edge + 2, 0);
+      bleed.addColorStop(0, 'rgba(17,21,63,0)');
+      bleed.addColorStop(0.5, 'rgba(17,21,63,0.35)');
+      bleed.addColorStop(1, 'rgba(17,21,63,0)');
       c.fillStyle = bleed;
-      c.fillRect(edge - 4, 0, 8, height);
+      c.fillRect(edge - 2, 0, 4, height);
     }
   }
-  // The band: velvet red with gold pinstripes and "POPCORN" in gold.
+  // The band: ink with two gold hairlines and the word in paper white.
   const bandTop = height * 0.38;
   const bandHeight = height * 0.2;
-  c.fillStyle = '#3a0508';
+  c.fillStyle = '#05041a';
   c.fillRect(0, bandTop, width, bandHeight);
-  c.fillStyle = '#e1c48c';
-  for (const y of [bandTop + 10, bandTop + bandHeight - 16]) c.fillRect(0, y, width, 6);
-  c.font = `italic 600 ${Math.round(bandHeight * 0.48)}px Georgia, 'Times New Roman', serif`;
+  c.fillStyle = '#d9a93c';
+  for (const y of [bandTop + 6, bandTop + bandHeight - 8]) c.fillRect(0, y, width, 2);
+  c.font = `800 ${Math.round(bandHeight * 0.5)}px "Shippori Mincho B1", serif`;
   c.textAlign = 'center';
   c.textBaseline = 'middle';
-  for (let k = 0; k < 3; k++) {
-    const x = (k + 0.5) * (width / 3);
-    c.fillStyle = '#e9d3a8';
-    c.fillText('Popcorn', x, bandTop + bandHeight / 2 + 4);
-    // Little stars between the words.
-    c.font = `${Math.round(bandHeight * 0.26)}px Georgia, serif`;
-    c.fillText('✦', x + width / 6, bandTop + bandHeight / 2 + 2);
-    c.font = `italic 600 ${Math.round(bandHeight * 0.48)}px Georgia, 'Times New Roman', serif`;
-  }
-  // Gold lines near the top and bottom edges.
-  c.fillStyle = '#d9b979';
-  c.fillRect(0, height * 0.035, width, 8);
-  c.fillRect(0, height * 0.94, width, 8);
-  // Grease spots from buttery popcorn near the top: slightly darker, warmer.
-  for (let i = 0; i < 14; i++) {
-    const x = random() * width;
-    const y = height * (0.02 + random() * 0.3);
-    const r = 12 + random() * 40;
-    const spot = c.createRadialGradient(x, y, 0, x, y, r);
-    spot.addColorStop(0, 'rgba(150,100,20,0.14)');
-    spot.addColorStop(1, 'rgba(150,100,20,0)');
-    c.fillStyle = spot;
-    c.fillRect(x - r, y - r, r * 2, r * 2);
-  }
-  grain(c, width, height, 7, random);
+  c.fillStyle = '#f4f1e8';
+  for (let k = 0; k < 3; k++) c.fillText('Popcorn', (k + 0.5) * (width / 3), bandTop + bandHeight / 2 + 2);
+  // A gold hairline near the top and the bottom edge.
+  c.fillStyle = '#d9a93c';
+  c.fillRect(0, height * 0.035, width, 2);
+  c.fillRect(0, height * 0.94, width, 2);
+  await grain(c, width, height, 7, random);
 
   // Roughness + metalness: paper is matte; the gold ink is a metallic foil.
+  await breathe();
   const rough = canvas(width, height);
   const metal = canvas(width, height);
   const r2 = rough.context;
@@ -440,17 +412,14 @@ export function bucketTextures(anisotropy: number) {
   m2.fillRect(0, 0, width, height);
   const foil = (ctx: CanvasRenderingContext2D, fill: string) => {
     ctx.fillStyle = fill;
-    for (const y of [bandTop + 10, bandTop + bandHeight - 16]) ctx.fillRect(0, y, width, 6);
-    ctx.fillRect(0, height * 0.035, width, 8);
-    ctx.fillRect(0, height * 0.94, width, 8);
-    ctx.font = `italic 600 ${Math.round(bandHeight * 0.48)}px Georgia, 'Times New Roman', serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    for (let k = 0; k < 3; k++) ctx.fillText('Popcorn', (k + 0.5) * (width / 3), bandTop + bandHeight / 2 + 4);
+    for (const y of [bandTop + 6, bandTop + bandHeight - 8]) ctx.fillRect(0, y, width, 2);
+    ctx.fillRect(0, height * 0.035, width, 2);
+    ctx.fillRect(0, height * 0.94, width, 2);
   };
   foil(r2, 'rgb(80,80,80)');
   foil(m2, '#fff');
-  grain(r2, width, height, 22, random);
+  await breathe();
+  await grain(r2, width, height, 22, random);
 
   const map = colorTexture(color.element, anisotropy);
   const roughnessMap = dataTexture(rough.element, anisotropy);
@@ -461,13 +430,13 @@ export function bucketTextures(anisotropy: number) {
 
 // ── ticket stubs ────────────────────────────────────────────────────────
 
-export function ticketTexture(anisotropy: number, variant: 'red' | 'ivory', serial: number): THREE.CanvasTexture {
+export async function ticketTexture(anisotropy: number, variant: 'navy' | 'paper', serial: number): Promise<THREE.CanvasTexture> {
   const width = 512;
   const height = 224;
   const random = seeded(serial);
   const { element, context: c } = canvas(width, height);
-  const paper = variant === 'red' ? '#9e1420' : '#efe2c6';
-  const ink = variant === 'red' ? '#efd9a6' : '#9e1420';
+  const paper = variant === 'navy' ? '#11153f' : '#efece3';
+  const ink = variant === 'navy' ? '#f4f1e8' : '#0b0a08';
   c.fillStyle = paper;
   c.fillRect(0, 0, width, height);
   c.strokeStyle = ink;
@@ -476,7 +445,7 @@ export function ticketTexture(anisotropy: number, variant: 'red' | 'ivory', seri
   c.lineWidth = 1;
   c.strokeRect(22, 22, width - 44, height - 44);
   // Stub perforation.
-  c.fillStyle = variant === 'red' ? 'rgba(40,4,6,0.6)' : 'rgba(80,60,40,0.4)';
+  c.fillStyle = variant === 'navy' ? 'rgba(2,3,16,0.6)' : 'rgba(30,32,56,0.4)';
   for (let y = 18; y < height - 14; y += 12) {
     c.beginPath();
     c.arc(width * 0.74, y, 2.2, 0, Math.PI * 2);
@@ -485,25 +454,24 @@ export function ticketTexture(anisotropy: number, variant: 'red' | 'ivory', seri
   c.fillStyle = ink;
   c.textAlign = 'center';
   c.textBaseline = 'middle';
-  c.font = '700 54px Georgia, serif';
+  c.font = '800 54px "Shippori Mincho B1", serif';
   c.fillText('ADMIT', width * 0.37, height * 0.38);
   c.fillText('ONE', width * 0.37, height * 0.66);
-  c.font = '600 18px Georgia, serif';
+  c.font = '700 20px "Barlow Condensed", sans-serif';
   c.save();
   c.translate(width * 0.87, height / 2);
   c.rotate(-Math.PI / 2);
   c.fillText(`Nº ${String(serial * 7919).slice(0, 6)}`, 0, 0);
   c.restore();
-  c.font = '14px Georgia, serif';
-  c.fillText('★  ★  ★', width * 0.37, height * 0.86);
-  grain(c, width, height, 9, random);
+  c.fillRect(width * 0.27, height * 0.86, width * 0.2, 2);
+  await grain(c, width, height, 9, random);
   return colorTexture(element, anisotropy);
 }
 
 // ── floor ───────────────────────────────────────────────────────────────
 
 /** Large soft roughness variation so the glossy floor's highlight breaks up. */
-export function floorRoughness(anisotropy: number): THREE.CanvasTexture {
+export async function floorRoughness(anisotropy: number): Promise<THREE.CanvasTexture> {
   const size = 512;
   const random = seeded(41);
   const { element, context: c } = canvas(size, size);
@@ -522,7 +490,7 @@ export function floorRoughness(anisotropy: number): THREE.CanvasTexture {
       c.fillRect(x + ox - r, y + oy - r, r * 2, r * 2);
     }
   }
-  grain(c, size, size, 10, random);
+  await grain(c, size, size, 10, random);
   const texture = dataTexture(element, anisotropy);
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
   return texture;
