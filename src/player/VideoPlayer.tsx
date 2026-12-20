@@ -12,7 +12,7 @@ import type { SerializedSubtitleTrack } from '../subtitles/serialize';
 import { useEmbeddedSubtitles } from '../subtitles/useEmbeddedSubtitles';
 import { popoverAnchorProps, usePopover } from '../ui';
 import { usePlaybackSource } from './engine/usePlaybackSource';
-import { ErrorPlate, FullscreenOffer, PlayDisc, ResumedPlate, Ripple, WaitingPlate } from './FilmPlates';
+import { ErrorPlate, FullscreenOffer, PlayDisc, RejoinCard, ResumedPlate, Ripple, WaitingPlate } from './FilmPlates';
 import type { RippleSide } from './FilmPlates';
 import { filmStatus } from './filmStatus';
 import { DOUBLE_TAP_MS, isDoubleTap, isTouchEcho, tapSide } from './gestures';
@@ -328,7 +328,11 @@ function VideoPlayer(props: VideoPlayerProps) {
       applyVolume();
     }
     await resumeAudio();
-    await video.play().catch((reason: unknown) => setError(String(reason)));
+    await video.play().catch((reason: unknown) => {
+      const name = reason instanceof DOMException ? reason.name : '';
+      if (name === 'NotAllowedError') setNeedsTap(true); // no press on this page yet
+      else if (name !== 'AbortError') setError(String(reason)); // (aborted: another film took its place)
+    });
   }, [applyVolume]);
 
   // A live stream: attach it and start playing (the click that opened the
@@ -337,15 +341,24 @@ function VideoPlayer(props: VideoPlayerProps) {
     const video = videoRef.current;
     if (!video || !stream) return;
     video.srcObject = stream;
-    void play().then(
-      () => setNeedsTap(video.paused),
-      () => setNeedsTap(true),
-    );
+    void play().then(() => setNeedsTap(video.paused && video.srcObject === stream));
     return () => {
       if (video.srcObject === stream) video.srcObject = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- re-attach only when the stream changes
   }, [stream]);
+
+  // My own copy of a film somebody shows is started in time with theirs, and
+  // whoever does that is not told of a refusal: nothing was pressed since the
+  // page was loaded, theirs runs, and mine stays where it is.
+  const refused = Boolean(url) && active && metadataLoaded && !playing && (locked || hasRemote) && props.remote?.playing === true;
+  useEffect(() => {
+    if (!refused) return;
+    const timer = window.setTimeout(() => {
+      if (navigator.userActivation?.hasBeenActive === false) setNeedsTap(true);
+    }, 1200);
+    return () => window.clearTimeout(timer);
+  }, [refused]);
 
   const shownTime = props.remote && (stream || locked || remoteControl) ? props.remote.time : time;
   // A big, obvious Play button whenever a ready video is sitting paused — no
@@ -363,6 +376,11 @@ function VideoPlayer(props: VideoPlayerProps) {
     needsTap,
     remote: hasRemote,
   });
+  const follows = props.sharerName !== undefined && (Boolean(stream) || locked || hasRemote);
+  const start = () => {
+    setNeedsTap(false);
+    void play().then(() => setNeedsTap(Boolean(videoRef.current?.paused)));
+  };
   const shownDuration = props.remote && (stream || locked || remoteControl) ? (props.remote.duration ?? Number.NaN) : duration;
   const shownPlaying = props.remote && (stream || remoteControl) ? props.remote.playing : playing;
 
@@ -632,6 +650,7 @@ function VideoPlayer(props: VideoPlayerProps) {
             className='h-full w-full object-contain'
             onPlay={() => {
               setPlaying(true);
+              setNeedsTap(false);
               showControls();
             }}
             onPause={() => setPlaying(false)}
@@ -677,15 +696,8 @@ function VideoPlayer(props: VideoPlayerProps) {
         {ripple && <Ripple key={ripple.key} side={ripple.side} playing={playing} onDone={() => setRipple(null)} />}
       </div>
 
-      {status?.kind === 'start' && (
-        <PlayDisc
-          label={props.startLabel}
-          onPlay={() => {
-            setNeedsTap(false);
-            void play().then(() => setNeedsTap(Boolean(videoRef.current?.paused)));
-          }}
-        />
-      )}
+      {status?.kind === 'start' &&
+        (follows ? <RejoinCard sharer={props.sharerName!} onPlay={start} /> : <PlayDisc label={props.startLabel} onPlay={start} />)}
       {resumedAt !== null && !playing && (
         <ResumedPlate
           at={resumedAt}

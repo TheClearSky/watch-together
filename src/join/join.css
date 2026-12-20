@@ -1,0 +1,384 @@
+/* A room's door: the card (its paper and its title are the start page's, start.css), the four steps of a knock,
+ * and what can be done under it. Then what comes with being let in: the card on its way to the band, and the slip
+ * that lies on the band. The layout follows the page's own size, like the start page. */
+
+/* ---- the card and what is under it ---- */
+.wt-door {
+  width: min(1000px, 100%);
+  margin-inline: auto;
+}
+.wt-door .st-title:focus {
+  outline: none;
+}
+.wt-ui .wt-door .st-title:focus-visible {
+  outline: 2px solid var(--wt-ink);
+  outline-offset: -2px;
+}
+.wt-door .st-num {
+  align-items: flex-end;
+  margin: -12px 20px 0 24px;
+}
+/* the numerals keep their width as they count */
+.wt-door .st-num .wt-num {
+  font-variant-numeric: tabular-nums;
+}
+.wt-door[data-step='invited'] .st-body {
+  margin-top: 22px;
+}
+.wt-door-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  min-height: 20px;
+}
+.wt-door-note p {
+  flex: 1 1 420px;
+  max-width: none;
+  font-size: var(--wt-t2);
+}
+.wt-door-why {
+  display: grid;
+  gap: 6px;
+}
+.wt-door-detail {
+  overflow-wrap: anywhere;
+}
+.wt-door-acts,
+.wt-door-else {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 24px;
+  margin-top: 18px;
+}
+.wt-door-me {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  margin-right: 4px;
+}
+.wt-door-me > span:last-child {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.wt-door-me b {
+  color: var(--wt-on-dark);
+  overflow: hidden;
+  max-width: 220px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 700 var(--wt-t3) / 1.1 var(--wt-font-label);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.wt-door-else {
+  gap: 8px 14px;
+  margin-top: 14px;
+}
+.wt-door-else .wt-kicker {
+  color: var(--wt-gold-text);
+}
+
+/* ---- the steps: side by side, each under its rule ---- */
+.st-page .wt-steps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 18px;
+  margin: 4px 0 6px;
+}
+.wt-steps li {
+  padding-top: 12px;
+  border-top: 1px solid var(--wt-ink);
+  color: var(--wt-ink);
+  font: 600 var(--wt-t2) / 1.4 var(--wt-font-ui);
+}
+.wt-steps li[data-state='now'],
+.wt-steps li[data-state='stuck'] {
+  padding-top: 11px;
+  border-top-width: 2px;
+  font-weight: 800;
+}
+.wt-steps li[data-state='next'] {
+  color: var(--wt-soft);
+}
+.wt-step-k.wt-kicker {
+  display: block;
+  margin-bottom: 8px;
+}
+.wt-step-t {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.wt-step-code {
+  display: inline-block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.wt-step-t .wt-ic {
+  flex: none;
+  translate: 0 2px;
+}
+.wt-step-dot {
+  box-sizing: border-box;
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+}
+li[data-state='now'] .wt-step-dot {
+  background: currentColor;
+}
+
+/* wide: level with the front row, which stands beside it */
+@container start (min-width: 1300px) and (min-height: 561px) {
+  .st-first:has(.wt-door) {
+    padding-top: 30px;
+  }
+}
+@container start (max-width: 1009px) {
+  .wt-door .st-num {
+    margin: 0 4px 0 16px;
+  }
+}
+
+/* ---- a phone held upright: the steps below each other, and the ways on within reach ---- */
+@container start (max-width: 719px) {
+  /* the large clock is right above */
+  .wt-step-clock {
+    display: none;
+  }
+  .wt-door .st-door.wt-paper {
+    padding: 34px 20px 36px;
+  }
+  .wt-door .st-titlebox .st-title {
+    width: auto;
+    max-width: 290px;
+  }
+  .wt-door .st-num {
+    margin: 6px 0 0 8px;
+  }
+  .wt-door .st-num .wt-kicker {
+    max-width: 108px;
+    line-height: 1.35;
+    text-align: right;
+    white-space: normal;
+  }
+  .st-page .wt-steps {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    margin: 0;
+  }
+  .wt-steps li,
+  .wt-steps li[data-state='now'],
+  .wt-steps li[data-state='stuck'] {
+    display: grid;
+    grid-template-columns: 54px minmax(0, 1fr);
+    align-items: baseline;
+    padding: 11px 0;
+  }
+  .wt-step-k.wt-kicker {
+    margin: 0;
+  }
+  .wt-door-note p {
+    flex-basis: 100%;
+  }
+  .wt-door-note .wt-btn,
+  .wt-door .st-door-acts .wt-btn {
+    flex: 1 1 auto;
+  }
+  .wt-door-acts {
+    gap: 8px 20px;
+    margin-top: 20px;
+  }
+  /* the first line is mine: who I am, and the way back */
+  .wt-door-me {
+    flex: 1 0 160px;
+    margin: 0;
+  }
+  .wt-door-me b {
+    max-width: 112px;
+  }
+  .wt-door-acts .wt-btn {
+    min-height: 48px;
+  }
+  .wt-door .wt-act-dark {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .wt-door-else {
+    gap: 0 12px;
+    margin-top: 8px;
+  }
+  .wt-door-else .wt-kicker {
+    flex: 1 0 100%;
+  }
+}
+
+/* ---- a low window, a phone on its side: the same card, closer ---- */
+@container start (max-height: 560px) and (min-width: 720px) {
+  .st-first:has(.wt-door) {
+    --wt-t7: 46px;
+    padding: 0 0 4px;
+  }
+  .wt-door .st-door.wt-paper {
+    --wt-rules-y: 8px;
+    min-height: 0;
+    padding: 20px 28px 22px 32px;
+  }
+  .wt-door .st-titlebox {
+    height: 52px;
+    margin-top: -6px;
+  }
+  .wt-door .st-k {
+    height: 24px;
+  }
+  .wt-door .st-num {
+    margin: -22px 0 0 16px;
+  }
+  .wt-door .st-body,
+  .wt-door[data-step='invited'] .st-body {
+    gap: 8px;
+    margin-top: 6px;
+  }
+  .wt-steps li {
+    padding-top: 8px;
+  }
+  .wt-steps li[data-state='now'],
+  .wt-steps li[data-state='stuck'] {
+    padding-top: 7px;
+  }
+  /* the large clock is right above */
+  .wt-step-clock {
+    display: none;
+  }
+  .wt-step-k.wt-kicker {
+    margin-bottom: 4px;
+  }
+  .wt-door-acts {
+    margin-top: 10px;
+  }
+  .wt-door-else {
+    margin-top: 0;
+  }
+}
+
+/* ---- let in: the card on its way to the band (ceremony.ts moves it) ---- */
+.st-page.wt-ghost {
+  position: absolute;
+  z-index: 5;
+  overflow: visible;
+  background: none;
+  pointer-events: none;
+}
+.wt-ghost .st-hero.wt-paper {
+  box-sizing: border-box;
+  transform-origin: 0 0;
+}
+.wt-ghost .wt-print {
+  animation: none;
+}
+
+/* ---- ... and the slip on the band: laid down at its left, where the line of names makes room ---- */
+.wt-catchup {
+  --wt-catchup-y: 10px;
+  position: absolute;
+  z-index: 2;
+  left: 16px;
+  top: var(--wt-catchup-y);
+  width: 640px;
+  height: 92px;
+  pointer-events: none;
+}
+.wt-catchup-in.wt-paper {
+  box-sizing: border-box;
+  height: 100%;
+  padding: 20px 20px 0;
+  rotate: -0.6deg;
+  outline: 1px solid var(--wt-ink);
+  outline-offset: -6px;
+}
+.wt-catchup p:not(.wt-kicker) {
+  display: flex;
+  align-items: center;
+  margin: 11px 0 0;
+  overflow: hidden;
+  color: var(--wt-ink);
+  font: 700 var(--wt-t2) / 1 var(--wt-font-label);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.wt-catchup p:last-child {
+  margin-top: 9px;
+}
+@media (min-width: 1200px) {
+  .wt-band[data-arrival] .wt-creds,
+  .wt-band[data-arrival] .wt-creds + .wt-band-v {
+    display: none;
+  }
+  .wt-band[data-arrival] .wt-band-left {
+    flex-basis: 394px;
+    margin-left: 652px;
+  }
+}
+/* no room beside the title: over the film's foot, or the page's */
+@media (max-width: 1199px) {
+  .wt-catchup {
+    top: auto;
+    bottom: calc(100% + var(--wt-bar-up) + var(--wt-bar-under) + 14px);
+    width: min(640px, calc(100% - 32px));
+  }
+}
+@media (max-width: 767px) {
+  .wt-catchup {
+    height: auto;
+  }
+  .wt-catchup-in.wt-paper {
+    padding: 16px 18px 18px;
+  }
+  .wt-catchup p:not(.wt-kicker) {
+    flex-wrap: wrap;
+    row-gap: 7px;
+    letter-spacing: 0.1em;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .wt-catchup-in {
+    animation: wt-catchup 0.4s cubic-bezier(0.215, 0.61, 0.355, 1) backwards;
+  }
+}
+@keyframes wt-catchup {
+  from {
+    opacity: 0;
+    transform: translateY(30px) rotate(-2.4deg);
+  }
+}
+
+/* ---- after a reload: the page that was here is on its way ---- */
+.wt-settling {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  background: var(--wt-black);
+  color: var(--wt-muted);
+  font: 600 var(--wt-t3) / 1.4 var(--wt-font-ui);
+}
+.wt-settling p {
+  margin: 0;
+  animation: wt-late 0.01s 1.2s backwards;
+}
+.wt-stage:has(.wt-settling) .wt-front {
+  visibility: hidden;
+}
+@keyframes wt-late {
+  from {
+    opacity: 0;
+  }
+}

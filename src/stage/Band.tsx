@@ -25,12 +25,18 @@ type BandView = {
   unread: number;
   /** How many stream MY film on screen; null when I am not showing it. */
   viewers: number | null;
+  /** On a film of mine that only I see: show it to the room. */
+  onShowToRoom?: () => void;
   /** The film's clock; null when no film is on. */
   clock: FilmClock | null;
   /** On someone else's film: what I can do with it. */
   aside?: ReactNode;
   /** Without a room: the way to one. `busy`: it is being opened. */
   alone?: { label: string; busy?: boolean; run(): void };
+  /** Just let in: the slip that lies on the band for a moment. */
+  arrival?: ReactNode;
+  /** The room is on its way back after a reload: who is in it is not known yet. */
+  returning?: boolean;
 };
 
 type BandProps = {
@@ -47,6 +53,8 @@ type BandProps = {
   /** The invitation lies on the film already: INVITE puts it away. */
   inviteOut: boolean;
   onInviteAway(): void;
+  /** Not where the chat lies under the film already. */
+  chatTab: boolean;
 };
 
 /** On my own film without a room: the one way on that matters. */
@@ -88,7 +96,7 @@ function HereCount({ here, clock }: { here: number; clock: FilmClock | null }) {
 }
 
 /** The paper band under the film: what is on, who is here, and every way on from it. */
-function Band({ view, folded, ref, anchors, sheet, onSheet, credsRef, requests, inviteOut, onInviteAway }: BandProps) {
+function Band({ view, folded, ref, anchors, sheet, onSheet, credsRef, requests, inviteOut, onInviteAway, chatTab }: BandProps) {
   const title = usePopover(POPOVER.title);
   const invite = usePopover(POPOVER.invite);
   const chat = usePopover(POPOVER.chat);
@@ -101,12 +109,14 @@ function Band({ view, folded, ref, anchors, sheet, onSheet, credsRef, requests, 
       data-wt={inRoom ? 'room' : 'band'}
       aria-label={view.roomLabel ?? 'Your film'}
       className={cx('wt-band', folded && 'wt-band--folded')}
+      data-arrival={view.arrival ? true : undefined}
       inert={folded}
     >
       <div className='wt-paper wt-paper--band wt-band-ground' aria-hidden='true'>
         <Rules edge='top' y={4} full />
       </div>
       <div className='wt-paper wt-paper--flat wt-band-in'>
+        {view.arrival}
         <div className='wt-band-left'>
           <Kicker className='wt-band-kicker'>{view.words.kicker.join(' · ')}</Kicker>
           <button
@@ -135,10 +145,12 @@ function Band({ view, folded, ref, anchors, sheet, onSheet, credsRef, requests, 
                   PEOPLE
                   <AsksCount view={view} />
                 </Tab>
-                <Tab ref={anchors.chat} data-wt='chat' data-part='chat' on={chat.open} {...popoverAnchorProps(POPOVER.chat, chat.open)} onClick={chat.toggle}>
-                  CHAT
-                  <Count n={view.unread} label='unread messages' hook='unread' />
-                </Tab>
+                {chatTab && (
+                  <Tab ref={anchors.chat} data-wt='chat' data-part='chat' on={chat.open} {...popoverAnchorProps(POPOVER.chat, chat.open)} onClick={chat.toggle}>
+                    CHAT
+                    <Count n={view.unread} label='unread messages' hook='unread' />
+                  </Tab>
+                )}
               </>
             )}
             <Tab data-wt='library' on={sheet === 'library'} aria-haspopup='dialog' onClick={() => onSheet('library')}>
@@ -156,7 +168,7 @@ function Band({ view, folded, ref, anchors, sheet, onSheet, credsRef, requests, 
             <span className='wt-cred-k'>With</span>
             <span className='wt-cred-n'>
               {inRoom ? <LineOfNames context='line' people={view.people} holder={view.holder} onTakeBack={view.onTakeBack} onAll={() => onSheet('room')} /> : null}
-              {view.people.length < 2 && (
+              {view.people.length < 2 && !view.returning && (
                 <>
                   {inRoom && <Diamond tight />}
                   <Kicker as='span'>

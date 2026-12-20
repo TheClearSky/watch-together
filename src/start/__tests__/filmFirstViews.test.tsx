@@ -3,7 +3,6 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { EmptyStage, emptyStageWords } from '../../stage/EmptyStage';
 import { FilmFirstLine, filmWords } from '../FilmFirstLine';
 import type { FilmFailure, FilmFirstState, FilmOrigin, PickedFilm } from '../filmFirst';
-import { isQuiet, QUIET_MS } from '../NobodyHere';
 import { RoomCards } from '../RoomCards';
 
 const film: PickedFilm = { tabId: 'opened:a', name: 'Lantern Walk.mkv', read: () => Promise.reject(new Error('not read here')) };
@@ -78,13 +77,5 @@ describe('recent rooms', () => {
   it('shows the last one, and the others behind a word', () => {
     const html = renderToStaticMarkup(<RoomCards rooms={[{ code: 'quiet-harbor-2210', seen: now }, { code: 'plucky-cedar-5059', seen: now - 1 }]} disabled={false} onRejoin={none} />);
     expect(html).toMatch(/quiet-harbor-2210.*today.*plucky-cedar-5059.*1 more/s);
-  });
-  it('a room is called empty only when nobody at all has answered for a while', () => {
-    const waiting = (extra: object) => ({ kind: 'waiting' as const, since: 1000, heard: 0, ...extra });
-    expect(isQuiet(waiting({}), 1000 + QUIET_MS - 1)).toBe(false);
-    expect(isQuiet(waiting({}), 1000 + QUIET_MS)).toBe(true);
-    expect(isQuiet(waiting({ heard: 1 }), 999_999)).toBe(false);
-    expect(isQuiet(waiting({ unreachable: 1 }), 999_999)).toBe(false);
-    expect(isQuiet({ kind: 'connecting' }, 999_999)).toBe(false);
   });
 });

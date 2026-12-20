@@ -48,6 +48,8 @@ function usePlayerSources({
     ReadonlyMap<string, PlayerSource>
   >(new Map());
 
+  const latestSources = useRef<readonly PlayerSource[]>([]);
+
   // Sidecar subtitles next to a folder video (ep01.srt, ep01.en.vtt…).
   useEffect(() => {
     setSubtitles([]);
@@ -138,26 +140,26 @@ function usePlayerSources({
       file: source.file,
     });
     if (!shareId) {
-      toaster.show({ message: "The room owner has not allowed you to share." });
+      toaster.show({ message: "The room’s owner has not let you show films here." });
       return null;
     }
     setSharedSources((current) => new Map(current).set(source.tabId, source));
     return shareId;
   };
 
+  /** The share goes on in another tab, with everybody who watches it. */
+  const moveShare = (shareId: string, toTabId: string) => {
+    shares?.retargetShare(shareId, toTabId);
+    // A player that is up already does not report its element again.
+    const element = elements.current.get(toTabId);
+    const source = latestSources.current.find((one) => one.tabId === toTabId);
+    if (element && source) shares?.updateSource(shareId, element, source.file, source.title);
+  };
+
   /** Next file in a SHARED tab: the share moves with it (same viewers). */
   const goNext = (fromTabId: string, nextId: string) => {
     const share = shareOf(fromTabId);
-    void workspace.openFile(nextId).then(() => {
-      if (!share || !shares) return;
-      const nextTab = tabId("file", nextId);
-      shares.retargetShare(share.shareId, nextTab);
-      setSharedSources((current) => {
-        const next = new Map(current);
-        next.delete(fromTabId);
-        return next;
-      });
-    });
+    void workspace.openFile(nextId).then(() => share && moveShare(share.shareId, tabId("file", nextId)));
   };
 
   // The active tab's player source.
@@ -195,8 +197,17 @@ function usePlayerSources({
   }
   for (const [key, source] of sharedSources)
     if (key !== activeSource?.tabId) playerSources.push(source);
+  latestSources.current = playerSources;
 
-  return { activeSource, playerSources, openedEntry, elements, shareOf, startSharing };
+  // A share that moved into the tab on screen: its player stays, too, when
+  // another tab is shown.
+  const adopted = activeSource && shareOf(activeSource.tabId) && !sharedSources.has(activeSource.tabId) ? activeSource : null;
+  useEffect(() => {
+    if (adopted) setSharedSources((current) => new Map(current).set(adopted.tabId, adopted));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each tab
+  }, [adopted?.tabId]);
+
+  return { activeSource, playerSources, openedEntry, elements, shareOf, startSharing, moveShare };
 }
 
 export { usePlayerSources };

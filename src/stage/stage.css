@@ -4,9 +4,10 @@
 
 .wt-stage {
   --wt-safe-b: env(safe-area-inset-bottom, 0px);
+  --wt-stage-h: 100dvh;
   position: relative;
   isolation: isolate;
-  height: 100dvh;
+  height: var(--wt-stage-h);
   /* clip, not hidden: nothing may scroll it, focus included */
   overflow: clip;
   background: var(--wt-black);
@@ -375,6 +376,10 @@
   align-items: center;
   gap: 5px;
 }
+/* a film of mine that the room does not see */
+.wt-strip-show {
+  flex: none;
+}
 .wt-strip-tabs.wt-tabs {
   flex: none;
   letter-spacing: 0.16em;
@@ -400,17 +405,6 @@
 }
 .wt-stage[data-band='folded'] .wt-stage-edge {
   bottom: calc(var(--wt-strip-h) + var(--wt-safe-b));
-}
-/* someone else's film: where it comes from, over the picture's head, with the bar */
-.wt-share-top {
-  position: absolute;
-  z-index: 2;
-  inset: 0 0 auto;
-  background: var(--wt-night);
-}
-.wt-share-top[data-shown='false'] {
-  opacity: 0;
-  pointer-events: none;
 }
 .wt-drop {
   position: absolute;
@@ -441,6 +435,14 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* under the two choices, level with their words */
+.wt-film-menu-say {
+  max-width: 46ch;
+  margin: 0;
+  padding: 2px 12px 5px 36px;
+  font: 400 var(--wt-t2) / 1.4 var(--wt-font-ui);
+  color: var(--wt-soft);
+}
 .wt-film-menu-note,
 .wt-tut-time {
   flex: none;
@@ -456,13 +458,6 @@
   width: min(420px, calc(100vw - 32px));
   max-height: calc(100dvh - var(--wt-band-h) - var(--wt-bar-up) - 32px);
   overflow-y: auto;
-}
-.wt-chat-pop {
-  width: min(336px, calc(100vw - 32px));
-  height: min(424px, calc(100dvh - var(--wt-band-h) - var(--wt-bar-up) - 32px));
-}
-.wt-stage[data-band='folded'] .wt-chat-pop {
-  height: min(424px, calc(100dvh - var(--wt-strip-h) - 32px));
 }
 /* parts still drawn for a dark page lie on a night plate */
 .wt-nightbox {
@@ -496,9 +491,8 @@
   width: 100%;
   max-width: none;
 }
-/* the room's people and the chat, written for night, read on paper: the same names, the paper's colours */
-.wt-oldpaper,
-.wt-chat-pop {
+/* the room's people, written for night, read on paper: the same names, the paper's colours */
+.wt-oldpaper {
   --color-primary-white: var(--wt-ink);
   --color-primary-black: var(--wt-paper);
   --color-secondary-black: var(--wt-paper);
@@ -515,27 +509,14 @@
 .wt-oldpaper .wt-nightbox {
   --color-primary-white: var(--wt-on-dark);
 }
-.wt-chat-pop > section {
-  flex: 1;
-  min-height: 0;
-  padding: 0;
-  border: 0;
-  font-size: var(--wt-t3);
-}
-.wt-chat-pop > section > h3 {
-  display: none;
-}
-.wt-chat-pop > section > div {
-  max-height: none;
-}
-:is(.wt-oldpaper, .wt-chat-pop) form input {
+.wt-oldpaper form input {
   border-color: var(--wt-ink);
 }
-:is(.wt-oldpaper, .wt-chat-pop) form input::placeholder {
+.wt-oldpaper form input::placeholder {
   color: var(--wt-soft);
   opacity: 1;
 }
-:is(.wt-oldpaper, .wt-chat-pop) form button:disabled {
+.wt-oldpaper form button:disabled {
   background: none;
   color: var(--wt-soft);
   opacity: 1;
@@ -697,12 +678,83 @@
     gap: 10px;
     padding: 3px 10px 0 16px;
   }
-  .wt-strip-tabs .wt-tab:not(:has(.wt-count)) {
+  .wt-strip-tabs .wt-tab:not(:has(.wt-count), [data-part='chat']) {
     display: none;
   }
   .wt-unfold > span {
     display: none;
   }
+  .wt-strip-show > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+}
+
+@media (max-width: 479px) {
+  .wt-strip-tabs .wt-tab:not(:has(.wt-count)) {
+    display: none;
+  }
+}
+
+/* ---- a phone held upright, with somebody to talk to: the film, its bar, where it comes from, the chat ------- */
+.wt-stage[data-chat='under'] {
+  --wt-film-h: 56.25vw;
+  --wt-foot-h: var(--wt-band-h);
+}
+.wt-stage[data-chat='under'][data-band='folded'] {
+  --wt-foot-h: var(--wt-strip-h);
+}
+.wt-stage[data-chat='under'][data-page] .wt-stage-content {
+  --wt-bar-bottom: 0px;
+  bottom: auto;
+  height: calc(var(--wt-film-h) + var(--wt-bar-under));
+}
+/* the picture stands on the bar, not behind it */
+.wt-stage[data-chat='under'] [data-wt='player-surface'] {
+  bottom: var(--wt-bar-under);
+}
+.wt-stage[data-chat='under'] .wt-film-start {
+  top: calc(var(--wt-film-h) * 0.48);
+}
+.wt-stage[data-chat='under'] .wt-share-top {
+  top: 100%;
+}
+.wt-stage[data-chat='under'] .wt-phone-chat {
+  position: absolute;
+  inset: calc(var(--wt-film-h) + var(--wt-bar-under) + var(--wt-source-h, 0px)) 0 calc(var(--wt-foot-h) + var(--wt-safe-b));
+}
+
+/* ---- the keyboard is up: what it leaves of the page ----------------------------------------------------------- */
+.wt-stage[data-keyboard] {
+  --wt-stage-h: var(--wt-seen-h);
+  --wt-safe-b: 0px;
+  top: var(--wt-seen-y);
+}
+/* the film gives way so far that three lines stand over the field */
+.wt-stage[data-keyboard='up'][data-chat='under'] {
+  --wt-film-h: clamp(110px, calc(var(--wt-seen-h) - 281px), 56.25vw);
+}
+.wt-stage[data-keyboard='low'][data-chat='under'] {
+  --wt-film-h: 0px;
+}
+.wt-stage[data-keyboard='low'][data-chat='under'] .wt-stage-content {
+  visibility: hidden;
+}
+.wt-stage[data-keyboard][data-chat='under'] :is(.wt-bar, .wt-share-top) {
+  display: none;
+}
+/* a phone on its side: lines and field, nothing else (who knocks meanwhile is there when the keyboard goes) */
+.wt-stage[data-keyboard='low'] .wt-chat-pop {
+  z-index: 8;
+  inset: 0 !important;
+  width: auto;
+  height: auto;
+}
+.wt-stage[data-keyboard='low'] .wt-chat-pop :is(.wt-pop-h, .wt-pop-tip) {
+  display: none;
 }
 
 /* ---- fingers: nothing under 44 px -------------------------------------------------------------------------- */
@@ -737,7 +789,7 @@
     min-width: 44px;
     min-height: 44px;
   }
-  :is(.wt-library, .wt-oldpaper, .wt-share-top, .wt-chat-pop) :is(button, [role='tab'], label:has(input[type='radio'], input[type='checkbox'])) {
+  :is(.wt-library, .wt-oldpaper, .wt-share-top) :is(button, [role='tab'], label:has(input[type='radio'], input[type='checkbox'])) {
     min-width: 44px;
     min-height: 44px;
   }

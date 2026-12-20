@@ -179,7 +179,8 @@ export function Popover({
       if (pop && pop.contains(document.activeElement)) anchor.current?.focus({ preventScroll: true });
     };
     const keys = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      // (While an input method composes, Esc is its own.)
+      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
       event.preventDefault();
       event.stopPropagation();
       back();

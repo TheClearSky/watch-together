@@ -43,7 +43,7 @@ function filmWords(state: FilmFirstState): FilmWords | null {
         case 'room':
           return { tone: 'alert', text: `Couldn’t open the room: ${why.message}. ${title} is still here.`, ways: ['retry', 'alone'] };
         case 'not-allowed':
-          return { tone: 'alert', text: 'The room owner has not allowed you to share.', ways: [] };
+          return { tone: 'alert', text: 'The room’s owner has not let you show films here.', ways: [] };
         case 'not-shown':
           return { tone: 'alert', text: `The room is open, but ${title} did not come on.`, ways: ['retry'] };
       }

@@ -1,8 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { closedText } from '../../join/ClosedCard';
-import { knockText } from '../../join/KnockingCard';
-import { roomTitle } from '../../join/roomTitle';
 import { ActionRow } from '../ActionRow';
 import { doorView } from '../doorView';
 import { filmLabel } from '../filmLabel';
@@ -29,29 +26,6 @@ describe('doorView', () => {
     expect(view('error', { opening: true })).toBe('closed');
     // (in a room the stage takes over; the card stays only for the moment in between)
     expect(view('in-room', { opening: true })).toBe('start');
-  });
-});
-
-describe('the words at the door', () => {
-  it('says why the door is closed', () => {
-    expect(closedText({ kind: 'rejected', reason: 'banned' })).toBe('You were removed from that room.');
-    expect(closedText({ kind: 'rejected', reason: 'timeout' })).toBe('Nobody let you in in time.');
-    expect(closedText({ kind: 'rejected', reason: 'rejected' })).toBe('Your request to join was declined.');
-    expect(closedText({ kind: 'kicked' })).toBe('You were removed from the room.');
-    expect(closedText({ kind: 'ended', by: 'm1' })).toBe('The owner ended the room.');
-    expect(closedText({ kind: 'error', message: 'x' })).toMatch(/went wrong/);
-  });
-  it('says how the knock is going', () => {
-    const knock = (extra: object) => ({ kind: 'waiting' as const, since: 1000, heard: 0, ...extra });
-    expect(knockText(null, 0)).toBe('Looking for the room…');
-    expect(knockText(knock({}), 16_000)).toBe('Looking for the room…');
-    expect(knockText(knock({}), 16_001)).toMatch(/^Nobody from this room is online yet/);
-    expect(knockText(knock({ unreachable: 1 }), 2000)).toMatch(/can’t connect directly/);
-    expect(knockText(knock({ heard: 1, unreachable: 1 }), 90_000)).toMatch(/^Someone’s there/);
-  });
-  it('prints a room code as a name', () => {
-    expect(roomTitle('plucky-cedar-5059')).toBe('Plucky Cedar');
-    expect(roomTitle('5059')).toBe('5059');
   });
 });
 

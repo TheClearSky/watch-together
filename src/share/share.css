@@ -1,0 +1,397 @@
+/* Somebody else's film: the card and the wait where its picture would be, where it comes from, and what is said
+ * about it on night slips. As everywhere, the resting CSS is the end state and motion lives inside
+ * `prefers-reduced-motion`. */
+
+.wt-share {
+  position: relative;
+  height: 100%;
+  min-height: 0;
+}
+
+/* ---- where it comes from: in the player's bar, or a line of its own on a phone ------------------------------- */
+.wt-from {
+  display: inline-flex;
+  align-items: center;
+  gap: 18px;
+  margin-right: 18px;
+}
+.wt-from-ways {
+  display: inline-flex;
+  align-items: center;
+  gap: 16px;
+}
+.wt-from-way {
+  position: relative;
+  min-height: 36px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--wt-muted);
+  font: 700 var(--wt-t2) / 1 var(--wt-font-ui);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.wt-from-way:not(:disabled):hover {
+  color: var(--wt-on-dark);
+}
+.wt-from-way:disabled {
+  cursor: default;
+}
+.wt-from-way--on {
+  color: var(--wt-paper);
+}
+.wt-from-way--on::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 6px;
+  height: 2px;
+  background: var(--wt-paper);
+}
+.wt-from-way small {
+  font: 600 var(--wt-t2) / 1 var(--wt-font-ui);
+  color: var(--wt-muted);
+}
+.wt-from-again {
+  margin-left: -10px;
+}
+@media (max-width: 1099px) {
+  .wt-bar .wt-from-k {
+    display: none;
+  }
+}
+.wt-share-top {
+  position: absolute;
+  z-index: 2;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 0 4px 0 16px;
+  background: var(--wt-black);
+}
+.wt-stage:not([data-chat='under']) .wt-share-top {
+  bottom: calc(var(--wt-bar-bottom, 0px) + var(--wt-bar-up, 0px));
+}
+.wt-share-top[data-shown='false'] {
+  opacity: 0;
+  pointer-events: none;
+}
+.wt-share-top .wt-from {
+  flex: 1;
+  gap: 16px;
+  margin-right: 0;
+}
+.wt-share-top .wt-from-again {
+  margin-left: auto;
+}
+.wt-share-top .wt-from-way {
+  min-height: 44px;
+}
+.wt-share-top .wt-from-way--on::after {
+  bottom: 4px;
+}
+@media (max-width: 379px) {
+  .wt-share-top .wt-from-k {
+    display: none;
+  }
+}
+
+/* ---- no picture: the card, and the wait under it ----------------------------------------------------------- */
+.wt-share-wait {
+  position: absolute;
+  z-index: 1;
+  inset: 0 0 calc(var(--wt-bar-bottom, 0px) + var(--wt-bar-up, 0px));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 24px;
+  box-sizing: border-box;
+  padding: 84px 84px 24px;
+  overflow-y: auto;
+  background: radial-gradient(50% 60% at 32% 42%, #0d0b2e, #03021a 70%, var(--wt-black));
+}
+.wt-poscard.wt-paper {
+  flex: none;
+  box-sizing: border-box;
+  width: min(520px, 100%);
+  min-height: 196px;
+  padding: 38px 40px 40px;
+}
+.wt-poscard-t.wt-title {
+  display: block;
+  width: fit-content;
+  /* squeezed to .76 */
+  max-width: calc(100% / 0.76);
+  margin-top: 8px;
+  padding-bottom: 0.12em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wt-poscard-pos,
+.wt-poscard-say {
+  margin: 4px 0 0;
+}
+.wt-poscard-pos {
+  margin-top: 1px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 14px;
+}
+.wt-poscard-pos b {
+  font: 700 var(--wt-t4) / 1 var(--wt-font-label);
+  letter-spacing: 0.08em;
+  color: var(--wt-ink);
+}
+.wt-poscard-of {
+  margin-left: -8px;
+  font: 600 var(--wt-t2) / 1 var(--wt-font-label);
+  letter-spacing: 0.06em;
+  color: var(--wt-soft);
+}
+.wt-poscard-say {
+  font: 500 var(--wt-t3) / 1.45 var(--wt-font-ui);
+  color: var(--wt-soft);
+}
+.wt-poscard-say + .wt-poscard-pos {
+  margin-top: 10px;
+}
+.wt-waiting {
+  flex: none;
+  width: min(540px, 100%);
+}
+.wt-waiting p {
+  margin: 0;
+  font-size: var(--wt-t3);
+}
+.wt-waiting-line {
+  color: var(--wt-on-dark);
+}
+.wt-waiting-note,
+.wt-waiting p.wt-waiting-next {
+  color: var(--wt-muted);
+}
+.wt-waiting-next b {
+  font-weight: 600;
+  color: var(--wt-on-dark);
+  overflow-wrap: anywhere;
+}
+.wt-waiting .wt-waiting-next {
+  margin-bottom: 14px;
+}
+.wt-waiting-line + .wt-waiting-next {
+  margin-top: 6px;
+}
+.wt-waiting-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.wt-waiting .wt-nslip {
+  width: auto;
+  margin: 0 0 14px;
+}
+.wt-waiting-acts + .wt-nslip.wt-nslip {
+  margin: 18px 0 0;
+}
+/* it is being worked on: a lit piece of a rule, on its way along it */
+.wt-busy-rule {
+  position: relative;
+  display: block;
+  height: 2px;
+  margin: 12px 0 18px;
+  overflow: visible;
+  background: var(--wt-edge-dark);
+}
+.wt-busy-rule::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: -1px;
+  width: 23%;
+  height: 4px;
+  background: var(--wt-paper);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .wt-busy-rule::after {
+    animation: wt-busy-rule 3.2s cubic-bezier(0.45, 0, 0.55, 1) infinite alternate;
+  }
+}
+@keyframes wt-busy-rule {
+  to {
+    left: 77%;
+  }
+}
+
+/* ---- said over the picture --------------------------------------------------------------------------------- */
+.wt-share-head {
+  position: absolute;
+  z-index: 2;
+  top: 16px;
+  left: 16px;
+  display: grid;
+  gap: 8px;
+  width: min(420px, calc(100% - 32px));
+  pointer-events: none;
+}
+.wt-nslip {
+  position: relative;
+  box-sizing: border-box;
+  padding: 11px 44px 11px 14px;
+  background: var(--wt-night);
+  box-shadow: inset 0 0 0 1px var(--wt-edge-dark);
+  color: var(--wt-on-dark);
+  font-size: var(--wt-t2);
+  line-height: 1.45;
+  pointer-events: auto;
+}
+.wt-nslip--away {
+  opacity: 0;
+  pointer-events: none;
+}
+.wt-nslip .wt-nslip-w {
+  margin: 0;
+  font-size: var(--wt-t2);
+  overflow-wrap: anywhere;
+}
+.wt-nslip-w b {
+  font-weight: 700;
+}
+.wt-nslip-w span {
+  color: var(--wt-muted);
+}
+.wt-nslip .wt-busy-rule {
+  margin: 9px 0 3px;
+}
+.wt-nslip-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin-top: 4px;
+}
+.wt-nslip-x {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+}
+
+/* ---- narrower, and shorter ----------------------------------------------------------------------------------- */
+@media (max-width: 1023px), (max-height: 747px) {
+  .wt-share-wait {
+    gap: 18px;
+    padding: 32px 32px 20px;
+  }
+}
+/* side by side: a phone on its side */
+@media (min-width: 640px) and (max-height: 560px) {
+  .wt-share-wait {
+    flex-direction: row;
+    gap: 28px;
+    padding: 20px 24px 16px;
+  }
+  .wt-poscard.wt-paper {
+    width: 320px;
+    min-height: 0;
+    padding: 28px 24px 28px;
+  }
+  .wt-poscard-t.wt-title {
+    font-size: var(--wt-t5);
+  }
+  .wt-poscard-pos {
+    gap: 6px 10px;
+  }
+  .wt-waiting {
+    flex: 1;
+    min-width: 0;
+  }
+}
+@media (max-width: 767px) {
+  .wt-share-wait {
+    gap: 14px;
+    padding: 12px 12px 14px;
+  }
+  .wt-poscard.wt-paper {
+    min-height: 0;
+    padding: 26px 24px 26px;
+  }
+  .wt-poscard-t.wt-title {
+    /* squeezed to .86 */
+    max-width: calc(100% / 0.86);
+    margin-top: 6px;
+  }
+  .wt-waiting {
+    padding: 0 4px;
+    box-sizing: border-box;
+  }
+  .wt-busy-rule {
+    margin: 10px 0 12px;
+  }
+  .wt-waiting .wt-waiting-next {
+    margin-bottom: 12px;
+  }
+  .wt-share-head {
+    top: 8px;
+    left: 8px;
+    width: calc(100% - 16px);
+  }
+}
+/* a small phone: the card without its rules */
+@media (max-width: 767px) and (max-height: 719px) {
+  .wt-poscard.wt-paper {
+    padding: 12px 18px 14px;
+  }
+  .wt-poscard .wt-rules {
+    display: none;
+  }
+}
+/* the chat lies under the film: a wait needs more of the page than a picture does */
+.wt-stage[data-chat='under']:not([data-keyboard]):has(.wt-share-wait) {
+  --wt-film-h: clamp(219px, 46dvh, 380px);
+}
+.wt-stage[data-chat='under'] .wt-share-wait {
+  bottom: var(--wt-bar-under);
+}
+/* a film that is over has no bar */
+.wt-share-wait[data-wt='share-over'] {
+  bottom: var(--wt-bar-bottom, 0px);
+}
+.wt-stage[data-chat='under'] .wt-share-wait[data-wt='share-over'] {
+  bottom: 0;
+}
+
+/* ---- fingers: nothing under 44 px ------------------------------------------------------------------------------ */
+@media (pointer: coarse) {
+  .wt-from-way {
+    min-height: 44px;
+  }
+  .wt-from-way--on::after {
+    bottom: 10px;
+  }
+  .wt-waiting-acts .wt-btn {
+    min-height: 44px;
+  }
+  .wt-waiting-act.wt-act-dark {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .wt-nslip {
+    padding-right: 52px;
+  }
+  .wt-nslip-acts {
+    margin: 0 0 -8px;
+  }
+}
+
+/* ---- asked first: one consequence to a line --------------------------------------------------------------------- */
+.wt-consequence {
+  display: block;
+}
+.wt-consequence + .wt-consequence {
+  margin-top: 6px;
+}

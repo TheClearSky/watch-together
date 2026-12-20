@@ -25,6 +25,8 @@ describe('where slips and notices stand', () => {
     expect(zoneSpot({ ...film, folded: false })).toBe('up');
     expect(zoneSpot({ ...film, band: false, folded: false })).toBe('page');
     expect(zoneSpot({ ...film, sheet: true, folded: false })).toBe('sheet');
+    expect(zoneSpot({ ...film, wide: false, under: true, folded: false })).toBe('film');
+    expect(zoneSpot({ ...film, wide: false, under: true, sheet: true })).toBe('sheet');
   });
   it('never under a popover', () => {
     expect(zoneSpot({ ...film, folded: false, popover: true })).toBe('beside');

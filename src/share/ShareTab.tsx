@@ -1,28 +1,38 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { FileLibrary } from '@theclearsky/easy-folder-management-ui';
-import { EmptyState } from '@theclearsky/easy-folder-management-ui/ui';
+import { getLinkStatus, linkStatusVersion, subscribeLinkStatus } from '@theclearsky/easy-peer-room';
+import { useMediaQuery } from '../app/useMediaQuery';
 import { pickOneVideo } from '../library/openedFiles';
 import type { OpenedFiles } from '../library/openedFiles';
-import { formatTime, VideoPlayer } from '../player/VideoPlayer';
+import { playerKey } from '../player/keys';
+import { VideoPlayer } from '../player/VideoPlayer';
 import type { SubtitlePayload, VideoPlayerProps } from '../player/VideoPlayer';
+import { Button } from '../ui';
 import type { LocalCopy } from './findLocalCopy';
 import { findLocalCopy, matchesShare } from './findLocalCopy';
 import { useLocalSync } from './localSync';
-import type { ShareController } from './shareController';
-import { Icon } from '../ui';
-import type { LinkStatus } from '@theclearsky/easy-peer-room';
-import { getLinkStatus, linkStatusVersion, subscribeLinkStatus } from '@theclearsky/easy-peer-room';
+import { NightSlip } from './NightSlip';
+import { Position, PositionCard } from './PositionCard';
+import { retryLink } from './retryLink';
+import type { ShareController, ShareView } from './shareController';
+import { SourceSwitch } from './SourceSwitch';
+import { WaitingBlock } from './WaitingBlock';
+import { endingWords, noteWords, streamWait } from './watchWords';
+import type { Ending, ShareNote } from './watchWords';
+import './share.css';
 
 /**
- * Someone else's shared tab, as I watch it (Q2: stream OR my own copy).
+ * Somebody else's film, as I watch it: their stream, or my own copy.
  *
- *  - STREAM: the sharer's video arrives live; nothing needed on my side.
- *  - MY COPY: I play my own identical file, kept in time (localSync).
+ *  - THEIR STREAM: their picture arrives live; nothing is needed on my side.
+ *  - MY OWN COPY: I play my own identical file, kept in time (localSync).
  *
  * When my library or opened files hold the same file (same size and sampled
- * hash), a banner SUGGESTS switching (Q7: "suggest switching to local copy if
- * hashes match") — it never switches on its own. I can also pick a file by
- * hand; a different file is refused with a clear message.
+ * hash), that is SAID; it never switches on its own. I can also pick a file
+ * by hand; a different one is refused, with the reason.
+ *
+ * While there is no picture, a card says where the film is by the sharer's
+ * clock, which needs no stream.
  */
 
 type ShareTabProps = {
@@ -30,6 +40,8 @@ type ShareTabProps = {
   shares: ShareController;
   library: FileLibrary;
   openedFiles: OpenedFiles;
+  /** Changes when there are other files to look for my own copy in. */
+  filesKey: string;
   volume: number;
   muted: boolean;
   onVolumeChange(volume: number, muted: boolean): void;
@@ -41,80 +53,60 @@ type ShareTabProps = {
   onRequestSubtitles?(): void;
   /** The player's part in the stage: the fold, fullscreen, the subtitles' room. */
   stage: Required<Pick<VideoPlayerProps, 'onChromeChange' | 'keepChrome' | 'fullscreenTarget' | 'subtitleLift'>>;
-  /** The controls are up; this bar comes and goes with them, over the film. */
+  /** The controls are up; what lies over the film here comes and goes with them. */
   shown: boolean;
+  /** Whoever shows it is no longer in the room. */
+  sharerLeft: boolean;
+  /** Away from a film that is over. */
+  onBack: { label: string; run(): void };
 };
 
-/** Why the Stream button is off, in plain words (null = it isn't).
- *  `trying`: the room is still working on a direct connection, which is
- *  ALWAYS the case unless the sharer's browser can't stream at all. Even when
- *  the rescue planner calls the two networks hopeless, the normal connection
- *  keeps retrying in the background and often gets through (field report: the
- *  phone was told "no direct path" and then started streaming), so the words
- *  never sound final there. */
-function streamBlockedReason(name: string, streamable: boolean, canStream: boolean, link: LinkStatus | null): { text: string; trying: boolean } | null {
-  if (canStream) return null;
-  if (!streamable) return { text: `${name}'s browser can't stream. Play your own copy; it stays in sync.`, trying: false };
-  const tail = 'The stream starts by itself once connected. Meanwhile, you can play your own copy; it stays in sync.';
-  if (link?.state === 'failed') {
-    const odds = link.feasible === false ? ' Your two networks make this hard, so it may take a while or not work.' : '';
-    return { text: `Still trying to connect to ${name} for the stream; it keeps retrying in the background.${odds} ${tail}`, trying: true };
-  }
-  return { text: `Trying to connect to ${name} for the stream… (on mobile data and public wifi this can take up to a minute). ${tail}`, trying: true };
+/** A wait this long gets a "Try again". */
+const PATIENCE_S = 8;
+/** "They switched to…" stays this long over a picture. */
+const SWITCHED_MS = 20_000;
+/** No room in the player's bar for where the film comes from: it has a line of its own. */
+const NARROW = '(max-width: 767px)';
+
+const keyOf = (view: ShareView | undefined) => (view?.fingerprint ? `${view.fingerprint.size}:${view.fingerprint.sampleHash}` : null);
+
+function endingOf(view: ShareView | undefined, left: boolean): Ending {
+  if (!view) return 'gone';
+  return left ? 'left' : view.lost ? 'lost' : 'stopped';
 }
-
-/** A small spinning ring: "still working on it". */
-function Spinner() {
-  return <span aria-hidden className='inline-block size-3.5 shrink-0 animate-spin rounded-full border-2 border-current border-r-transparent align-[-2px]' />;
-}
-
-/** The blocked reason with a spinner while it is still trying. */
-function BlockedText({ blocked }: { blocked: { text: string; trying: boolean } }) {
-  return (
-    <span className='inline-flex items-start gap-2 text-left'>
-      {blocked.trying && <Spinner />}
-      <span>{blocked.text}</span>
-    </span>
-  );
-}
-
-/** How long stream mode waits for a stream before offering to retry. */
-const STREAM_PATIENCE_MS = 8_000;
-
-const BAR_BUTTON =
-  'cursor-pointer rounded px-3 py-1.5 text-[13px] hover:bg-white/10 disabled:cursor-default disabled:opacity-40 pointer-coarse:py-2.5 pointer-coarse:text-[15px]';
 
 function ShareTab(props: ShareTabProps) {
   const { shareId, shares } = props;
   const snapshot = useSyncExternalStore(shares.subscribe, shares.getSnapshot);
   const view = snapshot.shares.find((share) => share.shareId === shareId) ?? shares.view(shareId);
+  const over = !view || view.ended;
+  const narrow = useMediaQuery(NARROW);
+  /** null: nothing has come yet, and no copy of mine was chosen. */
   const [mode, setMode] = useState<'stream' | 'local' | null>(null);
-  const [localFile, setLocalFile] = useState<File | null>(null);
-  const [suggestion, setSuggestion] = useState<LocalCopy | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
-  // Reading a picked file to compare it (the review's UI-10): one at a time.
-  const [checking, setChecking] = useState(false);
+  /** My file, and the fingerprint it was found to have. */
+  const [mine, setMine] = useState<{ file: File; key: string } | null>(null);
+  const [found, setFound] = useState<LocalCopy | null>(null);
+  /** The offer to play my own copy was declined. */
+  const [declined, setDeclined] = useState(false);
+  const [note, setNote] = useState<ShareNote | null>(null);
+  const checking = note?.kind === 'checking';
   const [element, setElement] = useState<HTMLVideoElement | null>(null);
-  const [tick, setTick] = useState(0);
-  /** Since when stream mode has had no stream (null: it has one). */
-  const [missingSince, setMissingSince] = useState<number | null>(null);
+  const [, setTick] = useState(0);
   const clock = shares.clock(shareId);
   const hasControl = shares.hasControl(shareId);
   // Streaming needs a DIRECT connection to the sharer; over the relay bus only
-  // "My copy" works. `tick` re-reads it as the connection settles.
+  // my own copy works. The tick re-reads it as the connection settles.
   const canStream = shares.canStreamFrom(shareId);
-  void tick;
   useSyncExternalStore(subscribeLinkStatus, linkStatusVersion);
-  const blocked = view ? streamBlockedReason(view.sharerName, view.streamable, canStream, getLinkStatus(view.sharer)) : null;
 
-  // Default mode: stream when we actually can; otherwise ask for a copy.
+  // Their stream as soon as it is possible, unless I chose my own copy.
   useEffect(() => {
-    if (mode === null && view && !view.ended) setMode(canStream ? 'stream' : null);
-  }, [mode, view, canStream]);
+    if (mode === null && !over && canStream) setMode('stream');
+  }, [mode, over, canStream]);
 
-  // Stream mode has no file to read subtitles from: ask the sharer (again
-  // after a reconnect, and when the share moves to another video — the
-  // relay pushes those itself once asked).
+  // A stream has no file to read subtitles from: ask the sharer (again after
+  // a reconnect, and when the share moves to another film; the relay pushes
+  // those itself once asked).
   const requestSubtitles = useRef(props.onRequestSubtitles);
   requestSubtitles.current = props.onRequestSubtitles;
   useEffect(() => {
@@ -124,9 +116,11 @@ function ShareTab(props: ShareTabProps) {
   useEffect(() => {
     if (mode === 'stream') shares.watchStream(shareId);
     else shares.stopStream(shareId);
-    if (mode) shares.startClock(shareId);
   }, [mode, shareId, shares]);
-
+  // The clock runs without a stream too: the card tells where the film is.
+  useEffect(() => {
+    if (!over) shares.startClock(shareId);
+  }, [over, shareId, shares]);
   useEffect(
     () => () => {
       shares.stopStream(shareId);
@@ -135,274 +129,275 @@ function ShareTab(props: ShareTabProps) {
     [shareId, shares],
   );
 
-  // Look for my own copy once the fingerprint is known (and again if the
-  // sharer moves to another file).
-  const fingerprintKey = view?.fingerprint ? `${view.fingerprint.size}:${view.fingerprint.sampleHash}` : null;
+  // Look for my own copy once the fingerprint is known, again when they move
+  // to another film, and when there are other files to look in.
+  const fingerprintKey = keyOf(view);
   useEffect(() => {
-    setSuggestion(null);
+    setFound(null);
+    setDeclined(false);
+  }, [fingerprintKey]);
+  useEffect(() => {
     if (!view?.fingerprint) return;
     let cancelled = false;
     void findLocalCopy(view.fingerprint, { openedFiles: props.openedFiles, library: props.library }).then((copy) => {
-      if (!cancelled) setSuggestion(copy);
+      if (!cancelled) setFound(copy);
     });
     return () => {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the fingerprint
-  }, [fingerprintKey]);
+  }, [fingerprintKey, props.filesKey]);
 
-  // The sharer's file changed: my copy is the wrong one now.
+  // They moved on to another film: say so; my copy is the wrong one now.
+  const title = view?.title ?? null;
+  const shownTitle = useRef(title);
   useEffect(() => {
-    if (mode === 'local' && localFile && view?.fingerprint && localFile.size !== view.fingerprint.size) {
-      setLocalFile(null);
-      setMode(canStream ? 'stream' : null);
-      setMessage(`${view.sharerName} switched to “${view.title}”.`);
-    }
-  }, [view?.fingerprint, localFile, mode, view]);
-
-  useLocalSync({ element, state: view?.state ?? null, clock, enabled: mode === 'local' && !!localFile });
-
-  const hasStream = snapshot.streams.has(shareId);
+    if (title === null || over) return;
+    if (shownTitle.current !== null && shownTitle.current !== title) setNote({ kind: 'switched', to: title });
+    shownTitle.current = title;
+  }, [title, over]);
   useEffect(() => {
-    setMissingSince(mode === 'stream' && !hasStream ? Date.now() : null);
-  }, [mode, hasStream]);
-
-  // A ticking clock for the live time shown over a stream.
+    if (mode !== 'local' || !mine || fingerprintKey === null || mine.key === fingerprintKey) return;
+    setMine(null);
+    setMode(canStream ? 'stream' : null);
+  }, [fingerprintKey, mine, mode, canStream]);
   useEffect(() => {
-    if (mode !== 'stream') return;
+    if (note?.kind !== 'switched') return;
+    const timer = window.setTimeout(() => setNote(null), SWITCHED_MS);
+    return () => window.clearTimeout(timer);
+  }, [note]);
+
+  useLocalSync({ element, state: view?.state ?? null, clock, enabled: mode === 'local' && mine !== null });
+
+  const stream = snapshot.streams.get(shareId) ?? null;
+  const picture = !over && (mode === 'local' ? mine !== null : stream !== null);
+
+  // How long there has been no picture; another reason starts afresh.
+  const lost = view?.lost ?? false;
+  const [since, setSince] = useState(() => Date.now());
+  const [patient, setPatient] = useState(true);
+  useEffect(() => {
+    setSince(Date.now());
+    setPatient(true);
+  }, [picture, lost, title]);
+  const seconds = Math.max(0, Math.floor((Date.now() - since) / 1000));
+  const waitedLong = !picture && seconds >= PATIENCE_S;
+  useEffect(() => {
+    if (waitedLong) setPatient(false);
+  }, [waitedLong]);
+
+  // The running numbers. (My own copy is told the time by every state that arrives.)
+  const ticking = !over && (mode !== 'local' || lost);
+  useEffect(() => {
+    if (!ticking) return;
     const timer = window.setInterval(() => setTick((value) => value + 1), 500);
     return () => window.clearInterval(timer);
-  }, [mode]);
+  }, [ticking]);
 
-  const remote = useMemo(() => {
-    const state = view?.state;
-    if (!state) return null;
-    const remoteNow = clock.remoteNow(Date.now()) ?? state.at;
-    const time = state.playing ? state.t + ((remoteNow - state.at) / 1000) * state.rate : state.t;
-    return { time: Math.max(0, time), duration: view?.duration ?? null, playing: state.playing };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `tick` re-evaluates the live time
-  }, [view?.state, view?.duration, tick, clock]);
-
-  // The sharer's media time right now, from the synced clock (exact, not
-  // the half-second display tick) — stream subtitles follow it.
+  // Their media time right now, by the shared clock. With them gone nobody
+  // knows: the last that was heard, unless my own copy plays on from it.
   const stateRef = useRef(view?.state ?? null);
   stateRef.current = view?.state ?? null;
-  const mediaTime = useMemo(
-    () => () => {
-      const state = stateRef.current;
-      if (!state) return null;
-      const remoteNow = clock.remoteNow(Date.now()) ?? state.at;
-      return Math.max(0, state.playing ? state.t + ((remoteNow - state.at) / 1000) * state.rate : state.t);
-    },
-    [clock],
-  );
+  const stopped = over || (lost && mode !== 'local');
+  const stoppedRef = useRef(stopped);
+  stoppedRef.current = stopped;
+  const mediaTime = useCallback(() => {
+    const state = stateRef.current;
+    if (!state) return null;
+    if (stoppedRef.current || !state.playing) return Math.max(0, state.t);
+    const remoteNow = clock.remoteNow(Date.now()) ?? state.at;
+    return Math.max(0, state.t + ((remoteNow - state.at) / 1000) * state.rate);
+  }, [clock]);
+  const time = mediaTime();
+  const duration = view?.duration ?? null;
+  const playing = (view?.state?.playing ?? false) && !stopped;
+  const remote = useMemo(() => (time === null ? null : { time: duration === null ? time : Math.min(time, duration), duration, playing }), [time, duration, playing]);
 
-  // No player, nobody to say that its controls are up.
-  const picture = mode === 'stream' || (mode === 'local' && localFile !== null);
+  // No film, no player to say that its controls are up.
   const onChrome = useRef(props.stage.onChromeChange);
   onChrome.current = props.stage.onChromeChange;
-  const over = !view || view.ended || !picture;
   useEffect(() => {
     if (over) onChrome.current(true);
   }, [over]);
 
-  if (!view || view.ended) {
+  if (over) {
     return (
-      <EmptyState
-        icon={<Icon name='projector' size={24} />}
-        title={view ? `${view.sharerName} stopped sharing “${view.title}”` : 'This share has ended'}
-        rows={[{ label: 'Close this tab when you are done', hint: 'in the menu on the title' }]}
-      />
+      <div className='wt-share'>
+        <div className='wt-share-wait' data-wt='share-over'>
+          <PositionCard kicker='This showing has ended' film={title ?? shownTitle.current ?? 'A film'}>
+            <p className='wt-poscard-say' role='status'>
+              {endingWords(endingOf(view, props.sharerLeft), view?.sharerName ?? '')}
+            </p>
+            {remote && <Position label='It was at' {...remote} />}
+          </PositionCard>
+          <div className='wt-waiting'>
+            <div className='wt-waiting-acts'>
+              <Button variant='gold' data-wt='share-back' onClick={props.onBack.run}>
+                {props.onBack.label}
+              </Button>
+            </div>
+          </div>
+        </div>
+      </div>
     );
   }
 
+  const name = view.sharerName;
   const useCopy = async (file: File) => {
     if (checking) return;
-    if (!view.fingerprint) {
-      setMessage('Still checking the shared file — try again in a moment.');
+    if (!view.fingerprint || fingerprintKey === null) {
+      setNote({ kind: 'early' });
       return;
     }
-    setChecking(true);
-    setMessage(`Checking “${file.name}”…`);
+    setNote({ kind: 'checking', file: file.name });
     try {
       if (!(await matchesShare(file, view.fingerprint))) {
-        setMessage(`“${file.name}” is not the same file as “${view.title}” (different size or contents).`);
+        setNote({ kind: 'different', file: file.name });
         return;
       }
-      setLocalFile(file);
+      setMine({ file, key: fingerprintKey });
       setMode('local');
-      setMessage(null);
+      setNote(null);
     } catch (error) {
-      setMessage(`Couldn’t read “${file.name}”: ${error instanceof Error ? error.message : String(error)}`);
-    } finally {
-      setChecking(false);
+      setNote({ kind: 'unreadable', file: file.name, why: error instanceof Error ? error.message : String(error) });
     }
   };
+  /** The copy I have, or the way to pick one. (The picker needs the click.) */
+  const playMine = () => {
+    if (mine && mine.key === fingerprintKey) setMode('local');
+    else if (found) void useCopy(found.file);
+    else void pickOneVideo().then((file) => file && useCopy(file));
+  };
+  const pickMine = () => void pickOneVideo().then((file) => file && useCopy(file));
+  const again = () => {
+    setSince(Date.now());
+    if (canStream) shares.reconnectStream(shareId);
+    else retryLink();
+  };
 
-  const stream = snapshot.streams.get(shareId) ?? null;
-  const waitedLong = mode === 'stream' && !stream && missingSince !== null && Date.now() - missingSince > STREAM_PATIENCE_MS;
+  const wait = streamWait({ name, lost, streamable: view.streamable, canStream, link: getLinkStatus(view.sharer), seconds });
   // With the sharer out of reach the remote would move nothing.
-  const drives = hasControl && !view.lost;
-  const controls = drives ? 'remote' : 'locked';
-  const barSlots = { left: props.remote };
+  const drives = hasControl && !lost;
   const onCommand = drives ? (command: Parameters<ShareController['sendControl']>[1]) => shares.sendControl(shareId, command) : undefined;
 
-  const bar = (
-    <div className='flex flex-wrap items-center gap-1 border-b border-secondary-dark-gray bg-secondary-black px-2 py-1 text-[12px] pointer-coarse:text-[14px]'>
-      <span className='px-1 text-primary-light-gray'>
-        <Icon name='projector' size={14} /> <strong className='text-primary-white'>{view.sharerName}</strong> · {view.title}
-        {view.lost && <span className='ml-2 text-status-warning'>connection lost — waiting…</span>}
-      </span>
-      <span className='flex-1' />
-      <span className='flex items-center gap-1 rounded bg-primary-black p-0.5' role='radiogroup' aria-label='Source' data-wt='source'>
-        <button
-          type='button'
-          role='radio'
-          data-wt='source-stream'
-          aria-checked={mode === 'stream'}
-          disabled={!canStream}
-          title={blocked?.text ?? 'Watch the sharer’s live stream'}
-          className={`${BAR_BUTTON} ${mode === 'stream' ? 'bg-primary-dark-gray text-primary-white' : 'text-primary-light-gray'}`}
-          onClick={() => (mode === 'stream' ? shares.reconnectStream(shareId) : setMode('stream'))}
-        >
-          {blocked?.trying && <Spinner />} Stream
-        </button>
-        <button
-          type='button'
-          role='radio'
-          data-wt='source-copy'
-          aria-checked={mode === 'local'}
-          className={`${BAR_BUTTON} ${mode === 'local' ? 'bg-primary-dark-gray text-primary-white' : 'text-primary-light-gray'}`}
-          onClick={() => {
-            if (localFile) setMode('local');
-            else if (suggestion) void useCopy(suggestion.file);
-            else void pickOneVideo().then((file) => file && useCopy(file));
-          }}
-        >
-          My copy
-        </button>
-      </span>
-      {/* Without a player there is no bar to have it in. */}
-      {!picture && props.remote}
-      {mode === 'stream' && (
-        <button type='button' data-wt='reconnect' className={BAR_BUTTON} title='Ask for a fresh stream' onClick={() => shares.reconnectStream(shareId)}>
-          <Icon name='retry' size={14} /> Reconnect
-        </button>
-      )}
-    </div>
+  const from = mode === 'local' ? 'copy' : view.streamable ? 'stream' : null;
+  const sources = (
+    <SourceSwitch
+      from={from}
+      // From my own copy the way back is always open: it leads to the wait.
+      streamOff={!canStream && (mode !== 'local' || !view.streamable)}
+      streamNote={stream !== null && mode !== 'local' ? null : !view.streamable ? 'not from their browser' : mode === 'local' && canStream ? null : lost ? 'lost' : 'trying'}
+      onReconnect={mode === 'stream' && stream ? () => shares.reconnectStream(shareId) : null}
+      onStream={() => (mode === 'stream' ? shares.reconnectStream(shareId) : setMode(canStream ? 'stream' : null))}
+      onCopy={() => mode !== 'local' && playMine()}
+    />
   );
 
+  const words = note && noteWords(note, { name, title: view.title });
+  const noteSlip = note && words && (
+    <NightSlip
+      hook={`note-${note.kind}`}
+      strong={words.strong}
+      text={words.text}
+      alert={words.bad}
+      busy={note.kind === 'checking'}
+      onDismiss={note.kind === 'checking' ? undefined : () => setNote(null)}
+    >
+      {note.kind === 'switched' && picture && (
+        <Button variant='act-dark' data-wt='use-copy' className='wt-waiting-act' onClick={playMine}>
+          Have it? Use my copy
+        </Button>
+      )}
+      {(note.kind === 'different' || note.kind === 'unreadable') && picture && (
+        <Button variant='act-dark' data-wt='pick-another-copy' className='wt-waiting-act' onClick={pickMine}>
+          Pick another file…
+        </Button>
+      )}
+    </NightSlip>
+  );
+
+  const player = {
+    active: true,
+    volume: props.volume,
+    muted: props.muted,
+    onVolumeChange: props.onVolumeChange,
+    controls: drives ? 'remote' : 'locked',
+    barSlots: {
+      left: (
+        <>
+          {!narrow && sources}
+          {props.remote}
+        </>
+      ),
+    },
+    sharerName: name,
+    onCommand,
+    remote,
+    onElement: setElement,
+    ...props.stage,
+    // Nothing plays here: no reason for the bar to go.
+    keepChrome: props.stage.keepChrome || !picture,
+  } as const;
+
   return (
-    <div className='relative h-full min-h-0'>
-      <div className='wt-share-top' data-shown={props.shown} inert={!props.shown}>
-      {bar}
-      {suggestion && mode !== 'local' && (
-        <div data-wt='copy-found' className='flex flex-wrap items-center gap-2 bg-accent/15 px-3 py-2 text-[13px] pointer-coarse:text-[15px]'>
-          <span className='flex-1'>
-            You have this video{suggestion.kind === 'file' ? ' in your library' : ''} — play your own copy in original
-            quality, kept in sync with {view.sharerName}?
-          </span>
-          <button type='button' data-wt='use-copy' className={`${BAR_BUTTON} bg-accent text-primary-black`} onClick={() => void useCopy(suggestion.file)}>
-            Use my copy
-          </button>
-          <button type='button' className={BAR_BUTTON} onClick={() => setSuggestion(null)}>
-            Keep streaming
-          </button>
-        </div>
+    <div
+      className='wt-share'
+      data-picture={picture || undefined}
+      // Keys pressed on what lies over the film are not the player's.
+      onKeyDown={(event) => {
+        if ((event.target as Element).closest('.wt-share-wait, .wt-share-head') && playerKey(event)) event.stopPropagation();
+      }}
+    >
+      {mode === 'local' && mine ? (
+        <VideoPlayer key='copy' file={mine.file} {...player} />
+      ) : (
+        <VideoPlayer key='stream' stream={stream} remoteSubtitles={props.remoteSubtitles} mediaTime={mediaTime} {...player} />
       )}
-      {message && (
-        <div className='flex items-center gap-2 bg-status-warning/10 px-3 py-2 text-[13px]'>
-          <span className='flex-1'>{message}</span>
-          <button type='button' className={BAR_BUTTON} onClick={() => setMessage(null)}>
-            <Icon name='close' size={14} label='Dismiss' />
-          </button>
-        </div>
-      )}
-      </div>
-      <div className='absolute inset-0'>
-        {mode === 'stream' && (
-          <VideoPlayer
-            stream={stream}
-            remoteSubtitles={props.remoteSubtitles}
-            mediaTime={mediaTime}
-            active
-            volume={props.volume}
-            muted={props.muted}
-            onVolumeChange={props.onVolumeChange}
-            controls={controls}
-            barSlots={barSlots}
-            sharerName={view.sharerName}
-            onCommand={onCommand}
-            remote={remote}
-            onElement={setElement}
-            {...props.stage}
-          />
-        )}
-        {mode === 'local' && localFile && (
-          <VideoPlayer
-            file={localFile}
-            active
-            volume={props.volume}
-            muted={props.muted}
-            onVolumeChange={props.onVolumeChange}
-            controls={controls}
-            barSlots={barSlots}
-            sharerName={view.sharerName}
-            onCommand={onCommand}
-            remote={remote}
-            onElement={setElement}
-            {...props.stage}
-          />
-        )}
-        {mode === 'stream' && !stream && (
-          <div className='absolute inset-x-0 top-1/3 flex flex-col items-center gap-2 px-4 text-center text-[14px] text-primary-light-gray'>
-            <span role='status'>
-              {view.lost
-                ? `Lost the connection to ${view.sharerName} — waiting for them…`
-                : !canStream
-                  ? (blocked ? <BlockedText blocked={blocked} /> : `Trying to connect to ${view.sharerName} for the stream…`)
-                  : `Connecting to ${view.sharerName}’s stream…`}
-            </span>
-            {waitedLong && (
-              <span className='flex flex-wrap justify-center gap-2'>
-                <button type='button' className={`${BAR_BUTTON} bg-accent text-primary-black`} onClick={() => shares.reconnectStream(shareId)}>
-                  Try again
-                </button>
-                <button
-                  type='button'
-                  className={BAR_BUTTON}
-                  onClick={() => {
-                    if (suggestion) void useCopy(suggestion.file);
-                    else void pickOneVideo().then((file) => file && useCopy(file));
-                  }}
-                >
-                  Play my own copy instead
-                </button>
-              </span>
+      {!picture && (
+        <div className='wt-share-wait'>
+          <PositionCard kicker={`${name} is showing`} film={view.title}>
+            {remote ? (
+              <Position label={lost ? 'Last heard at' : 'Their position'} {...remote} state={lost ? undefined : playing ? 'Playing' : 'Paused'} />
+            ) : (
+              <p className='wt-poscard-say'>Waiting to hear where they are.</p>
             )}
-          </div>
-        )}
-        {mode === null && (
-          <EmptyState
-            icon={<Icon name='projector' size={24} />}
-            title={`${view.sharerName} is sharing “${view.title}”`}
-            rows={[
-              ...(blocked ? [{ label: <BlockedText blocked={blocked} /> }] : []),
-              {
-                label: 'Play your own copy of this video',
-                hint: suggestion ? 'found it on your device' : 'pick the file',
-                onClick: () => {
-                  if (suggestion) void useCopy(suggestion.file);
-                  else void pickOneVideo().then((file) => file && useCopy(file));
-                },
-              },
-              ...(view.state ? [{ label: 'Their position', hint: formatTime(view.state.t) }] : []),
-            ]}
-          />
-        )}
-      </div>
+          </PositionCard>
+          <WaitingBlock
+            wait={wait}
+            seconds={seconds}
+            found={found && { file: found.file, inLibrary: found.kind === 'file' }}
+            checking={checking}
+            onPlayMine={playMine}
+            onAgain={wait.trying && wait.kind !== 'lost' && !patient ? again : null}
+            news={note && note.kind !== 'switched' ? noteSlip : null}
+          >
+            {note?.kind === 'switched' && noteSlip}
+          </WaitingBlock>
+        </div>
+      )}
+      {picture && (
+        <div className='wt-share-head'>
+          {lost && <NightSlip hook='share-lost' strong={`Lost contact with ${name}.`} text='Your copy plays on; waiting for them to come back.' />}
+          {noteSlip ??
+            (found && !declined && mode !== 'local' && (
+              <NightSlip hook='copy-found' strong='You have this film yourself.' text={`Your copy plays in its full quality, in time with ${name}.`} hidden={!props.shown}>
+                <Button variant='act-dark' data-wt='use-copy' className='wt-waiting-act' onClick={playMine}>
+                  Use my copy
+                </Button>
+                <Button variant='act-dark' data-wt='keep-streaming' className='wt-waiting-act' onClick={() => setDeclined(true)}>
+                  Keep streaming
+                </Button>
+              </NightSlip>
+            ))}
+        </div>
+      )}
+      {narrow && (
+        <div className='wt-share-top' data-shown={props.shown || !picture} inert={!props.shown && picture}>
+          {sources}
+        </div>
+      )}
     </div>
   );
 }
 
-export { ShareTab, streamBlockedReason };
+export { ShareTab };

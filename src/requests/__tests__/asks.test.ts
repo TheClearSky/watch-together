@@ -52,6 +52,10 @@ describe('where my own lines are printed', () => {
     const slip = { place: 'slip', folded: true, named: true } as const;
     expect(ids(pickLines(all, new Set(), slip, 2))).toEqual(['asked news', 0]);
     expect(ids(pickLines(all, new Set(['news']), slip, 2))).toEqual(['asked', 0]);
+    // an open band, with the chat lying there or under the film
+    const over = { ...slip, folded: false, yields: true };
+    expect(ids(pickLines(all, new Set(), over, 5))).toEqual(['asked news saving', 0]);
+    expect(ids(pickLines(all, new Set(['news']), over, 5))).toEqual(['asked saving', 0]);
   });
   it('in the open band: all of them, as many as fit, news first', () => {
     const band = { place: 'band', folded: false, named: true } as const;

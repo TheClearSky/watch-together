@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useParams } from "react-router";
 import {
   canLinkFolders,
@@ -50,8 +50,16 @@ import { useLines } from "./requests/useLines";
 import { useRequests } from "./requests/useRequests";
 import { useRemote } from "./remote/useRemote";
 import { RoomPanel } from "./room/RoomPanel";
-import { ChatSection, SharesSection } from "./room/RoomSections";
+import { SharesSection } from "./room/RoomSections";
+import { leaveQuestion, stopQuestion } from "./share/consequences";
+import type { Question } from "./share/consequences";
 import { ShareTab } from "./share/ShareTab";
+import { putOn } from "./share/showFilm";
+import { checkFilm } from "./start/filmCheck";
+import { CatchUpSlip, catchUpKicker, catchUpSpoken } from "./join/CatchUpSlip";
+import { FindingFilm, Settling } from "./join/Returning";
+import { useArrival } from "./join/useArrival";
+import { useReturn } from "./join/useReturn";
 import { Invitation } from "./invite/Invitation";
 import { InviteDock, useInvitationOut } from "./invite/InviteDock";
 import type { BandView } from "./stage/Band";
@@ -64,7 +72,7 @@ import { Stage } from "./stage/Stage";
 import { POPOVER, useStage } from "./stage/useStage";
 import { Button, Icon, popovers } from "./ui";
 import { useCopies } from "./transfer/useCopies";
-import { canShare, newRoomCode, normalizeRoomCode } from "@theclearsky/easy-peer-room";
+import { canShare, newRoomCode, normalizeRoomCode, successorOf } from "@theclearsky/easy-peer-room";
 import { useWakeLock } from "./room/useWakeLock";
 import { isTouchDevice } from "./player/fullscreen";
 import type { TutorialContext } from "./tutorials/context";
@@ -130,19 +138,40 @@ function App() {
   );
   const inRoom = roomStatus === "in-room";
 
-  // An invite link (#/room/<code>) opens the Join dialog with the code filled
-  // in — unless you are already in that room (a reload resumes it).
+  // After a reload: the room, the knock and the film of before, on their way back.
+  const [booted, setBooted] = useState(false);
+  const filmOn =
+    active === null || active.kind === "welcome" || !activeTabId
+      ? { shareId: null, title: null }
+      : active.kind === "share"
+        ? { shareId: active.key, title: shares?.view(active.key)?.title ?? "The film" }
+        : { shareId: null, title: snapshot.activeFileName ?? workspace.label(activeTabId) };
+  const back = useReturn({
+    status: roomStatus,
+    booted,
+    film: filmOn,
+    shares: shareSnapshot.shares,
+    onOpen: (shareId) => void workspace.openTab(tabId("share", shareId)),
+  });
+  const returning = back.room?.inside === true;
+  const { finding } = back;
+
+  // An invite link (#/room/<code>) is put before whatever is open, unless it
+  // is the room this tab is in, or was in before a reload. The invitation
+  // holds until I am let in: taking the knock back leads to it.
+  const comingBack = back.room !== null && back.room.code === (linkCode ? normalizeRoomCode(linkCode) : null);
   useEffect(() => {
     const code = linkCode ? normalizeRoomCode(linkCode) : null;
-    if (!code || !roomSnapshot) return;
-    if (roomSnapshot.code === code && roomSnapshot.status.kind !== "idle") {
-      setInviteCode(null);
-      return;
-    }
+    if (!code || !roomSnapshot || comingBack) return;
+    if (roomSnapshot.code === code && roomSnapshot.status.kind !== "idle") return;
     setInviteCode(code);
     void workspace.openTab("welcome:");
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per link, when the session is ready
-  }, [linkCode, roomSnapshot === null]);
+  }, [linkCode, roomSnapshot === null, comingBack]);
+  const roomIn = inRoom ? (roomSnapshot?.code ?? null) : null;
+  useEffect(() => {
+    if (roomIn) setInviteCode((invited) => (invited === roomIn ? null : invited));
+  }, [roomIn]);
 
   // One click each: the start page hands over the (prefilled, editable)
   // name, face and room code.
@@ -163,7 +192,6 @@ function App() {
     if (!room) throw new Error("still getting ready, try again in a moment");
     rememberName(profile.name);
     rememberAvatar(profile.avatar);
-    setInviteCode(null);
     await room.rename(profile.name, profile.avatar);
     await room.join(code);
   };
@@ -184,6 +212,7 @@ function App() {
           .map((p) => p!.key),
       );
       openedFiles.forgetLeftovers(keep);
+      setBooted(true);
     });
     return () => {
       cancelled = true;
@@ -264,7 +293,7 @@ function App() {
     writePreference("volume", next);
   };
 
-  const { activeSource, playerSources, openedEntry, elements, shareOf, startSharing } = usePlayerSources({
+  const { activeSource, playerSources, openedEntry, elements, shareOf, startSharing, moveShare } = usePlayerSources({
     activeTabId,
     tree,
     video,
@@ -285,11 +314,13 @@ function App() {
         ? "welcome"
         : "empty";
   const filmOpen = active !== null && active.kind !== "welcome";
-  const mode = shellMode({ room: roomStatus, invited: inviteCode !== null, filmOpen });
+  const doorStatus = roomStatus === "idle" && back.room ? (returning ? "in-room" : "waiting") : roomStatus;
+  const mode = shellMode({ room: doorStatus, invited: inviteCode !== null, filmOpen });
   const hasBand = mode === "stage" || mode === "solo";
   const stage = useStage({
     filmKey: page === "video" || page === "share" ? activeTabId : null,
     band: hasBand,
+    company: inRoom && Object.keys(roomSnapshot?.room?.members ?? {}).length > 1,
   });
   // Leaving a room (status back to idle) closes its sheet.
   const { sheet, closeSheet } = stage;
@@ -348,6 +379,25 @@ function App() {
     const source = activeSource;
     filmFirst.show({ tabId: source.tabId, name: source.title, read: async () => source.file }, "film");
   };
+  // ── just let in ───────────────────────────────────────────────────────
+  const { slip, opens } = useArrival({
+    status: roomStatus,
+    code: roomSnapshot?.code ?? null,
+    owner: roomSnapshot?.room?.owner === roomSnapshot?.me.memberId,
+    atRest: booted && page === "welcome" && filmComing.step === "idle",
+    shares: shareSnapshot.shares,
+    watching: page === "share",
+    onOpen: (shareId) => void workspace.openTab(tabId("share", shareId)),
+    onSlip: stage.wake,
+  });
+  useNotices({
+    room,
+    roomSnapshot,
+    features,
+    workspace,
+    // (or about to be)
+    watchingShare: active?.kind === "share" ? active.key : (back.opens ?? opens),
+  });
   // The invitation comes up with the room, over a film that may be playing.
   const { wake } = stage;
   const becameRoom = filmComing.step === "shown" && filmComing.origin === "film";
@@ -369,13 +419,6 @@ function App() {
     return () => toaster.dismiss(id);
   }, [trouble, troubleWords, dropFilmFirst, retryFilmFirst]);
   const { rooms: recentRooms, forget: forgetRoom } = useRecentRooms(roomSnapshot);
-  useNotices({
-    room,
-    roomSnapshot,
-    features,
-    workspace,
-    watchingShare: active?.kind === "share" ? active.key : null,
-  });
   // ── the remote and copies: asked of me, and asked by me ───────────────
   const remote = useRemote({
     room,
@@ -385,6 +428,8 @@ function App() {
     watching: page === "share" && active ? active.key : null,
     activeTabId,
   });
+  /** What a film picked from the title of one I show does to it. */
+  const [replaceShown, setReplaceShown] = useState(true);
   const copies = useCopies({ room, features, library, workspace: app.workspace });
   const others = useMemo(() => [...remote.asks, ...copies.asks], [remote.asks, copies.asks]);
   const answerAsk = ({ kind, about, from }: Ask, yes: boolean) => {
@@ -400,14 +445,102 @@ function App() {
     onSettled: (message) => toaster.show({ message }),
   });
 
+  // ── showing films of mine to the room ─────────────────────────────────
+  /** Asked before something that others in the room would notice. */
+  const asked = async (question: Question | null): Promise<boolean> =>
+    question === null ||
+    (await dialog.ask({
+      title: question.title,
+      body: question.lines.map((line) => (
+        <Fragment key={line}>
+          <span className="wt-consequence">{line}</span>{" "}
+        </Fragment>
+      )),
+      choices: [{ id: "yes", label: question.yes, tone: "danger" }],
+      cancelLabel: question.no,
+    })) === "yes";
+  const othersHere = Math.max(0, (roomSnapshot?.online.size ?? 1) - 1);
+  const shownFilms = shareSnapshot.mine.map(({ title, streamViewers }) => ({ title, onStream: streamViewers }));
+  const stopShowing = async (shareId: string) => {
+    const share = shareSnapshot.mine.find((one) => one.shareId === shareId);
+    if (share && (await asked(stopQuestion({ title: share.title, onStream: share.streamViewers }, { others: othersHere }))))
+      shares?.stopShare(shareId);
+  };
+  const confirmLeave = () => {
+    const state = roomSnapshot?.room;
+    const next = state && state.owner === roomSnapshot.me.memberId ? successorOf(state) : null;
+    return asked(
+      leaveQuestion({
+        others: othersHere,
+        code: roomSnapshot?.code ?? "the room",
+        films: shownFilms,
+        heir: next ? { name: room?.nameOf(next) ?? "Someone", here: roomSnapshot?.online.has(next) ?? false } : null,
+      }),
+    );
+  };
+  const mayShow = !roomSnapshot?.room || canShare(roomSnapshot.room, roomSnapshot.me.memberId);
+  const whyNot = mayShow ? null : `${room?.nameOf(roomSnapshot!.room!.owner) ?? "The owner"} hasn’t let you show films here.`;
+  // The owner took that back while a film of mine was on.
+  const wasShown = useRef<readonly string[]>([]);
+  useEffect(() => {
+    const before = wasShown.current;
+    wasShown.current = shareSnapshot.mine.map((share) => share.title);
+    if (whyNot !== null && before.length > 0 && shareSnapshot.mine.length === 0)
+      toaster.show({ message: `${whyNot} ${before.map((title) => filmLabel(title).title).join(" and ")} stopped for everyone.` });
+  }, [shareSnapshot.mine, whyNot]);
+
+  /** Another film of mine for the room: in the place of `instead`, or as well. */
+  const showFilm = async (film: AppFilm, instead: { shareId: string; tabId: string; title: string } | null) => {
+    const title = filmLabel(film.name).title;
+    const result = await putOn(film, instead, {
+      shareIn: (id) => shares?.isSharing(id) ?? null,
+      check: async () => {
+        const checked = await checkFilm(await film.read());
+        if ("kind" in checked) return checked;
+        checked.dispose();
+        return null;
+      },
+      open: async () => {
+        await openFilm(film);
+        return workspace.getSnapshot().tabs.active === film.tabId;
+      },
+      retarget: moveShare,
+      show: () => filmFirst.show(film, "room"),
+    });
+    if (result.kind === "replaced") toaster.show({ message: `The room sees ${title} now. It starts when you press play.` });
+    else if (result.kind === "already") toaster.show({ message: `The room sees ${title} already.` });
+    else if (result.kind === "failed") {
+      const why = filmWords({ step: "failed", film, origin: "room", why: result.why });
+      const still = shares?.isSharing(instead!.tabId) ? ` The room still sees ${filmLabel(instead!.title).title}.` : "";
+      toaster.show({ message: `${result.why.kind === "not-shown" ? `${title} did not come on.` : why!.text}${still}` });
+    }
+  };
+  /** The film on screen, for the room. With another of mine on: what becomes of that one? */
+  const showThis = async (source: PlayerSource) => {
+    const on = shareSnapshot.mine[0];
+    if (!on || whyNot !== null) return void startSharing(source);
+    const other = filmLabel(on.title).title;
+    const choice = await dialog.ask({
+      title: `Show ${filmLabel(source.title).title} to the room?`,
+      body: `The room sees ${other} now.`,
+      choices: [
+        { id: "replace", label: "Replace for everyone", description: `Whoever is watching ${other} goes on with this film. ${other} keeps its place.`, tone: "primary" },
+        { id: "both", label: "Show it as well", description: "Both films are on, and everyone picks which to watch." },
+      ],
+    });
+    if (choice === "both") startSharing(source);
+    else if (choice === "replace") moveShare(on.shareId, source.tabId);
+  };
+
   const shareControls = (source: PlayerSource) => {
+    if (!inRoom) return null;
     const share = shareOf(source.tabId);
     return (
       <ShowControls
         viewers={share ? share.streamViewers : null}
-        inRoom={inRoom}
-        onShow={() => startSharing(source)}
-        onStop={() => share && shares?.stopShare(share.shareId)}
+        why={whyNot}
+        onShow={() => void showThis(source)}
+        onStop={() => share && void stopShowing(share.shareId)}
       />
     );
   };
@@ -455,7 +588,8 @@ function App() {
       ref={door}
       session={room}
       snapshot={roomSnapshot}
-      inviteCode={roomStatus === "idle" ? inviteCode : null}
+      inviteCode={inRoom ? null : inviteCode}
+      knockedAt={back.room && !returning ? back.room.code : null}
       onDismissInvite={() => setInviteCode(null)}
       onPickFilm={() => pickFilm("start")}
       film={filmFirst.covered && filmComing.step === "shown" ? { ...filmComing, step: "sharing", slow: false } : filmComing}
@@ -466,17 +600,13 @@ function App() {
       }}
       onStartRoom={(profile, code) => createRoom(profile, code)}
       onJoin={(profile, code) => joinRoom(profile, code)}
-      onOpenRoom={() => stage.openSheet("room")}
       onOpenConnection={() => setConnectionOpen(true)}
       onLinkFolder={() => void linkFolder()}
       canLinkFolders={canLinkFolders()}
       recentRooms={recentRooms}
       onForgetRoom={forgetRoom}
       recent={recentFilms}
-      onOpenRecent={(id, alone) => {
-        if (alone) void workspace.openFile(id);
-        else filmFirst.show(libraryFilm(id), "start");
-      }}
+      onOpenRecent={(id) => filmFirst.show(libraryFilm(id), "start")}
     />
   );
 
@@ -557,8 +687,16 @@ function App() {
     />
   );
 
+  /** Whoever showed it is in the room no more. */
+  const sharerLeft = (shareId: string) => {
+    const view = shares?.view(shareId);
+    return Boolean(view && roomSnapshot?.room && !(view.sharer in roomSnapshot.room.members));
+  };
+
   let content;
   if (filmFirst.covered) content = welcome;
+  else if (finding) content = <FindingFilm title={finding} />;
+  else if (back.settling && !activeSource) content = <Settling code={back.room?.code ?? null} />;
   else if (page === "welcome") content = inRoom ? emptyStage : welcome;
   else if (activeSource)
     content = null; // rendered by the player list below
@@ -575,9 +713,15 @@ function App() {
         onVolumeChange={changeVolume}
         remoteSubtitles={subtitleRelay?.subtitlesFor(active.key) ?? null}
         onRequestSubtitles={() => subtitleRelay?.request(active.key)}
+        filesKey={`${openedFiles.getVersion()}:${Object.keys(tree.nodes).length}`}
         remote={remote.button}
         stage={onStage(activeTabId!)}
-        shown={!stage.folded}
+        shown={!stage.folded || stage.chatUnder}
+        sharerLeft={sharerLeft(active.key)}
+        onBack={{
+          label: inRoom ? "Back to the room" : "Back to the start",
+          run: () => void workspace.closeTabs([activeTabId!]).then(goToTicket),
+        }}
       />
     );
   } else if (active?.kind === "opened") {
@@ -640,10 +784,34 @@ function App() {
         snapshot.activeFileName ??
         openedEntry?.name ??
         workspace.label(activeTabId));
+  const roomName = returning ? back.room!.code : inRoom ? code : null;
+  const holderId = mine ? mine.controller : theirs && !theirs.ended ? theirs.controller : null;
+  const cameTo =
+    slip !== null && code !== null
+      ? {
+          code,
+          sharer: theirs && !theirs.ended ? theirs.sharerName : null,
+          holder: holderId && holderId !== me?.memberId ? (room?.nameOf(holderId) ?? null) : null,
+          here: people.length,
+        }
+      : null;
+  const filmClock: BandView["clock"] = !activeTabId || page === "welcome" || page === "empty"
+    ? null
+    : () => {
+        if (active?.kind !== "share") {
+          const element = elements.current.get(activeTabId);
+          return element ? { time: element.currentTime, duration: element.duration } : null;
+        }
+        const view = shares?.view(active.key);
+        if (!shares || !view?.state || view.duration === null) return null;
+        const { t, at, rate, playing } = view.state;
+        const now = shares.clock(active.key).remoteNow(Date.now()) ?? at;
+        return { time: playing ? t + ((now - at) / 1000) * rate : t, duration: view.duration };
+      };
   const band: BandView | null = hasBand
     ? {
         words: bandWords({
-          room: inRoom ? code : null,
+          room: roomName,
           door:
             !code || inRoom || roomStatus === "idle" || roomStatus === "connecting"
               ? null
@@ -669,19 +837,10 @@ function App() {
         copying: copies.print,
         unread: chatSnapshot.unread,
         viewers: mine ? mine.streamViewers : null,
-        clock: !activeTabId || page === "welcome" || page === "empty"
-          ? null
-          : () => {
-              if (active?.kind !== "share") {
-                const element = elements.current.get(activeTabId);
-                return element ? { time: element.currentTime, duration: element.duration } : null;
-              }
-              const view = shares?.view(active.key);
-              if (!shares || !view?.state || view.duration === null) return null;
-              const { t, at, rate, playing } = view.state;
-              const now = shares.clock(active.key).remoteNow(Date.now()) ?? at;
-              return { time: playing ? t + ((now - at) / 1000) * rate : t, duration: view.duration };
-            },
+        onShowToRoom: inRoom && activeSource && !mine && mayShow ? () => void showThis(activeSource) : undefined,
+        clock: filmClock,
+        arrival: cameTo && slip === "out" ? <CatchUpSlip facts={cameTo} clock={filmClock} /> : undefined,
+        returning,
         aside: saveCopy && (
           <Button
             variant="act"
@@ -702,7 +861,7 @@ function App() {
             Save a copy
           </Button>
         ),
-        alone: inRoom
+        alone: inRoom || returning
           ? undefined
           : filmComing.step === "opening" && filmComing.origin === "film"
             ? { label: "Opening the room…", busy: true, run: makeItARoom }
@@ -711,6 +870,8 @@ function App() {
               : { label: activeSource ? "Make it a room" : "Start a room", run: makeItARoom },
       }
     : null;
+  if (band && finding) band.words = { title: filmLabel(finding).title, kicker: [roomName ?? "", "Finding the film again"] };
+  if (band && cameTo && slip === "folded") band.words.kicker = catchUpKicker(cameTo);
 
   // ── the films that are open ───────────────────────────────────────────
   const tabLabel = (id: string) => {
@@ -719,13 +880,25 @@ function App() {
     const view = shares?.view(parsed.key);
     return view ? `${view.title} — ${view.sharerName}` : "Shared video";
   };
-  const closeTabs = (ids: readonly string[]) => {
-    // Closing a tab I share stops the share.
-    for (const id of ids) {
-      const share = shareOf(id);
-      if (share) shares?.stopShare(share.shareId);
-    }
-    void workspace.closeTabs([...ids]);
+  /** Closing a tab I share stops the share: asked first, and then it all stays if I say no. */
+  const closing = async (ids: readonly string[], close: () => Promise<unknown>) => {
+    const shown = ids.flatMap((id) => shareOf(id) ?? []);
+    for (const { title, streamViewers } of shown)
+      if (!(await asked(stopQuestion({ title, onStream: streamViewers }, { others: othersHere }, true)))) return;
+    for (const { shareId } of shown) shares?.stopShare(shareId);
+    void close();
+  };
+  const closeTabs = (ids: readonly string[]) => closing(ids, () => workspace.closeTabs([...ids]));
+  const tabOrder = snapshot.tabs.order;
+  /** A film picked from the title of one the room sees is for the room, too. */
+  const pickAnother = () => {
+    if (!mine) return openVideoFile();
+    const instead = replaceShown ? mine : null;
+    void openedFiles.pick().then((ids) => {
+      const film = tonightsFilm(ids);
+      setReplaceShown(true);
+      if (film) void showFilm(film, instead);
+    });
   };
   const films: FilmActions = {
     films: snapshot.tabs.order
@@ -737,8 +910,10 @@ function App() {
         active: id === activeTabId,
       })),
     onShow: (id) => void workspace.activateTab(id),
-    onClose: (id) => closeTabs([id]),
-    onPick: openVideoFile,
+    onClose: (id) => void closeTabs([id]),
+    onPick: pickAnother,
+    showing: mine ? { replace: replaceShown, onReplace: setReplaceShown, onStop: () => void stopShowing(mine.shareId) } : undefined,
+    showToRoom: inRoom && activeSource && !mine && mayShow ? () => void showThis(activeSource) : undefined,
     next: activeSource?.onNext && activeSource.nextName ? { name: activeSource.nextName, run: activeSource.onNext } : undefined,
     saveCopy,
     onLibrary: () => stage.openSheet("library"),
@@ -777,12 +952,12 @@ function App() {
             void workspace.activateTab(id);
             closeSheetSoon();
           }}
-          onClose={closeTabs}
+          onClose={(ids) => void closeTabs(ids)}
           onReorder={(id, toIndex) => workspace.reorderTab(id, toIndex)}
           onPromote={(id) => workspace.promoteTab(id)}
-          onCloseOthers={(id) => void workspace.closeOtherTabs(id)}
-          onCloseRight={(id) => void workspace.closeTabsToTheRight(id)}
-          onCloseAll={() => void workspace.closeAllTabs()}
+          onCloseOthers={(id) => void closing(tabOrder.filter((other) => other !== id), () => workspace.closeOtherTabs(id))}
+          onCloseRight={(id) => void closing(tabOrder.slice(tabOrder.indexOf(id) + 1), () => workspace.closeTabsToTheRight(id))}
+          onCloseAll={() => void closing(tabOrder, () => workspace.closeAllTabs())}
           onReopen={() => void workspace.reopenClosedTab()}
           panelId="content"
         />
@@ -805,10 +980,7 @@ function App() {
     (await dialog.ask({
       title,
       body,
-      choices: [
-        { id: "confirm", label: yes, tone: "danger" },
-        { id: "cancel", label: "Cancel", tone: "neutral" },
-      ],
+      choices: [{ id: "confirm", label: yes, tone: "danger" }],
     })) === "confirm";
   const roomBody = room && roomSnapshot && (
     <RoomPanel
@@ -827,18 +999,12 @@ function App() {
               void workspace.activateTab(tabIdValue);
               closeSheet();
             }}
-          />
-        )
-      }
-      chat={
-        chat && (
-          <ChatSection
-            chat={chat}
-            seedOf={(id) => avatarSeed(room.avatarOf(id), id)}
+            onStop={(shareId) => void stopShowing(shareId)}
           />
         )
       }
       onOpenConnection={() => setConnectionOpen(true)}
+      confirmLeave={confirmLeave}
       confirmOwner={(name) =>
         sure(
           `Make ${name} the owner?`,
@@ -899,14 +1065,7 @@ function App() {
         onDockAway={invitation.putAway}
         covered={filmFirst.covered}
         dropWords={filmFirstHere ? "Drop a film to show it tonight" : "Drop a film to open it"}
-        chat={
-          chat && inRoom ? (
-            <ChatSection
-              chat={chat}
-              seedOf={(id) => avatarSeed(room?.avatarOf(id), id)}
-            />
-          ) : null
-        }
+        chat={inRoom ? chat : null}
         sheets={{
           room: { label: "Room", heading: `${code ?? ""} · The room’s card`, body: roomBody },
           library: { label: "Library", heading: "Library · Open films", body: libraryBody },
@@ -939,6 +1098,9 @@ function App() {
         <div className="wt-stage-page" data-cover={filmFirst.covered || undefined} inert={filmFirst.covered}>
           {content}
         </div>
+        <p className="wt-sr" role="status">
+          {slip === "out" && cameTo && catchUpSpoken(cameTo)}
+        </p>
         {playerSources.map((source) => (
           <div
             key={source.tabId}

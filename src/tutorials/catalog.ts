@@ -32,7 +32,7 @@ const TUTORIAL_META: Readonly<Record<TutorialId, TutorialMeta>> = {
   'welcome-tour': { id: 'welcome-tour', title: 'What is watch-together?', minutes: 1, revision: 1 },
   'open-video': { id: 'open-video', title: 'Open or link a video', minutes: 1, revision: 1 },
   'create-room': { id: 'create-room', title: 'Create a room and invite', minutes: 2, revision: 3 },
-  'join-room': { id: 'join-room', title: 'Join a room', minutes: 1, revision: 2 },
+  'join-room': { id: 'join-room', title: 'Join a room', minutes: 1, revision: 3 },
   'player-basics': { id: 'player-basics', title: 'Player basics', minutes: 2, revision: 1 },
   'share-tab': { id: 'share-tab', title: 'Share a tab with the room', minutes: 1, revision: 1 },
   'owner-controls': { id: 'owner-controls', title: 'Approve people & who may share', minutes: 2, revision: 1 },
