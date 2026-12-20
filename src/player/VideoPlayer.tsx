@@ -7,7 +7,8 @@ import { audioRouteFor, resumeAudio } from './audioRouting';
 import { chromeVisible, HIDE_AFTER_MS, tapOnFilm } from './chrome';
 import { enterFullscreen, exitFullscreen, isFullscreen, isLandscape, isTouchDevice } from './fullscreen';
 import { AssLayer } from '../subtitles/AssLayer';
-import { serializeTrack } from '../subtitles/serialize';
+import { cueChanges } from '../subtitles/cueChanges';
+import type { FeedTrack, SubtitleSource } from '../subtitles/feed';
 import type { SerializedSubtitleTrack } from '../subtitles/serialize';
 import { useEmbeddedSubtitles } from '../subtitles/useEmbeddedSubtitles';
 import { popoverAnchorProps, usePopover } from '../ui';
@@ -100,8 +101,9 @@ type VideoPlayerProps = {
   mediaTime?: () => number | null;
   /** Subtitles received from the sharer (a stream viewer has no file to read). */
   remoteSubtitles?: SubtitlePayload | null;
-  /** The file's embedded subtitles, once fully read (the sharer sends them on). */
-  onSubtitles?(payload: SubtitlePayload): void;
+  /** The file's embedded subtitles as far as they are read, again whenever
+   *  there are more (the sharer sends them on). */
+  onSubtitles?(source: SubtitleSource): void;
 };
 
 /** Firefox draws subtitles in a box that CSS cannot move; there the cues
@@ -205,13 +207,26 @@ function VideoPlayer(props: VideoPlayerProps) {
   // tracks (styled, with fonts) are drawn by JASSUB instead of native cues.
   const embeddedText: SubtitleTrackInput[] = embedded.tracks
     .filter((track) => track.kind === 'text')
-    .map((track) => {
-      const content = embedded.getTrack(track.number);
-      return { id: track.id, label: track.label, language: track.language, cues: content?.kind === 'text' ? content.cues : [] };
-    });
+    .map((track) => ({
+      id: track.id,
+      label: track.label,
+      language: track.language,
+      // Made when it is shown: ten tracks, each growing while the file is read.
+      get cues() {
+        const content = embedded.getTrack(track.number);
+        return content?.kind === 'text' ? content.cues : [];
+      },
+    }));
   const remoteText: SubtitleTrackInput[] = (props.remoteSubtitles?.tracks ?? [])
     .filter((track) => track.kind === 'text')
-    .map((track) => ({ id: `remote:${track.id}`, label: track.label, language: track.language, cues: track.cues ?? [] }));
+    .map((track) => ({
+      id: `remote:${track.id}`,
+      label: track.label,
+      language: track.language,
+      get cues() {
+        return track.cues ?? [];
+      },
+    }));
   const assTracks: { id: string; label: string; script: () => string | null }[] = [
     ...embedded.tracks
       .filter((track) => track.kind === 'ass')
@@ -278,19 +293,21 @@ function VideoPlayer(props: VideoPlayerProps) {
     onElementRef.current?.(element);
   }, []);
 
-  // Hand complete embedded tracks (and fonts) to whoever shares this video.
+  // Hand on the embedded subtitles while they are read: whoever watches this
+  // film with me need not wait for the end of the file.
   const onSubtitlesRef = useRef(props.onSubtitles);
   onSubtitlesRef.current = props.onSubtitles;
   useEffect(() => {
-    if (embedded.status !== 'done' || embedded.tracks.length === 0) return;
-    const tracks: SerializedSubtitleTrack[] = [];
-    for (const track of embedded.tracks) {
-      const content = embedded.getTrack(track.number);
-      if (content) tracks.push(serializeTrack({ id: track.id, label: track.label, language: track.language, content }));
-    }
-    onSubtitlesRef.current?.({ tracks, fonts: embedded.fonts.map((font) => ({ name: font.name, data: font.data })) });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once the scan is complete
-  }, [embedded.status]);
+    if (!embedded.file || embedded.status === 'idle') return;
+    onSubtitlesRef.current?.({
+      file: embedded.file,
+      tracks: embedded.tracks.map(({ number, id, label, language, codec, header }) => ({ number, id, label, language, codec: codec as FeedTrack['codec'], header })),
+      events: embedded.events,
+      fonts: embedded.fonts,
+      done: embedded.status !== 'scanning',
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `revision` stands for everything that was read
+  }, [embedded.file, embedded.status, embedded.revision]);
 
   // Remember the position on unmount and on tab hide. Read the element at
   // SAVE time: at mount it does not exist yet. A layout effect, because on
@@ -528,26 +545,38 @@ function VideoPlayer(props: VideoPlayerProps) {
 
   // ── subtitles → native text tracks ────────────────────────────────────
   const [cueTrack, setCueTrack] = useState<TextTrack | null>(null);
+  const riseRef = useRef(rise);
+  riseRef.current = rise;
+  const chosenText = allTracks.find((track) => track.id === captions) ?? null;
+  const textId = chosenText?.id ?? null;
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
     for (const track of Array.from(video.textTracks)) track.mode = 'disabled';
-    const chosen = allTracks.find((track) => track.id === captions);
-    if (!chosen) return;
-    const track = video.addTextTrack('subtitles', chosen.label, chosen.language ?? '');
-    for (const cue of chosen.cues) {
-      const start = cue.start - cueShift;
-      const end = cue.end - cueShift;
-      if (end > 0) track.addCue(new VTTCue(Math.max(0, start), end, cue.text));
-    }
+    if (!chosenText) return;
+    const track = video.addTextTrack('subtitles', chosenText.label, chosenText.language ?? '');
     track.mode = 'showing';
     setCueTrack(track);
     return () => {
       track.mode = 'disabled';
       setCueTrack(null);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a track that grows is still the same track
+  }, [textId, videoElement]);
+  // Its lines: only what changed is touched, so a line on show stays put
+  // while more of the file is read.
+  useEffect(() => {
+    if (!cueTrack || !chosenText) return;
+    const here = Array.from(cueTrack.cues ?? []) as VTTCue[];
+    const { gone, fresh } = cueChanges(here, chosenText.cues, cueShift);
+    for (const index of gone) cueTrack.removeCue(here[index]);
+    for (const { start, end, text } of fresh) {
+      const cue = new VTTCue(start, end, text);
+      if (CUES_MOVE_BY_LINE) cue.line = cueLine(riseRef.current, videoRef.current?.clientHeight ?? 0, text);
+      cueTrack.addCue(cue);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- tracks change by identity of the lists
-  }, [captions, props.subtitles, loadedTracks, embedded.revision, props.remoteSubtitles, cueShift]);
+  }, [cueTrack, props.subtitles, loadedTracks, embedded.revision, props.remoteSubtitles, cueShift]);
 
   useEffect(() => {
     if (!CUES_MOVE_BY_LINE || !cueTrack) return;

@@ -5,7 +5,7 @@
  * track's script grows while the scan runs — `revision` changes with it).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { SubtitleTrack } from '../media/matroskaSubtitles';
+import type { SubtitleEvent, SubtitleTrack } from '../media/matroskaSubtitles';
 import type { Cue } from '../media/subtitleText';
 import { buildAssScript, eventsToCues } from './assScript';
 import { extractEmbeddedSubtitles } from './embedded';
@@ -24,10 +24,14 @@ type EmbeddedTrack = SubtitleTrack & {
 type EmbeddedTrackContent = { kind: 'ass'; script: string } | { kind: 'text'; cues: Cue[] };
 
 type EmbeddedSubtitles = {
+  /** What all of this was read from (for a moment still the file before). */
+  file: File | null;
   status: ExtractionStatus;
   /** Fraction of the file scanned, 0..1. */
   progress: number;
   tracks: EmbeddedTrack[];
+  /** Everything found so far, per track number, in the file's order. */
+  events: ReadonlyMap<number, readonly SubtitleEvent[]>;
   fonts: EmbeddedFont[];
   error: string | null;
   summary: ExtractionSummary | null;
@@ -58,11 +62,13 @@ function trackContent(state: Pick<ExtractionState, 'tracks' | 'events'>, number:
 function useEmbeddedSubtitles(file: File | null, options: { enabled?: boolean } = {}): EmbeddedSubtitles {
   const enabled = options.enabled ?? true;
   const [state, setState] = useState<ExtractionState>(initialExtractionState);
+  const [read, setRead] = useState<File | null>(null);
   const cache = useRef(new Map<number, { revision: number; content: EmbeddedTrackContent | null }>());
 
   useEffect(() => {
     cache.current = new Map();
     setState(initialExtractionState());
+    setRead(file);
     if (!file || !enabled) return;
     const controller = new AbortController();
     setState((current) => ({ ...current, status: 'scanning' }));
@@ -108,9 +114,11 @@ function useEmbeddedSubtitles(file: File | null, options: { enabled?: boolean } 
   );
 
   return {
+    file: read,
     status: state.status,
     progress: state.progress,
     tracks,
+    events: state.events,
     fonts: state.fonts,
     error: state.error,
     summary: state.summary,

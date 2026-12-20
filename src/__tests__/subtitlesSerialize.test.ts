@@ -69,6 +69,9 @@ describe('track serialization', () => {
   });
 });
 
+/** `toEqual` looks at every byte as a value of its own: seconds for a font. */
+const sameBytes = (a: Uint8Array, b: Uint8Array) => Buffer.compare(a, b) === 0;
+
 describe('font chunking', () => {
   it('36 KiB raw → exactly 48 KiB base64 per chunk; round-trips byte for byte', () => {
     const font = fontBytes(286_620); // arialbd_3.ttf's size in the Slime file
@@ -76,9 +79,9 @@ describe('font chunking', () => {
     expect(FONT_CHUNK_BYTES * 4 / 3).toBe(MAX_CHUNK_BYTES);
     expect(chunks).toHaveLength(Math.ceil(286_620 / FONT_CHUNK_BYTES));
     for (const chunk of chunks) expect(chunk.length).toBeLessThanOrEqual(MAX_CHUNK_BYTES);
-    expect(assembleFont(chunks)).toEqual(font);
+    expect(sameBytes(assembleFont(chunks), font)).toBe(true);
     expect(assembleFont(chunkFont(new Uint8Array(0)))).toEqual(new Uint8Array(0));
-  }, 20_000); // a byte-by-byte compare of 286 kB: slow on a busy machine
+  });
 
   it('manifest (name, size, sha256, chunks) + keyed chunks → verified bytes on the other side', async () => {
     const data = fontBytes(100_000).buffer;
@@ -94,7 +97,7 @@ describe('font chunking', () => {
       expect(jsonBytes({ t: 'font-chunk', ...chunk })).toBeLessThan(64 * 1024);
       base64 = assembler.add(chunk) ?? base64;
     }
-    expect(await verifiedFont(entry, base64!)).toEqual(new Uint8Array(data));
+    expect(sameBytes((await verifiedFont(entry, base64!))!, new Uint8Array(data))).toBe(true);
     expect(await verifiedFont({ ...entry, sha256: '0'.repeat(64) }, base64!)).toBeNull();
     expect(await verifiedFont({ ...entry, size: 1 }, base64!)).toBeNull();
   });

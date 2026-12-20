@@ -76,6 +76,35 @@ describe('matroska subtitle scanner', () => {
     expect(seen).toEqual(['tracks', 'attachment', 'event', 'event', 'event']); // progressive
   });
 
+  it('finds the same whatever the size of its reads, two of them at a time', async () => {
+    const file = sampleFile();
+    const whole = await scanMatroska(blobSource(new Blob([file])));
+    for (const windowBytes of [1, 2, 3, 5, 8, 13, 64, 100, 1000, 4096]) {
+      let running = 0;
+      let most = 0;
+      const source = {
+        size: file.length,
+        read: async (offset: number, length: number) => {
+          most = Math.max(most, (running += 1));
+          await Promise.resolve();
+          running -= 1;
+          return file.slice(offset, offset + length);
+        },
+      };
+      expect(await scanMatroska(source, {}, { windowBytes })).toEqual(whole);
+      expect(most).toBe(2);
+    }
+  });
+
+  it('says so when the file cannot be read any further', async () => {
+    const file = sampleFile();
+    const read = async (offset: number, length: number) => {
+      if (offset + length > 400) throw new Error('the disk went away');
+      return file.slice(offset, offset + length);
+    };
+    await expect(scanMatroska({ size: file.length, read }, {}, { windowBytes: 50 })).rejects.toThrow('the disk went away');
+  });
+
   it('turns an ASS block into a script Dialogue line (commas in text kept)', () => {
     expect(toAssDialogue({ track: 2, start: 1500, duration: 2000, text: '7,1,Sign,Bob,0,0,10,,Hi, there, you' })).toBe(
       'Dialogue: 1,0:00:01.50,0:00:03.50,Sign,Bob,0,0,10,,Hi, there, you',
