@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useId, useRef, useState } from 'react';
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react';
 import type { Cue } from '../media/subtitleText';
 import { parseSubtitleText } from '../media/subtitleText';
@@ -293,8 +293,10 @@ function VideoPlayer(props: VideoPlayerProps) {
   }, [embedded.status]);
 
   // Remember the position on unmount and on tab hide. Read the element at
-  // SAVE time: at mount it does not exist yet.
-  useEffect(() => {
+  // SAVE time: at mount it does not exist yet. A layout effect, because on
+  // unmount its cleanup runs while the element's ref is still set; an
+  // ordinary effect's runs after, and would find nothing to read.
+  useLayoutEffect(() => {
     if (!resumeKey) return;
     const save = () => {
       const video = videoRef.current;

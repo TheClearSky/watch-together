@@ -62,6 +62,9 @@
   padding: 34px 28px 38px 48px;
 }
 .st-hero .st-k {
+  /* over the title, whose tall box reaches up here and would take the clicks */
+  position: relative;
+  z-index: 1;
   grid-column: 1 / -1;
   display: flex;
   align-items: center;

@@ -1,0 +1,746 @@
+/* The stage: the film or the page at the back, the paper band and its strip at the foot, and what is set down
+ * on top. Heights come from useStage.ts (`--wt-strip-h`, `--wt-band-h`, `--wt-bar-up`: the player's bar, when a film
+ * is on). As everywhere, the resting CSS is the end state and motion lives inside `prefers-reduced-motion`. */
+
+.wt-stage {
+  --wt-safe-b: env(safe-area-inset-bottom, 0px);
+  position: relative;
+  isolation: isolate;
+  height: 100dvh;
+  /* clip, not hidden: nothing may scroll it, focus included */
+  overflow: clip;
+  background: var(--wt-black);
+}
+
+/* ---- the film and the pages ------------------------------------------------------------------------------ */
+/* A film stands on the strip and keeps that box whatever the band does. The bar rides on the open band. */
+.wt-stage-content {
+  --wt-bar-bottom: calc(var(--wt-band-h) - var(--wt-strip-h));
+  position: absolute;
+  inset: 0;
+}
+.wt-stage:not([data-band='none']) .wt-stage-content {
+  bottom: calc(var(--wt-band-h) + var(--wt-safe-b));
+}
+.wt-stage:is([data-page='video'], [data-page='share']) .wt-stage-content {
+  bottom: calc(var(--wt-strip-h) + var(--wt-safe-b));
+}
+.wt-stage-page {
+  height: 100%;
+}
+.wt-stage:is([data-page='empty'], [data-page='share']) .wt-stage-page {
+  background: var(--wt-night);
+}
+/* the band is under the bar, so a notch is the band's business */
+.wt-stage .wt-bar--full {
+  padding-bottom: 0;
+}
+
+/* ---- the front row: the pages with no band --------------------------------------------------------------- */
+.wt-tabs.wt-front {
+  position: absolute;
+  z-index: 3;
+  top: 12px;
+  right: 24px;
+  transform: translateY(calc(-1 * var(--wt-page-y, 0px)));
+}
+.wt-front .wt-tab {
+  color: var(--wt-muted);
+}
+.wt-front .wt-tab:hover {
+  color: var(--wt-on-dark);
+  text-decoration-color: currentColor;
+}
+.wt-front .wt-tab--q {
+  margin-top: 0;
+  color: var(--wt-on-dark);
+  box-shadow: inset 0 0 0 1.5px var(--wt-edge-dark);
+}
+.wt-front .wt-count {
+  background: var(--wt-paper);
+  color: var(--wt-ink);
+}
+/* where the page has no free head of its own, the row gets one */
+@media (max-width: 767px), (max-height: 747px), (pointer: coarse) {
+  .wt-stage[data-band='none'] .wt-stage-content {
+    top: 44px;
+  }
+  .wt-tabs.wt-front {
+    top: 0;
+    right: 12px;
+    height: 44px;
+    transform: none;
+  }
+}
+
+/* ---- the band -------------------------------------------------------------------------------------------- */
+.wt-foot {
+  position: absolute;
+  z-index: 3;
+  inset: auto 0 0;
+}
+.wt-band {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 1;
+  height: calc(var(--wt-band-h) + var(--wt-safe-b));
+}
+.wt-band-ground.wt-paper {
+  position: absolute;
+  inset: 0;
+  transform-origin: 50% 100%;
+  box-shadow: inset 0 1px 0 var(--wt-paper-white), 0 -14px 28px -10px rgba(0, 0, 0, 0.9);
+}
+.wt-band-in.wt-paper {
+  position: absolute;
+  inset: 0 0 var(--wt-safe-b);
+  display: flex;
+  background: none;
+}
+.wt-band--folded .wt-band-ground {
+  opacity: 0;
+  transform: scaleY(0.36);
+}
+.wt-band--folded .wt-band-in {
+  opacity: 0;
+}
+.wt-band--folded,
+.wt-strip--off {
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .wt-band-ground {
+    transition: transform 0.36s cubic-bezier(0.215, 0.61, 0.355, 1), opacity 0.36s cubic-bezier(0.215, 0.61, 0.355, 1);
+  }
+  .wt-band-in {
+    transition: opacity 0.2s 0.12s;
+  }
+  .wt-band--folded .wt-band-in {
+    transition: opacity 0.1s;
+  }
+}
+.wt-band-v {
+  flex: none;
+  width: 1px;
+  margin: 22px 0 16px;
+  background: var(--wt-ink);
+}
+.wt-band-left {
+  position: relative;
+  flex: 0 0 492px;
+  min-width: 0;
+}
+.wt-band-kicker {
+  position: absolute;
+  left: 32px;
+  right: 16px;
+  top: 20px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wt-band-title {
+  position: absolute;
+  left: 28px;
+  top: 28px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: calc(100% - 44px);
+  height: 52px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--wt-ink);
+  cursor: pointer;
+}
+.wt-band-title .wt-title {
+  display: block;
+  /* the title is squeezed to .76 of this */
+  max-width: 540px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left;
+  white-space: nowrap;
+  line-height: 1.16;
+  /* room for the tails of g and y, which overflow would cut */
+  padding-bottom: 0.14em;
+  margin-bottom: -0.14em;
+  transform-origin: 0 50%;
+}
+.wt-band-title .wt-ic {
+  flex: none;
+  margin-top: 8px;
+  color: var(--wt-soft);
+}
+.wt-band-tabs.wt-tabs {
+  position: absolute;
+  left: 32px;
+  top: 80px;
+}
+
+/* ---- the line of names ----------------------------------------------------------------------------------- */
+.wt-creds {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  margin: 9px 14px 3px;
+}
+.wt-cred {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 28px;
+}
+.wt-cred-k {
+  flex: 0 0 150px;
+  font: 800 var(--wt-t1) / 1 var(--wt-font-label);
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  text-align: right;
+  color: var(--wt-kick-paper);
+}
+/* a long line of people scrolls sideways; nobody is cut off for good */
+.wt-cred-n,
+.wt-strip-names {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.wt-cred-n {
+  padding: 3px 4px;
+}
+.wt-names {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.wt-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  white-space: nowrap;
+}
+.wt-name b {
+  font: 700 var(--wt-t2) / 1 var(--wt-font-label);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+.wt-name-you {
+  font: 600 var(--wt-t1) / 1 var(--wt-font-label);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--wt-soft);
+}
+.wt-foot-act.wt-act {
+  flex: none;
+}
+.wt-act[disabled] {
+  cursor: default;
+  text-decoration: none;
+  color: var(--wt-soft);
+}
+
+/* ---- how many are here, and what a viewer can do ---------------------------------------------------------- */
+.wt-band-right {
+  flex: none;
+  min-width: 152px;
+  display: flex;
+  justify-content: center;
+}
+.wt-band-here {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 110px;
+  padding-top: 10px;
+}
+.wt-band-here .wt-kicker {
+  margin-top: 2px;
+}
+.wt-band-aside {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 22px 28px 0 8px;
+}
+
+/* ---- the strip -------------------------------------------------------------------------------------------- */
+.wt-strip.wt-paper {
+  position: absolute;
+  inset: auto 0 0;
+  box-sizing: border-box;
+  height: calc(var(--wt-strip-h) + var(--wt-safe-b));
+  padding-bottom: var(--wt-safe-b);
+  box-shadow: inset 0 1px 0 var(--wt-paper-white), 0 -14px 28px -10px rgba(0, 0, 0, 0.9);
+  cursor: pointer;
+}
+.wt-strip-in {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: 100%;
+  padding: 3px 24px 0 20px;
+}
+.wt-strip--off .wt-strip-in {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .wt-strip-in {
+    transition: opacity 0.2s 0.16s;
+  }
+  .wt-strip--off .wt-strip-in {
+    transition: none;
+  }
+}
+/* thick over thin, the thick one filled as far as the film has played, a paper diamond at the place */
+.wt-strip-rule {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 5px;
+  box-sizing: border-box;
+  border-top: 2px solid var(--wt-ink);
+  border-bottom: 1px solid var(--wt-ink);
+  pointer-events: none;
+}
+.wt-strip-rule b {
+  position: absolute;
+  left: 0;
+  top: -2px;
+  height: 5px;
+  background: var(--wt-ink);
+}
+.wt-strip-rule b::after {
+  content: '';
+  position: absolute;
+  right: -5px;
+  top: -3px;
+  width: 10px;
+  height: 10px;
+  background: var(--wt-paper);
+  box-shadow: 0 0 0 2px var(--wt-ink);
+  rotate: 45deg;
+}
+.wt-strip-title {
+  flex: 0 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--wt-ink);
+  cursor: pointer;
+}
+.wt-strip-title .wt-title {
+  display: block;
+  max-width: 300px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.3;
+  transform-origin: 0 50%;
+}
+.wt-strip-title .wt-ic {
+  flex: none;
+}
+.wt-strip-v {
+  flex: none;
+  width: 1px;
+  height: 22px;
+  background: var(--wt-ink);
+}
+.wt-strip-names {
+  flex: 0 1 auto;
+}
+.wt-strip-here {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.wt-strip-gap {
+  flex: 1;
+}
+.wt-strip-tabs.wt-tabs {
+  flex: none;
+  letter-spacing: 0.16em;
+}
+.wt-strip-tabs .wt-tab {
+  letter-spacing: inherit;
+}
+.wt-unfold.wt-act .wt-ic {
+  margin: 0 0 0 4px;
+}
+.wt-strip :focus-visible {
+  outline-offset: -2px;
+}
+
+/* ---- what stands above the paper ------------------------------------------------------------------------- */
+.wt-stage-edge {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--wt-band-h) + var(--wt-bar-up) + var(--wt-safe-b));
+  height: 0;
+  pointer-events: none;
+}
+.wt-stage[data-band='folded'] .wt-stage-edge {
+  bottom: calc(var(--wt-strip-h) + var(--wt-safe-b));
+}
+.wt-lower-zone.wt-stage-lower {
+  --wt-lower-above: calc(var(--wt-strip-h) + var(--wt-safe-b) + 16px);
+}
+.wt-lower-zone.wt-stage-lower--up {
+  --wt-lower-above: calc(var(--wt-band-h) + var(--wt-bar-up) + var(--wt-safe-b) + 16px);
+}
+.wt-stage-lower:empty {
+  display: none;
+}
+/* someone else's film: where it comes from, over the picture's head, with the bar */
+.wt-share-top {
+  position: absolute;
+  z-index: 2;
+  inset: 0 0 auto;
+  background: var(--wt-night);
+}
+.wt-share-top[data-shown='false'] {
+  opacity: 0;
+  pointer-events: none;
+}
+.wt-drop {
+  position: absolute;
+  z-index: 30;
+  inset: 12px;
+  display: grid;
+  place-items: center;
+  border: 2px dashed var(--wt-paper);
+  background: var(--wt-veil);
+  pointer-events: none;
+}
+.wt-drop-words {
+  padding: 14px 24px;
+  font: 800 var(--wt-t22) / 1.2 var(--wt-font-display);
+}
+
+/* ---- menus, popovers, sheets ------------------------------------------------------------------------------ */
+.wt-film-menu,
+.wt-tut-menu {
+  max-width: min(420px, calc(100vw - 16px));
+  max-height: calc(100dvh - var(--wt-band-h) - 24px);
+  overflow-y: auto;
+}
+.wt-film-menu-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wt-film-menu-note,
+.wt-tut-time {
+  flex: none;
+  font: 600 var(--wt-t1) / 1 var(--wt-font-label);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--wt-soft);
+}
+.wt-kicker.wt-tut-h {
+  padding: 10px 12px 6px;
+}
+.wt-invite-pop {
+  width: min(420px, calc(100vw - 32px));
+  max-height: calc(100dvh - var(--wt-band-h) - var(--wt-bar-up) - 32px);
+  overflow-y: auto;
+}
+.wt-chat-pop {
+  width: min(336px, calc(100vw - 32px));
+  height: min(424px, calc(100dvh - var(--wt-band-h) - var(--wt-bar-up) - 32px));
+}
+.wt-stage[data-band='folded'] .wt-chat-pop {
+  height: min(424px, calc(100dvh - var(--wt-strip-h) - 32px));
+}
+/* parts still drawn for a dark page lie on a night plate */
+.wt-nightbox {
+  padding: 14px;
+  background: var(--wt-night);
+  color: var(--wt-on-dark);
+}
+.wt-invite-pop .wt-nightbox {
+  margin-bottom: 8px;
+}
+.wt-sheet.wt-stage-sheet {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 24px;
+}
+.wt-stage-sheet > * {
+  flex: none;
+}
+.wt-stage-sheet .wt-sheet-h {
+  margin-bottom: 14px;
+}
+.wt-library.wt-nightbox {
+  flex: 1 0 320px;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+}
+/* the folder list is made for a narrow column; the sheet gives it all of its width */
+.wt-library [data-wt='library-pane'] > :last-child {
+  width: 100%;
+  max-width: none;
+}
+/* the room's people and the chat, written for night, read on paper: the same names, the paper's colours */
+.wt-oldpaper,
+.wt-chat-pop {
+  --color-primary-white: var(--wt-ink);
+  --color-primary-black: var(--wt-paper);
+  --color-secondary-black: var(--wt-paper);
+  --color-primary-dark-gray: var(--wt-paper2);
+  --color-secondary-dark-gray: rgb(11 10 8 / 0.18);
+  --color-primary-light-gray: var(--wt-soft);
+  --color-secondary-light-gray: var(--wt-soft);
+  --color-accent: var(--wt-ink);
+  --color-status-completed: var(--wt-ink);
+  --color-status-warning: var(--wt-ink);
+  --color-status-errored: var(--wt-red-ink);
+  color: var(--wt-ink);
+}
+.wt-oldpaper .wt-nightbox {
+  --color-primary-white: var(--wt-on-dark);
+}
+.wt-chat-pop > section {
+  flex: 1;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  font-size: var(--wt-t3);
+}
+.wt-chat-pop > section > h3 {
+  display: none;
+}
+.wt-chat-pop > section > div {
+  max-height: none;
+}
+:is(.wt-oldpaper, .wt-chat-pop) form input {
+  border-color: var(--wt-ink);
+}
+:is(.wt-oldpaper, .wt-chat-pop) form input::placeholder {
+  color: var(--wt-soft);
+  opacity: 1;
+}
+:is(.wt-oldpaper, .wt-chat-pop) form button:disabled {
+  background: none;
+  color: var(--wt-soft);
+  opacity: 1;
+}
+.wt-more {
+  padding-bottom: 8px;
+}
+.wt-more-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.wt-more-list li {
+  border-bottom: 1px solid rgb(11 10 8 / 0.18);
+}
+.wt-more-item {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 52px;
+  padding: 8px 4px;
+  border: 0;
+  background: none;
+  color: var(--wt-ink);
+  font: 700 var(--wt-t3) / 1.3 var(--wt-font-ui);
+  text-align: left;
+  cursor: pointer;
+}
+.wt-more-item:hover {
+  background: var(--wt-paper2);
+}
+.wt-more-item > span {
+  flex: 1;
+}
+.wt-more-item small {
+  display: block;
+  font: 400 var(--wt-t2) / 1.4 var(--wt-font-ui);
+  color: var(--wt-soft);
+}
+.wt-more-log {
+  display: grid;
+  gap: 12px;
+  margin-top: 26px;
+}
+.wt-log {
+  display: grid;
+  gap: 10px;
+}
+.wt-log-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+}
+.wt-log textarea {
+  width: 100%;
+  height: 192px;
+  box-sizing: border-box;
+  padding: 8px;
+  border: 1px solid var(--wt-ink);
+  background: var(--wt-paper);
+  color: var(--wt-ink);
+  font: 400 var(--wt-t2) / 1.4 ui-monospace, monospace;
+}
+
+.wt-log-tab {
+  position: fixed;
+  z-index: 9;
+  left: 0;
+  top: 50%;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.wt-log-slip {
+  width: min(86vw, 40rem);
+  padding: 14px;
+}
+
+/* ---- narrower than the line of names needs ---------------------------------------------------------------- */
+@media (max-width: 1199px) {
+  .wt-cred-wide {
+    display: none;
+  }
+}
+@media (max-width: 1099px) {
+  .wt-cred-k {
+    flex-basis: auto;
+  }
+  .wt-strip-wide {
+    display: none;
+  }
+}
+@media (max-width: 899px) {
+  .wt-band-left {
+    flex: 1 1 auto;
+  }
+  .wt-creds,
+  .wt-band-v {
+    display: none;
+  }
+}
+@media (max-width: 767px) {
+  .wt-band-kicker {
+    left: 16px;
+    right: 88px;
+    letter-spacing: 0.14em;
+  }
+  .wt-band-title {
+    left: 14px;
+    max-width: calc(100% - 20px);
+  }
+  .wt-band-title .wt-title {
+    /* squeezed to .86 */
+    max-width: calc((100vw - 152px) / 0.86);
+  }
+  .wt-band-title .wt-ic {
+    margin-top: 2px;
+  }
+  .wt-band-tabs.wt-tabs {
+    left: 16px;
+    right: 8px;
+    gap: 4px;
+    justify-content: space-between;
+  }
+  .wt-band-right {
+    min-width: 0;
+    position: absolute;
+    right: 0;
+    top: 0;
+  }
+  .wt-band-here {
+    width: 88px;
+    padding-top: 12px;
+  }
+  .wt-band-aside {
+    display: none;
+  }
+  .wt-strip-in {
+    gap: 10px;
+    padding: 3px 10px 0 16px;
+  }
+  .wt-strip-tabs .wt-tab:not(:has(.wt-count)) {
+    display: none;
+  }
+  .wt-unfold > span {
+    display: none;
+  }
+}
+
+/* ---- fingers: nothing under 44 px -------------------------------------------------------------------------- */
+@media (pointer: coarse) {
+  .wt-band-kicker {
+    top: 12px;
+  }
+  .wt-band-title {
+    top: 20px;
+    height: 46px;
+  }
+  .wt-band-tabs.wt-tabs {
+    top: 66px;
+  }
+  .wt-stage :is(.wt-band-tabs, .wt-strip-tabs, .wt-front) .wt-tab {
+    min-width: 44px;
+    min-height: 44px;
+    margin-top: 0;
+  }
+  .wt-strip-title {
+    /* up over the rule, to a finger's 44 px */
+    height: var(--wt-strip-h);
+    margin-top: -3px;
+  }
+  .wt-strip-tabs.wt-tabs {
+    gap: 6px;
+  }
+  .wt-stage .wt-foot-act {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
+  }
+  :is(.wt-library, .wt-oldpaper, .wt-share-top, .wt-chat-pop) :is(button, [role='tab'], label:has(input[type='radio'], input[type='checkbox'])) {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  /* a toast's close button, drawn by the folder library */
+  .wt-stage button[aria-label='Dismiss'] {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .wt-band-tabs .wt-tab--q {
+    /* the printed ring stays 24 px inside a finger's target */
+    box-shadow: none;
+    background: radial-gradient(circle, transparent 10.5px, var(--wt-ink) 11px 12px, transparent 12.5px);
+  }
+  .wt-front .wt-tab--q {
+    box-shadow: none;
+    background: radial-gradient(circle, transparent 10.5px, var(--wt-edge-dark) 11px 12px, transparent 12.5px);
+  }
+}

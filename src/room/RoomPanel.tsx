@@ -9,13 +9,12 @@ import { InviteShare } from "../social/InviteShare";
  * Everything about the current room: the invite, who is here, join requests
  * (for approvers), the owner's controls (Q5 sharing — a default plus per
  * person allow / deny / follow default; Q6 approvers), and leaving.
- * A column beside the content on wide screens, a full-screen sheet on phones.
+ * It lies on the room's sheet, which brings the heading and the way out.
  */
 
 type RoomPanelProps = {
   session: RoomSession;
   snapshot: RoomSnapshot;
-  onClose(): void;
   /** Shown under the invite while in the room (shares). */
   sharing?: ReactNode;
   /** Shown above "Leave room" while in the room (chat). */
@@ -45,7 +44,6 @@ function useNow(intervalMs: number): number {
 function RoomPanel({
   session,
   snapshot,
-  onClose,
   sharing,
   chat,
   confirmRemove,
@@ -77,23 +75,8 @@ function RoomPanel({
     <aside
       aria-label="Room"
       data-wt="room-panel"
-      className="flex h-full w-full flex-col overflow-y-auto border-l border-secondary-dark-gray bg-secondary-black text-[13px] md:w-[340px] md:flex-none pointer-coarse:text-[15px]"
+      className="wt-oldpaper flex w-full flex-col text-[13px] pointer-coarse:text-[15px]"
     >
-      <div className="flex items-center gap-2 border-b border-secondary-dark-gray px-3 py-2">
-        <span className="mr-auto text-[12px] font-semibold tracking-wide text-primary-light-gray uppercase">
-          Room
-        </span>
-        <button
-          type="button"
-          className={SMALL_BUTTON}
-          data-wt="room-panel-close"
-          aria-label="Close room panel"
-          onClick={onClose}
-        >
-          ✕
-        </button>
-      </div>
-
       {snapshot.notice && (
         <div
           role="status"
@@ -202,7 +185,9 @@ function RoomPanel({
               Room <code className="font-mono text-primary-white">{code}</code>{" "}
               — send the link, or let them scan it.
             </p>
-            <InviteShare code={code} link={link!} from={snapshot.me.name} />
+            <div className="wt-nightbox">
+              <InviteShare code={code} link={link!} from={snapshot.me.name} />
+            </div>
           </section>
 
           {sharing}

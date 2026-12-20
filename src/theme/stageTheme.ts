@@ -59,11 +59,12 @@ const stageTheme: EfmTheme = {
     cancel: LINE_BUTTON,
     save: INK_BUTTON,
   },
-  // Toasts at the TOP: at the bottom they covered the player's controls.
+  // Toasts at the TOP: the band is at the foot. Low enough to clear the bar
+  // over someone else's film, with its line about your own copy.
   toaster: {
-    viewport: 'top-[86px] bottom-auto max-sm:top-[108px] max-sm:inset-x-3 max-sm:items-stretch',
+    viewport: 'top-[88px] bottom-auto max-sm:top-[128px] max-sm:inset-x-3 max-sm:items-stretch',
     toast: `${PAPER} shadow-edge-slip`,
-    action: `${INK_BUTTON} px-3 hover:bg-soft`,
+    action: `${INK_BUTTON} px-3 hover:bg-soft pointer-coarse:min-h-11`,
   },
   emptyState: {
     title: 'font-display text-[30px] leading-[1.2] font-extrabold text-on-dark',

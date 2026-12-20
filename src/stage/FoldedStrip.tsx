@@ -1,0 +1,100 @@
+import type { Ref } from 'react';
+import { Button, cx, Icon, Numeral, Plate, popoverAnchorProps, Tab, Tabs, Title, usePopover } from '../ui';
+import type { BandView } from './Band';
+import { Count } from './Band';
+import { showingPlate } from './bandModel';
+import { Names } from './Names';
+import { useProgress } from './useProgress';
+import { POPOVER } from './useStage';
+import type { SheetName } from './useStage';
+
+type FoldedStripProps = {
+  view: BandView;
+  folded: boolean;
+  ref: Ref<HTMLElement>;
+  chatRef: Ref<HTMLButtonElement>;
+  onSheet(name: SheetName): void;
+  onTitle(): void;
+  onHelp(): void;
+  onUnfold(): void;
+};
+
+/** The film's own progress, printed along the strip's top edge. */
+function ProgressRule({ clock }: { clock: BandView['clock'] }) {
+  const fill = useProgress(clock);
+  return (
+    <i className='wt-strip-rule' aria-hidden='true'>
+      <b style={{ width: `${fill * 100}%` }} />
+    </i>
+  );
+}
+
+/** The band folded to 40 px while the film plays. A press on the paper itself
+ *  unfolds it; the title, the tabs and Take back work from here. */
+function FoldedStrip({ view, folded, ref, chatRef, onSheet, onTitle, onHelp, onUnfold }: FoldedStripProps) {
+  const chat = usePopover(POPOVER.chat);
+  const inRoom = view.roomLabel !== null;
+  return (
+    <section
+      ref={ref}
+      data-wt='strip'
+      aria-label={view.roomLabel ?? 'Your film'}
+      className={cx('wt-paper wt-paper--band wt-strip', !folded && 'wt-strip--off')}
+      inert={!folded}
+      onClick={(event) => {
+        if (!(event.target as Element).closest('button')) onUnfold();
+      }}
+    >
+      <ProgressRule clock={view.clock} />
+      <div className='wt-strip-in'>
+        <button type='button' data-part='title' className='wt-strip-title' title={view.words.title} aria-haspopup='menu' onClick={onTitle}>
+          <Title size='t22' as='span'>
+            {view.words.title}
+          </Title>
+          <Icon name='chev' size={14} />
+        </button>
+        {view.viewers !== null && (
+          <Plate size='sm' icon='projector' className='wt-strip-wide'>
+            {showingPlate(view.viewers)}
+          </Plate>
+        )}
+        {inRoom && (
+          <>
+            <i className='wt-strip-v wt-strip-wide' aria-hidden='true' />
+            <span className='wt-strip-names wt-strip-wide'>
+              <Names context='strip' people={view.people} holder={view.holder} onTakeBack={view.onTakeBack} />
+            </span>
+            <i className='wt-strip-v wt-strip-wide' aria-hidden='true' />
+            <span className='wt-strip-here'>
+              <Numeral size='t22' tight>
+                {view.people.length}
+              </Numeral>
+              <span className='wt-kicker'>
+                <span className='wt-sr'>{view.people.length} </span>Here
+              </span>
+            </span>
+          </>
+        )}
+        <span className='wt-strip-gap' />
+        <Tabs label={inRoom ? 'Room' : 'Film'} layout='strip' className='wt-strip-tabs'>
+          {inRoom && (
+            <Tab ref={chatRef} data-part='chat' on={chat.open} {...popoverAnchorProps(POPOVER.chat, chat.open)} onClick={chat.toggle}>
+              CHAT
+              <Count n={view.unread} label='unread messages' />
+            </Tab>
+          )}
+          <Tab data-part='more' aria-haspopup='dialog' onClick={() => onSheet('more')}>
+            MORE
+            <Count n={view.knocks} label='at the door' />
+          </Tab>
+          <Tab help data-part='help' aria-haspopup='menu' onClick={onHelp} />
+        </Tabs>
+        <Button variant='act' cap iconAfter='chevu' data-wt='unfold' data-part='unfold' aria-label='Unfold the band' className='wt-foot-act wt-unfold' onClick={onUnfold}>
+          <span>Unfold</span>
+        </Button>
+      </div>
+    </section>
+  );
+}
+
+export { FoldedStrip };

@@ -33,11 +33,13 @@ import {
 
 /** Targets without arguments — these also report `clicked` events. */
 const plainTargets = {
-  'header.library': () => any('headerLibrary'),
-  'header.welcome': () => any('headerWelcome'),
-  'header.open': () => any('headerOpen'),
-  'header.room': () => any('headerRoom'),
-  'header.tutorials': () => any('headerTutorials'),
+  'header.library': () => shown('headerLibrary'),
+  // The way back to the start page, and to another film, is the menu on the
+  // title (point at the title until it is open).
+  'header.welcome': () => shown('headerWelcome') ?? shown('headerFilm'),
+  'header.open': () => shown('headerOpen') ?? shown('headerFilm'),
+  'header.room': () => shown('headerRoom'),
+  'header.tutorials': () => shown('headerTutorials'),
   /** The Welcome page's ticket booth (create / join / invite, one click each). */
   'welcome.ticket': () => shown('welcomeTicket'),
   'welcome.createRoom': () => shown('welcomeStart'),
@@ -144,12 +146,18 @@ const tutorialKit = defineKit({
   },
   assists: {
     // Non-destructive helpers, offered as "Show me" — never run silently.
-    openWelcome: () => click(any('headerWelcome')),
+    openWelcome: () => {
+      if (currentPage() === 'welcome') return;
+      const menu = shown('headerFilm');
+      if (menu === null) return;
+      if (shown('headerWelcome') === null) click(menu);
+      requestAnimationFrame(() => click(shown('headerWelcome')));
+    },
     openLibrary: () => {
-      if (shown('sidebar') === null) click(any('headerLibrary'));
+      if (shown('sidebar') === null) click(shown('headerLibrary'));
     },
     openRoomPanel: () => {
-      if (shown('roomPanel') === null && inRoom()) click(any('headerRoom'));
+      if (shown('roomPanel') === null && inRoom()) click(shown('headerRoom'));
     },
     openSettings: () => {
       revealPlayerControls();

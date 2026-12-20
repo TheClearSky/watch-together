@@ -51,7 +51,8 @@ export function Sheet({ open, onClose, label, heading, initialFocus, container, 
       const t = event.target as HTMLElement | null;
       const sheet = sheetRef.current;
       if (!sheet || !t || sheet.contains(t)) return;
-      if (t.closest('.wt-pop, .wt-menu')) return; // a popover opened from the sheet
+      // something opened from the sheet that lives elsewhere: a popover, a menu, a dialog, a tutorial's bubble
+      if (t.closest('[role="menu"], [role="dialog"], dialog')) return;
       sheet.focus({ preventScroll: true });
     };
     document.addEventListener('focusin', guard);

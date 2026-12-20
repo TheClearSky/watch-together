@@ -10,11 +10,17 @@
  */
 
 const SELECTORS = {
-  headerLibrary: 'header button[aria-label="Library"]',
-  headerWelcome: 'header button[aria-label="Welcome"]',
-  headerOpen: 'header button[aria-label="Open a video file"]',
-  headerRoom: 'header button[aria-label^="Room"]',
-  headerTutorials: 'header [data-tour="tutorials"], [data-tour="tutorials"]',
+  // On the band and on the start page's front row; those in the menu on the
+  // title are there only while it is open.
+  stage: '[data-band]',
+  headerLibrary: '[data-wt="library"]',
+  headerWelcome: '[data-wt="welcome"]',
+  headerOpen: '[data-wt="open-video"], [data-wt="pick-film"]',
+  headerFilm: '[data-wt="film-title"], [data-wt="open-films"]',
+  headerRoom: '[data-wt="people"]',
+  roomLabel: '[data-wt="room"]',
+  knocks: '[data-wt="knocks"]',
+  headerTutorials: '[data-tour="tutorials"]',
   welcomeTicket: '[data-tour="ticket"]',
   welcomeInRoom: '[data-tour="ticket"][data-state="in-room"]',
   welcomeStart: '[data-tour="start-room"]',
@@ -30,7 +36,6 @@ const SELECTORS = {
   tree: 'aside[data-efm="file-sidebar"] [role="tree"]',
   treeItems: 'aside[data-efm="file-sidebar"] [role="treeitem"]',
   tabStrip: '[data-efm="tab-strip"]',
-  activeTab: '[role="tab"][aria-selected="true"]',
   shareTabs: '[role="tab"][id^="content-tab-share:"]',
   content: '#content',
   videos: '#content video',
@@ -47,12 +52,12 @@ const SELECTORS = {
   roomPanel: 'aside[aria-label="Room"]',
   roomSections: 'aside[aria-label="Room"] section',
   roomButtons: 'aside[aria-label="Room"] button',
-  roomClose: 'aside[aria-label="Room"] button[aria-label="Close room panel"]',
+  roomClose: '[role="dialog"][aria-label="Room"] button[aria-label="Close"]',
   roomShareInvite: 'aside[aria-label="Room"] [data-tour="share-invite"]',
   shareSource: '#content [role="radiogroup"][aria-label="Source"]',
   shareRadios: '#content [role="radiogroup"][aria-label="Source"] [role="radio"]',
   contentButtons: '#content button',
-  saveCopy: '#content button[aria-label="Save a copy"]',
+  saveCopy: '[data-wt="save-copy"]',
 } as const;
 
 type SelectorName = keyof typeof SELECTORS;
@@ -61,9 +66,10 @@ function hasDocument(): boolean {
   return typeof document !== 'undefined';
 }
 
-/** On screen: connected, not display:none / hidden, has a size. */
+/** On screen: connected, not display:none / hidden, has a size, and not in the
+ *  band while it is folded away. */
 function isShown(element: Element | null | undefined): element is HTMLElement {
-  if (!element || !element.isConnected) return false;
+  if (!element || !element.isConnected || element.closest('[inert]')) return false;
   const rect = element.getBoundingClientRect();
   return rect.width > 0 && rect.height > 0;
 }
@@ -111,18 +117,14 @@ function roomSection(title: string): HTMLElement | null {
 
 type Page = 'welcome' | 'video' | 'share' | 'empty';
 
-/** Where the user is, read from the selected tab (`content-tab-<kind>:<key>`). */
+/** Where the user is: the stage says which page is on it. */
 function currentPage(): Page {
-  const id = any('activeTab')?.id ?? '';
-  if (id.startsWith('content-tab-welcome:')) return 'welcome';
-  if (id.startsWith('content-tab-share:')) return 'share';
-  if (shown('seek')) return 'video';
-  return 'empty';
+  return (any('stage')?.dataset.page as Page | undefined) ?? 'empty';
 }
 
-/** The header's room button says "Room <code>, <n> here" while in a room. */
+/** The band is called "Room <code>, <n> here" while in a room. */
 function roomLabel(): string {
-  return any('headerRoom')?.getAttribute('aria-label') ?? '';
+  return any('roomLabel')?.getAttribute('aria-label') ?? '';
 }
 
 function inRoom(): boolean {
@@ -135,20 +137,13 @@ function peopleHere(): number {
 }
 
 function joining(): boolean {
-  const button = any('headerRoom');
-  return button !== null && /Joining|⏳/.test(textOf(button));
+  const state = any('welcomeTicket')?.dataset.state;
+  return state === 'waiting' || state === 'connecting';
 }
 
-/** The yellow request badge on the Room button (a bare number, no label),
- *  or a "Let in" button in the open panel. */
+/** Somebody waits at the door: the count on PEOPLE. */
 function hasJoinRequests(): boolean {
-  const button = any('headerRoom');
-  const badge =
-    button !== null &&
-    [...button.querySelectorAll('span')].some(
-      (span) => !span.hasAttribute('aria-label') && span.classList.contains('absolute') && /^\d+$/.test(textOf(span)),
-    );
-  return badge || withText('roomButtons', 'Let in') !== null;
+  return any('knocks') !== null;
 }
 
 /** The video of the tab on screen. */
