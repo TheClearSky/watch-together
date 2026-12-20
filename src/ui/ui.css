@@ -607,6 +607,9 @@
   color: var(--wt-paper);
   font: 800 var(--wt-t2) / 1 var(--wt-font-display);
 }
+.wt-pst-i--wide {
+  font-size: var(--wt-t1);
+}
 .wt-pst--owner .wt-pst-i {
   box-shadow: inset 0 0 0 1px var(--wt-ink), inset 0 0 0 2px var(--wt-paper);
 }
@@ -635,7 +638,10 @@
 .wt-pstw--xs .wt-pst--hollow .wt-pst-i {
   box-shadow: inset 0 0 0 1px var(--wt-ink);
 }
-.wt-pstw--xs .wt-pst--owner .wt-pst-i {
+.wt-pstw--xs .wt-pst-i--wide {
+  font-size: var(--wt-t1);
+}
+.wt-pst--owner .wt-pst-i {
   box-shadow: inset 0 0 0 1px var(--wt-ink), inset 0 0 0 1.5px var(--wt-paper);
 }
 /* md 40x45: person cards, cast rows */
@@ -649,6 +655,9 @@
 }
 .wt-pstw--md .wt-pst-i {
   font-size: var(--wt-t22);
+}
+.wt-pstw--md .wt-pst-i--wide {
+  font-size: var(--wt-t3);
 }
 .wt-pstw--md .wt-pst--owner .wt-pst-i {
   box-shadow: inset 0 0 0 2px var(--wt-ink), inset 0 0 0 3px var(--wt-paper);
@@ -664,6 +673,9 @@
 }
 .wt-pstw--lg .wt-pst-i {
   font-size: var(--wt-t5);
+}
+.wt-pstw--lg .wt-pst-i--wide {
+  font-size: var(--wt-t4);
 }
 .wt-pstw--lg .wt-pst--owner .wt-pst-i {
   box-shadow: inset 0 0 0 3px var(--wt-ink), inset 0 0 0 4px var(--wt-paper);

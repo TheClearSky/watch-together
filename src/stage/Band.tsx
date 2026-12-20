@@ -1,11 +1,12 @@
 import type { ReactNode, Ref } from 'react';
 import { Button, cx, Diamond, Icon, Kicker, menuButtonKeys, Numeral, popoverAnchorProps, Rules, Stamp, Tab, Tabs, Title, usePopover } from '../ui';
 import { LineOfNames } from '../names/LineOfNames';
+import type { SheetTab } from '../sheet/tabs';
+import { moreTab, underMore } from '../sheet/tabs';
 import type { BandWords, Person } from './bandModel';
 import { useProgress } from './useProgress';
 import type { FilmClock } from './useProgress';
 import { POPOVER } from './useStage';
-import type { SheetName } from './useStage';
 
 /** Everything the band and its strip print. */
 type BandView = {
@@ -43,9 +44,9 @@ type BandProps = {
   view: BandView;
   folded: boolean;
   ref: Ref<HTMLElement>;
-  anchors: { title: Ref<HTMLButtonElement>; invite: Ref<HTMLButtonElement>; chat: Ref<HTMLButtonElement>; help: Ref<HTMLButtonElement> };
-  sheet: SheetName | null;
-  onSheet(name: SheetName): void;
+  anchors: { title: Ref<HTMLButtonElement>; invite: Ref<HTMLButtonElement>; chat: Ref<HTMLButtonElement> };
+  sheet: SheetTab | null;
+  onSheet(tab: SheetTab): void;
   /** The line of names' own box. */
   credsRef: Ref<HTMLDivElement>;
   /** People asking for something, printed under the line of names. */
@@ -100,7 +101,6 @@ function Band({ view, folded, ref, anchors, sheet, onSheet, credsRef, requests, 
   const title = usePopover(POPOVER.title);
   const invite = usePopover(POPOVER.invite);
   const chat = usePopover(POPOVER.chat);
-  const help = usePopover(POPOVER.tutorials);
   const inRoom = view.roomLabel !== null;
   const me = view.people.find((person) => person.me);
   return (
@@ -141,7 +141,7 @@ function Band({ view, folded, ref, anchors, sheet, onSheet, credsRef, requests, 
                 <Tab ref={anchors.invite} data-wt='invite' on={invite.open || inviteOut} {...popoverAnchorProps(POPOVER.invite, invite.open)} onClick={inviteOut ? onInviteAway : invite.toggle}>
                   INVITE
                 </Tab>
-                <Tab data-wt='people' on={sheet === 'room'} aria-haspopup='dialog' onClick={() => onSheet('room')}>
+                <Tab data-wt='people' on={sheet === 'people'} aria-haspopup='dialog' onClick={() => onSheet('people')}>
                   PEOPLE
                   <AsksCount view={view} />
                 </Tab>
@@ -153,13 +153,13 @@ function Band({ view, folded, ref, anchors, sheet, onSheet, credsRef, requests, 
                 )}
               </>
             )}
-            <Tab data-wt='library' on={sheet === 'library'} aria-haspopup='dialog' onClick={() => onSheet('library')}>
+            <Tab data-wt='library' on={sheet === 'films'} aria-haspopup='dialog' onClick={() => onSheet('films')}>
               LIBRARY
             </Tab>
-            <Tab data-wt='more' data-part='more' on={sheet === 'more'} aria-haspopup='dialog' onClick={() => onSheet('more')}>
+            <Tab data-wt='more' data-part='more' on={underMore(sheet)} aria-haspopup='dialog' onClick={() => onSheet(moreTab(inRoom))}>
               MORE
             </Tab>
-            <Tab ref={anchors.help} help data-tour='tutorials' data-part='help' {...popoverAnchorProps(POPOVER.tutorials, help.open, 'menu')} onClick={help.toggle} />
+            <Tab help data-tour='tutorials' data-part='help' aria-haspopup='dialog' onClick={() => onSheet('help')} />
           </Tabs>
         </div>
         <i className='wt-band-v' aria-hidden='true' />
@@ -167,7 +167,7 @@ function Band({ view, folded, ref, anchors, sheet, onSheet, credsRef, requests, 
           <div className='wt-cred'>
             <span className='wt-cred-k'>With</span>
             <span className='wt-cred-n'>
-              {inRoom ? <LineOfNames context='line' people={view.people} holder={view.holder} onTakeBack={view.onTakeBack} onAll={() => onSheet('room')} /> : null}
+              {inRoom ? <LineOfNames context='line' people={view.people} holder={view.holder} onTakeBack={view.onTakeBack} onAll={() => onSheet('people')} /> : null}
               {view.people.length < 2 && !view.returning && (
                 <>
                   {inRoom && <Diamond tight />}

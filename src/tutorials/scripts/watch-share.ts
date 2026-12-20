@@ -4,7 +4,7 @@ import type { AppTutorial } from '../kit';
 const watchShare: AppTutorial = {
   format: 1,
   id: 'watch-share',
-  revision: 1,
+  revision: 2,
   title: 'Watch a share: stream or your copy',
   summary: 'Stream or play your own copy, ask for the remote, save a copy.',
   estimatedMinutes: 2,
@@ -24,8 +24,8 @@ const watchShare: AppTutorial = {
     {
       id: 'find',
       type: 'point',
-      target: { name: 'room.section', args: { title: 'Shared in the room' } },
-      allow: [{ name: 'header.room' }, { name: 'tabs.share' }],
+      target: { name: 'room.films' },
+      allow: [{ name: 'header.library' }, { name: 'tabs.share' }],
       lines: [
         { say: 'When someone shares, it is listed here — press **Watch**.', mood: 'pointing' },
         { say: 'A toast with **Watch** pops up too.' },
@@ -33,7 +33,7 @@ const watchShare: AppTutorial = {
       advance: [{ when: { pred: 'share.open' }, goto: 'source' }],
       timeoutMs: 20000,
       hint: [{ say: 'Nothing listed yet? Ask a friend to press **📡 Share** in their player.', mood: 'thinking' }],
-      assist: { name: 'openRoomPanel', label: 'Open the room panel' },
+      assist: { name: 'openRoomFilms', label: 'Show me the list' },
     },
     {
       id: 'source',

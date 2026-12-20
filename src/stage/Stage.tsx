@@ -16,9 +16,10 @@ import { useAim } from '../requests/useAim';
 import type { LineDesk } from '../requests/useLines';
 import type { RequestDesk } from '../requests/useRequests';
 import '../requests/requests.css';
+import { RoomSheet } from '../sheet/RoomSheet';
+import type { SheetView } from '../sheet/RoomSheet';
 import type { TutorialContext } from '../tutorials/context';
-import { TutorialsMenu } from '../tutorials/TutorialsMenu';
-import { Popover, Sheet, usePopover } from '../ui';
+import { Popover, usePopover } from '../ui';
 import type { BandView } from './Band';
 import { Band } from './Band';
 import { FilmMenu } from './FilmMenu';
@@ -26,7 +27,7 @@ import type { FilmActions } from './FilmMenu';
 import { FoldedStrip } from './FoldedStrip';
 import { FrontDoor } from './FrontDoor';
 import { POPOVER } from './useStage';
-import type { SheetName, StageState } from './useStage';
+import type { StageState } from './useStage';
 import './stage.css';
 
 type StageProps = {
@@ -37,7 +38,6 @@ type StageProps = {
   /** The band's print; null on the pages that have none. */
   band: BandView | null;
   films: FilmActions;
-  tutorials: TutorialContext;
   /** Set down over the film from INVITE. */
   invite: ReactNode;
   /** The room's chat: over the film from CHAT, or under it on a phone. */
@@ -49,7 +49,8 @@ type StageProps = {
   covered: boolean;
   /** What happens to a film dropped here. */
   dropWords: string;
-  sheets: Record<SheetName, { label: string; heading: string; body: ReactNode }>;
+  /** The room's card, which slides over the stage. */
+  card: SheetView;
   /** People asking for something I may answer. */
   requests: RequestDesk;
   /** What I asked for, and what is on its way to or from me. */
@@ -67,26 +68,27 @@ type StageProps = {
  * The film's box never changes size: it stands on the strip, and the band and
  * the player's bar come up over its foot.
  */
-function Stage({ stage, mode, page, band, films, tutorials, invite, chat, dock, onDockAway, covered, dropWords, sheets, requests, lines, onDropFiles, children, dialogs }: StageProps) {
+function Stage({ stage, mode, page, band, films, invite, chat, dock, onDockAway, covered, dropWords, card, requests, lines, onDropFiles, children, dialogs }: StageProps) {
   const [root, setRoot] = useState<HTMLElement | null>(null);
   const [dragging, setDragging] = useState(false);
   const title = useRef<HTMLButtonElement>(null);
   const inviteTab = useRef<HTMLButtonElement>(null);
   const chatTab = useRef<HTMLButtonElement>(null);
-  const help = useRef<HTMLButtonElement>(null);
   const stripChat = useRef<HTMLButtonElement>(null);
   const filmsTab = useRef<HTMLButtonElement>(null);
-  const frontHelp = useRef<HTMLButtonElement>(null);
   const edge = useRef<HTMLElement>(null);
   const invitePop = usePopover(POPOVER.invite);
   const chatPop = usePopover(POPOVER.chat);
   const titleMenu = usePopover(POPOVER.title);
-  const helpMenu = usePopover(POPOVER.tutorials);
 
   const { folded, sizes, sheet, keyboard } = stage;
   const under = stage.chatUnder && chat !== null;
   const onFilm = page === 'video' || page === 'share';
-  const open = sheet === null ? null : sheets[sheet];
+  const open = sheet !== null && sheet in card.pages;
+  // Nothing behind the sheet can be reached. (Once it is up: it first takes note of where the keyboard was.)
+  const [up, setUp] = useState(false);
+  useEffect(() => setUp(open), [open]);
+  const behind = open && up;
   const bare = band === null;
 
   // A request is in one place at a time: at the foot of an open sheet, under
@@ -96,11 +98,11 @@ function Stage({ stage, mode, page, band, films, tutorials, invite, chat, dock, 
   const finger = useMediaQuery('(pointer: coarse)');
   const wide = useMediaQuery('(min-width: 1024px)');
   const named = useMediaQuery('(min-width: 900px)'); // the open band has its line of names
-  const place = requestPlace({ sheet: open !== null, band: band !== null, folded, finger, credsWidth });
+  const place = requestPlace({ sheet: open, band: band !== null, folded, finger, credsWidth });
   const setDown = invitePop.open || chatPop.open || titleMenu.open;
   // The docked invitation comes and goes with the band, and makes way for whatever else is set down there.
-  const dockUp = dock !== null && band !== null && !folded && !covered && !setDown && open === null;
-  const spot = zoneSpot({ sheet: open !== null, band: band !== null, folded, wide, popover: setDown || (dockUp && wide), under });
+  const dockUp = dock !== null && band !== null && !folded && !covered && !setDown && !open;
+  const spot = zoneSpot({ sheet: open, band: band !== null, folded, wide, popover: setDown || (dockUp && wide), under });
   const zone = useRef<HTMLDivElement>(null);
   const aim = useAim(zone, folded);
   useEffect(() => {
@@ -149,12 +151,13 @@ function Stage({ stage, mode, page, band, films, tutorials, invite, chat, dock, 
         onDropFiles(event.dataTransfer);
       }}
     >
-      {!band && <FrontDoor films={films.films.length} filmsRef={filmsTab} helpRef={frontHelp} onSheet={stage.openSheet} />}
+      {!band && <FrontDoor inert={behind} films={films.films.length} filmsRef={filmsTab} onSheet={stage.openSheet} />}
       <div
         id='content'
         data-wt='content'
         data-page={page}
         className='wt-stage-content'
+        inert={behind}
         {...(onFilm ? { ...stage.wakeProps, onPointerMoveCapture: aim } : {})}
         onPointerDown={stage.rest}
         onScrollCapture={(event) => {
@@ -164,23 +167,23 @@ function Stage({ stage, mode, page, band, films, tutorials, invite, chat, dock, 
       >
         {children}
       </div>
-      {under && <PhoneChat chat={chat} onShow={open === null && !covered} />}
+      {under && <PhoneChat chat={chat} onShow={!open && !covered} inert={behind} />}
       {band && (
-        <div className='wt-foot' inert={covered} {...stage.footProps}>
+        <div className='wt-foot' inert={covered || behind} {...stage.footProps}>
           <div {...stage.wakeProps}>
             <Band
               ref={stage.bandRef}
               view={band}
               folded={folded}
-              anchors={{ title, invite: inviteTab, chat: chatTab, help }}
+              anchors={{ title, invite: inviteTab, chat: chatTab }}
               sheet={sheet}
               onSheet={stage.openSheet}
               credsRef={creds}
               requests={
                 place === 'band' && (
                   <>
-                    <BandRequests desk={requests} onAll={() => stage.openSheet('room')} />
-                    <BandLines desk={lines} room={BAND_LINES - bandUse(requests)} onAll={() => stage.openSheet('room')} />
+                    <BandRequests desk={requests} onAll={() => stage.openSheet('people')} />
+                    <BandLines desk={lines} room={BAND_LINES - bandUse(requests)} onAll={() => stage.openSheet('people')} />
                   </>
                 )
               }
@@ -198,7 +201,6 @@ function Stage({ stage, mode, page, band, films, tutorials, invite, chat, dock, 
               chatTab={!under}
               onSheet={stage.openSheet}
               onTitle={() => titleMenu.setOpen(true)}
-              onHelp={() => helpMenu.setOpen(true)}
               onUnfold={stage.unfold}
             />
           )}
@@ -212,7 +214,7 @@ function Stage({ stage, mode, page, band, films, tutorials, invite, chat, dock, 
         {place === 'slip' && (
           <>
             <SlipRequest desk={requests} spot={spot} />
-            <SlipLines desk={lines} folded={folded} named={named && band !== null} yields={under || setDown} spot={spot} onAll={() => stage.openSheet('room')} />
+            <SlipLines desk={lines} folded={folded} named={named && band !== null} yields={under || setDown} spot={spot} onAll={() => stage.openSheet('people')} />
           </>
         )}
         <Notices spot={spot} />
@@ -246,24 +248,13 @@ function Stage({ stage, mode, page, band, films, tutorials, invite, chat, dock, 
               anchor={folded ? stripChat : chatTab}
               edge={edge}
               container={root}
-              onShow={open === null && !covered}
+              onShow={!open && !covered}
             />
           )}
         </>
       )}
       {!band && <FilmMenu id={POPOVER.films} anchor={filmsTab} side='bottom' align='end' container={root} {...films} />}
-      <TutorialsMenu
-        id={POPOVER.tutorials}
-        context={tutorials}
-        anchor={band ? help : frontHelp}
-        side={band ? 'top' : 'bottom'}
-        container={root}
-        onRunning={stage.setTour}
-      />
-      <Sheet open={open !== null} onClose={stage.closeSheet} label={open?.label ?? ''} heading={open?.heading} container={root} className='wt-stage-sheet'>
-        {open?.body}
-        <SheetRequests desk={requests} everyone={sheet === 'room'} lines={lines} />
-      </Sheet>
+      <RoomSheet {...card} tab={sheet} onTab={stage.openSheet} onClose={stage.closeSheet} container={root} foot={<SheetRequests desk={requests} everyone={sheet === 'people'} lines={lines} />} />
 
       {dragging && (
         <div className='wt-drop' aria-hidden='true'>

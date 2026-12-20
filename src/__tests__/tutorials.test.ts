@@ -73,7 +73,6 @@ function conditionsOf(step: Step): Condition[] {
   return found;
 }
 
-const ROOM_SECTIONS = ['Invite', 'People', 'Who can share a tab', 'Shared in the room', 'You are sharing'];
 const PAGES = ['welcome', 'video', 'share', 'empty'];
 
 describe('bundled scripts', () => {
@@ -112,8 +111,7 @@ describe('bundled scripts', () => {
       }
       if (step.type !== 'point') continue;
       for (const ref of [step.target, ...(step.allow ?? [])]) {
-        if (ref.name === 'room.section') expect(ROOM_SECTIONS).toContain(ref.args?.title);
-        else expect(ref.args, `${step.id}: ${ref.name} takes no args`).toBeUndefined();
+        expect(ref.args, `${step.id}: ${ref.name} takes no args`).toBeUndefined();
       }
       for (const transition of step.advance) {
         if ('on' in transition && transition.on.event === 'clicked') {

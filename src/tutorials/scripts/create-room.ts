@@ -4,7 +4,7 @@ import type { AppTutorial } from '../kit';
 const createRoom: AppTutorial = {
   format: 1,
   id: 'create-room',
-  revision: 3,
+  revision: 4,
   title: 'Create a room and invite',
   summary: 'Start a room, send the link, and decide who gets in.',
   estimatedMinutes: 2,
@@ -63,14 +63,14 @@ const createRoom: AppTutorial = {
     {
       id: 'requests',
       type: 'point',
-      target: { name: 'room.section', args: { title: 'People' } },
+      target: { name: 'room.people' },
       allow: [{ name: 'header.room' }],
       lines: [
         { say: 'When a friend opens the link, they **ask to join**.', mood: 'pointing' },
         { say: 'They are then **at the door**, at the foot of the screen — you press **Let in**.' },
       ],
       advance: [{ when: { pred: 'room.hasRequests' }, goto: 'let-in' }],
-      assist: { name: 'openRoomPanel', label: 'Open the room panel' },
+      assist: { name: 'openRoomPanel', label: 'Open the room’s card' },
       next: true,
     },
     {
@@ -81,7 +81,7 @@ const createRoom: AppTutorial = {
       skipIf: { not: { pred: 'room.hasRequests' } },
       lines: [{ say: 'Someone is knocking! Press **Let in** — or **Decline**.', mood: 'surprised' }],
       advance: [{ when: { not: { pred: 'room.hasRequests' } }, goto: 'done' }],
-      assist: { name: 'openRoomPanel', label: 'Open the room panel' },
+      assist: { name: 'openRoomPanel', label: 'Open the room’s card' },
     },
     {
       id: 'done',

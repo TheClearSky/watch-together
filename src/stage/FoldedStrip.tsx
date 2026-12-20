@@ -3,10 +3,11 @@ import { Button, cx, Icon, Numeral, Plate, popoverAnchorProps, Tab, Tabs, Title,
 import type { BandView } from './Band';
 import { AsksCount, Count } from './Band';
 import { LineOfNames } from '../names/LineOfNames';
+import type { SheetTab } from '../sheet/tabs';
+import { moreTab } from '../sheet/tabs';
 import { showingPlate } from './bandModel';
 import { useProgress } from './useProgress';
 import { POPOVER } from './useStage';
-import type { SheetName } from './useStage';
 
 type FoldedStripProps = {
   view: BandView;
@@ -15,9 +16,8 @@ type FoldedStripProps = {
   chatRef: Ref<HTMLButtonElement>;
   /** Not where the chat lies under the film already. */
   chatTab: boolean;
-  onSheet(name: SheetName): void;
+  onSheet(tab: SheetTab): void;
   onTitle(): void;
-  onHelp(): void;
   onUnfold(): void;
 };
 
@@ -33,7 +33,7 @@ function ProgressRule({ clock }: { clock: BandView['clock'] }) {
 
 /** The band folded to 40 px while the film plays. A press on the paper itself
  *  unfolds it; the title, the tabs and Take back work from here. */
-function FoldedStrip({ view, folded, ref, chatRef, chatTab, onSheet, onTitle, onHelp, onUnfold }: FoldedStripProps) {
+function FoldedStrip({ view, folded, ref, chatRef, chatTab, onSheet, onTitle, onUnfold }: FoldedStripProps) {
   const chat = usePopover(POPOVER.chat);
   const inRoom = view.roomLabel !== null;
   return (
@@ -69,7 +69,7 @@ function FoldedStrip({ view, folded, ref, chatRef, chatTab, onSheet, onTitle, on
         <span className='wt-strip-who'>
           {inRoom && (
             <>
-              <LineOfNames context='strip' people={view.people} holder={view.holder} onTakeBack={view.onTakeBack} onAll={() => onSheet('room')} />
+              <LineOfNames context='strip' people={view.people} holder={view.holder} onTakeBack={view.onTakeBack} onAll={() => onSheet('people')} />
               <i className='wt-strip-v wt-strip-wide' aria-hidden='true' />
               <span className='wt-strip-here'>
                 <Numeral size='t22' tight>
@@ -95,11 +95,11 @@ function FoldedStrip({ view, folded, ref, chatRef, chatTab, onSheet, onTitle, on
               <Count n={view.unread} label='unread messages' />
             </Tab>
           )}
-          <Tab data-part='more' aria-haspopup='dialog' onClick={() => onSheet('more')}>
+          <Tab data-part='more' aria-haspopup='dialog' onClick={() => onSheet(moreTab(inRoom))}>
             MORE
             <AsksCount view={view} />
           </Tab>
-          <Tab help data-part='help' aria-haspopup='menu' onClick={onHelp} />
+          <Tab help data-part='help' aria-haspopup='dialog' onClick={() => onSheet('help')} />
         </Tabs>
         <Button variant='act' cap iconAfter='chevu' data-wt='unfold' data-part='unfold' aria-label='Unfold the band' className='wt-foot-act wt-unfold' onClick={onUnfold}>
           <span>Unfold</span>

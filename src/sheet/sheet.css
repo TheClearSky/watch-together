@@ -1,0 +1,521 @@
+/* The room's card: the paper sheet from the right, its tabs and its pages. (The sheet itself is ui.css.) */
+
+/* ---- the frame: the head and the tabs stay while the page under them scrolls ---- */
+.wt-sheet.wt-stage-sheet {
+  --wt-head-h: 58px;
+  --wt-head-y: -30px; /* up over the sheet's own padding */
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 24px;
+}
+.wt-stage-sheet > * {
+  flex: none;
+}
+.wt-stage-sheet .wt-sheet-h,
+.wt-stage-sheet > .wt-tabs {
+  position: sticky;
+  z-index: 4;
+  margin-inline: -40px;
+  padding-inline: 40px;
+  background: inherit;
+}
+.wt-stage-sheet .wt-sheet-h {
+  top: var(--wt-head-y);
+  box-sizing: border-box;
+  min-height: var(--wt-head-h);
+  margin-block: 0;
+  padding-bottom: 12px;
+}
+.wt-stage-sheet > .wt-tabs {
+  top: calc(var(--wt-head-h) + var(--wt-head-y));
+  padding-bottom: 10px;
+  border: 0;
+}
+/* the thick and the thin rule under the tabs, as wide as the page */
+.wt-stage-sheet > .wt-tabs::after {
+  left: 40px;
+  right: 40px;
+  bottom: 0;
+  height: 2px;
+  box-sizing: content-box;
+  border-top: 2px solid var(--wt-ink);
+  border-bottom: 1px solid var(--wt-ink);
+}
+.wt-sheet-page {
+  padding-top: 20px;
+}
+.wt-sheet-page[data-page='films'],
+.wt-sheet-page[data-page='films'] > * {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+}
+/* clear of what stands at the foot, when the keyboard walks down the page */
+.wt-sheet-page :is(button, a, input) {
+  scroll-margin: 130px 0 120px;
+}
+
+/* ---- what the pages share ---- */
+.wt-card-sec {
+  position: relative;
+  display: grid;
+  gap: 10px;
+  margin-top: 18px;
+  padding-top: 16px;
+}
+.wt-card-page.wt-card-sec,
+.wt-card-page > .wt-card-sec:first-child {
+  margin-top: 0;
+  padding-top: 0;
+}
+.wt-card-rule::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 2px;
+  box-sizing: content-box;
+  border-top: 2px solid var(--wt-ink);
+  border-bottom: 1px solid var(--wt-ink);
+}
+.wt-card-hair {
+  border-top: 1px solid rgb(11 10 8 / 0.22);
+}
+.wt-card-p {
+  margin: 0;
+  font: 500 var(--wt-t2) / 1.5 var(--wt-font-ui);
+  color: var(--wt-soft);
+  overflow-wrap: anywhere;
+}
+
+/* ---- People: one card each, what lies open comes right under its own row ---- */
+.wt-pcards {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-flow: row dense;
+  gap: 11px 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.wt-pcards > li {
+  display: grid;
+  min-width: 0;
+}
+.wt-pcards-all {
+  grid-column: 1 / -1;
+}
+.wt-pcard {
+  container-type: inline-size;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+  height: 118px;
+  padding: 12px 12px 0;
+  border: 0;
+  text-align: left;
+  cursor: pointer;
+  color: var(--wt-ink);
+  background: var(--wt-paper-lit);
+  box-shadow: inset 0 0 0 1px rgb(11 10 8 / 0.5), 0 1px 0 #d6d3cc, 0 2px 0 #b9b8bd;
+}
+.wt-pcard:hover {
+  box-shadow: inset 0 0 0 1px var(--wt-ink), 0 1px 0 #d6d3cc, 0 2px 0 #b9b8bd;
+}
+.wt-pcard .wt-pstw {
+  margin-bottom: 2px;
+}
+/* (as wide as the card, before the squeeze; the line is as tall as Devanagari needs, and takes no more room) */
+.wt-pcard .wt-pcard-n {
+  max-width: calc(100cqw / 0.86);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.5;
+  margin-block: -5px;
+}
+.wt-pcard .wt-mark {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.2;
+}
+.wt-pcard .wt-rm {
+  --wt-rm-ground: var(--wt-paper-lit);
+}
+.wt-pcard .wt-rm-credit {
+  top: 1px;
+}
+/* the name needs the whole line: "has the remote" stands beside the stamp */
+.wt-pcard .wt-pcard-high .wt-rm-credit {
+  left: 0;
+  top: -31px;
+  margin-left: 48px;
+}
+.wt-pcard .wt-pcard-away {
+  position: absolute;
+  left: 60px;
+  top: 13px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.wt-pcard-away::before {
+  content: '';
+  width: 5px;
+  height: 5px;
+  border: 1.5px solid var(--wt-ink);
+  border-radius: 50%;
+}
+.wt-pcard .wt-pcard-ch {
+  position: absolute;
+  right: 10px;
+  bottom: 12px;
+  display: none;
+}
+.wt-pcard--open {
+  background: var(--wt-paper-shade);
+  box-shadow: inset 0 0 0 1.5px var(--wt-ink);
+}
+.wt-pcard--open:hover {
+  box-shadow: inset 0 0 0 1.5px var(--wt-ink);
+}
+.wt-pcard--open .wt-rm {
+  --wt-rm-ground: var(--wt-paper-shade);
+}
+.wt-pcard--open .wt-pcard-ch {
+  display: block;
+  top: 12px;
+  bottom: auto;
+  transform: rotate(180deg);
+}
+/* the card runs into what it opened */
+.wt-pcard--open::after {
+  content: '';
+  position: absolute;
+  left: 24px;
+  right: 24px;
+  bottom: -12px;
+  height: 13.5px;
+  background: var(--wt-paper-shade);
+  box-shadow: inset 1.5px 0 0 var(--wt-ink), inset -1.5px 0 0 var(--wt-ink);
+}
+.wt-pcard--door {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px rgb(11 10 8 / 0.5);
+}
+
+/* ---- the open card ---- */
+.wt-popen {
+  display: grid;
+  gap: 6px;
+  padding: 14px 18px 16px;
+  background: var(--wt-paper-shade);
+  box-shadow: inset 0 0 0 1.5px var(--wt-ink);
+}
+.wt-pc {
+  display: flex;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+.wt-pc-k {
+  flex: none;
+  width: 144px;
+}
+.wt-pc-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  margin-left: -7px;
+}
+.wt-pc-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.wt-pc-o {
+  padding: 6px 7px;
+  border: 0;
+  border-radius: 2px;
+  background: none;
+  cursor: pointer;
+  font: 700 var(--wt-t2) / 1 var(--wt-font-label);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--wt-soft);
+}
+.wt-pc-o:hover {
+  text-decoration: underline 1px;
+  text-underline-offset: 4px;
+}
+.wt-pc-o[aria-checked='true'] {
+  background: var(--wt-ink);
+  color: var(--wt-paper);
+  text-decoration: none;
+}
+.wt-pc-d {
+  font: 700 var(--wt-t2) / 1 var(--wt-font-label);
+  color: var(--wt-soft);
+}
+.wt-premote {
+  display: flex;
+  align-items: center;
+  gap: 4px 10px;
+  margin-top: 2px;
+}
+.wt-premote .wt-card-p {
+  flex: 1;
+  min-width: 0;
+}
+.wt-pseals {
+  display: flex;
+  align-items: center;
+  gap: 14px 34px;
+  margin-top: 8px;
+  padding-top: 14px;
+  border-top: 1px solid rgb(11 10 8 / 0.22);
+}
+.wt-pseals > span {
+  min-width: 0;
+}
+.wt-pseals b {
+  overflow-wrap: anywhere;
+}
+
+/* ---- what I may do, where the room is not mine ---- */
+.wt-mypart {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font: 500 var(--wt-t2) / 1.5 var(--wt-font-ui);
+  color: var(--wt-soft);
+}
+.wt-mypart li {
+  position: relative;
+  padding-left: 26px;
+  overflow-wrap: anywhere;
+}
+.wt-mypart .wt-ic {
+  position: absolute;
+  left: 2px;
+  top: 4px;
+  color: var(--wt-ink);
+}
+.wt-mypart b {
+  font: 700 var(--wt-t3) / 1.4 var(--wt-font-ui);
+  color: var(--wt-ink);
+}
+
+/* ---- the link again, and the way out ---- */
+.wt-more-invite {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+.wt-more-link,
+.wt-more-invite .wt-field-paper {
+  flex: 1;
+  min-width: 0;
+}
+.wt-more-link {
+  padding: 8px 2px 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--wt-ink);
+  font: 400 var(--wt-t3) / 1.4 var(--wt-font-ui);
+}
+.wt-more-acts {
+  display: flex;
+  flex: none;
+  gap: 10px;
+}
+.wt-more-qr {
+  display: grid;
+  grid-template-columns: 168px 1fr;
+  align-items: center;
+  gap: 16px;
+}
+.wt-more-qr svg {
+  display: block;
+  width: 168px;
+  height: 168px;
+}
+.wt-leave {
+  grid-template-columns: auto 1fr;
+  align-items: baseline;
+  gap: 12px;
+}
+.wt-leave .wt-act[aria-disabled='true'] {
+  cursor: default;
+}
+
+/* ---- Films: what the room can watch, then my own ---- */
+.wt-shown {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.wt-shown li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 10px 0 12px;
+  border-bottom: 1px solid rgb(11 10 8 / 0.22);
+}
+.wt-shown-t {
+  flex: 1 0 100%;
+  min-width: 0;
+}
+.wt-shown-t > * {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wt-shown-t b {
+  font: 700 var(--wt-t3) / 1.5 var(--wt-font-ui);
+}
+.wt-shown-t small {
+  font: 500 var(--wt-t2) / 1.4 var(--wt-font-ui);
+  color: var(--wt-soft);
+}
+.wt-shown-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+.wt-card-sec + .wt-library {
+  margin-top: 18px;
+}
+
+/* ---- Help and About ---- */
+.wt-lessons,
+.wt-about {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.wt-lessons li {
+  border-bottom: 1px solid rgb(11 10 8 / 0.22);
+}
+.wt-lessons button {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 48px;
+  padding: 8px 4px;
+  border: 0;
+  background: none;
+  color: var(--wt-ink);
+  text-align: left;
+  cursor: pointer;
+}
+.wt-lessons button:hover {
+  background: var(--wt-paper2);
+}
+.wt-lessons b {
+  flex: 1;
+  font: 700 var(--wt-t3) / 1.3 var(--wt-font-ui);
+}
+.wt-lessons small {
+  font: 500 var(--wt-t2) / 1.4 var(--wt-font-ui);
+  color: var(--wt-soft);
+}
+.wt-about {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 22px;
+}
+
+/* ---- a phone: the whole width, two cards in a row, and room for a thumb ---- */
+@media (max-width: 767px) {
+  .wt-sheet.wt-stage-sheet {
+    --wt-head-y: -24px;
+  }
+  .wt-stage-sheet .wt-sheet-h,
+  .wt-stage-sheet > .wt-tabs {
+    margin-inline: -16px;
+    padding-inline: 16px;
+  }
+  .wt-stage-sheet > .wt-tabs {
+    justify-content: space-between;
+    gap: 0;
+  }
+  .wt-stage-sheet > .wt-tabs::after {
+    left: 16px;
+    right: 16px;
+  }
+  .wt-pcards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .wt-popen {
+    padding-inline: 14px;
+  }
+  .wt-pc {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    margin-bottom: 6px;
+  }
+  .wt-pc-k {
+    width: auto;
+  }
+  .wt-pc-cell {
+    gap: 2px;
+  }
+  .wt-premote {
+    flex-wrap: wrap;
+  }
+  .wt-premote .wt-pc-k {
+    flex-basis: 100%;
+  }
+  .wt-pseals {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .wt-more-invite {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .wt-more-acts > .wt-btn {
+    flex: 1;
+  }
+  .wt-leave {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+}
+/* too low for anything but the page itself */
+@media (max-height: 480px) {
+  .wt-stage-sheet .wt-sheet-h,
+  .wt-stage-sheet > .wt-tabs {
+    position: relative;
+    top: 0;
+  }
+}
+@media (pointer: coarse) {
+  .wt-stage-sheet > .wt-tabs .wt-tab,
+  .wt-pc-o,
+  .wt-sheet-page .wt-act,
+  .wt-sheet-page .wt-btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .wt-pc-o {
+    padding-inline: 10px;
+  }
+  .wt-pc-row {
+    margin-left: 0;
+  }
+  .wt-sheet-page .wt-act {
+    display: inline-flex;
+    align-items: center;
+  }
+}

@@ -12,7 +12,6 @@ import {
   joining,
   peopleHere,
   revealPlayerControls,
-  roomSection,
   shown,
   visibleVideo,
   withText,
@@ -32,12 +31,13 @@ import {
 
 /** Targets without arguments — these also report `clicked` events. */
 const plainTargets = {
-  'header.library': () => shown('headerLibrary'),
+  // (While the room's card is open the band is out of reach: the card's own tab does the same.)
+  'header.library': () => shown('cardFilms') ?? shown('headerLibrary'),
   // The way back to the start page, and to another film, is the menu on the
   // title (point at the title until it is open).
   'header.welcome': () => shown('headerWelcome') ?? shown('headerFilm'),
   'header.open': () => shown('headerOpen') ?? shown('headerFilm'),
-  'header.room': () => shown('headerRoom'),
+  'header.room': () => shown('cardPeople') ?? shown('headerRoom'),
   'header.tutorials': () => shown('headerTutorials'),
   /** The Welcome page's ticket booth (create / join / invite, one click each). */
   'welcome.ticket': () => shown('welcomeTicket'),
@@ -68,8 +68,11 @@ const plainTargets = {
   /** "Showing · 2 on stream" and its stop button. */
   'player.sharing': () => shown('stopShare')?.parentElement ?? null,
   'room.panel': () => shown('roomPanel'),
-  /** The room panel's invitation. */
+  /** The room's card: the invitation, the people, the room's rule (the owner's only), what is on. */
   'room.copyLink': () => shown('roomShareInvite'),
+  'room.people': () => shown('roomCast'),
+  'room.rule': () => shown('roomRule'),
+  'room.films': () => shown('roomFilms'),
   'room.letIn': () => shown('letIn'),
   /** Who is at the door, with the answers. */
   'room.door': () => shown('knock'),
@@ -96,12 +99,7 @@ function str(args: JsonArgs, key: string): string {
 }
 
 const tutorialKit = defineKit({
-  targets: {
-    ...plainTargets,
-    /** A section of the room panel by its title: Invite,
-     *  People, Who can share a tab, Shared in the room, You are sharing. */
-    'room.section': (args: JsonArgs) => roomSection(str(args, 'title')),
-  },
+  targets: plainTargets,
   events: ['clicked', 'video.play', 'video.pause', 'video.volume', 'fullscreen.changed'],
   predicates: {
     /** `{page}`: welcome | video | share | empty. */
@@ -116,8 +114,7 @@ const tutorialKit = defineKit({
     /** `{n}` */
     'room.peopleAtLeast': (args: JsonArgs) => peopleHere() >= (typeof args.n === 'number' ? args.n : 1),
     'room.panelOpen': () => shown('roomPanel') !== null,
-    /** Only the owner sees "Who can share a tab". */
-    'room.isOwner': () => roomSection('Who can share a tab') !== null,
+    'room.isOwner': () => shown('roomRule') !== null,
     'room.hasRequests': () => hasJoinRequests(),
     /** The ticket booth is on screen (the Welcome page, not in a room yet). */
     'welcome.ticketShown': () => shown('welcomeTicket') !== null,
@@ -157,10 +154,13 @@ const tutorialKit = defineKit({
       requestAnimationFrame(() => click(shown('headerWelcome')));
     },
     openLibrary: () => {
-      if (shown('sidebar') === null) click(shown('headerLibrary'));
+      if (shown('sidebar') === null) click(plainTargets['header.library']());
     },
     openRoomPanel: () => {
-      if (shown('roomPanel') === null && inRoom()) click(shown('headerRoom'));
+      if (shown('roomPanel') === null && inRoom()) click(plainTargets['header.room']());
+    },
+    openRoomFilms: () => {
+      if (shown('roomFilms') === null && inRoom()) click(plainTargets['header.library']());
     },
     openSettings: () => {
       revealPlayerControls();

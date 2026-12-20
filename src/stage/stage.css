@@ -422,8 +422,7 @@
 }
 
 /* ---- menus, popovers, sheets ------------------------------------------------------------------------------ */
-.wt-film-menu,
-.wt-tut-menu {
+.wt-film-menu {
   max-width: min(420px, calc(100vw - 16px));
   max-height: calc(100dvh - var(--wt-band-h) - 24px);
   overflow-y: auto;
@@ -443,16 +442,12 @@
   font: 400 var(--wt-t2) / 1.4 var(--wt-font-ui);
   color: var(--wt-soft);
 }
-.wt-film-menu-note,
-.wt-tut-time {
+.wt-film-menu-note {
   flex: none;
   font: 600 var(--wt-t1) / 1 var(--wt-font-label);
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--wt-soft);
-}
-.wt-kicker.wt-tut-h {
-  padding: 10px 12px 6px;
 }
 .wt-invite-pop {
   width: min(420px, calc(100vw - 32px));
@@ -468,17 +463,6 @@
 .wt-invite-pop .wt-invitation {
   margin-bottom: 8px;
 }
-.wt-sheet.wt-stage-sheet {
-  display: flex;
-  flex-direction: column;
-  padding-bottom: 24px;
-}
-.wt-stage-sheet > * {
-  flex: none;
-}
-.wt-stage-sheet .wt-sheet-h {
-  margin-bottom: 14px;
-}
 .wt-library.wt-nightbox {
   flex: 1 0 320px;
   min-height: 0;
@@ -490,77 +474,6 @@
 .wt-library [data-wt='library-pane'] > :last-child {
   width: 100%;
   max-width: none;
-}
-/* the room's people, written for night, read on paper: the same names, the paper's colours */
-.wt-oldpaper {
-  --color-primary-white: var(--wt-ink);
-  --color-primary-black: var(--wt-paper);
-  --color-secondary-black: var(--wt-paper);
-  --color-primary-dark-gray: var(--wt-paper2);
-  --color-secondary-dark-gray: rgb(11 10 8 / 0.18);
-  --color-primary-light-gray: var(--wt-soft);
-  --color-secondary-light-gray: var(--wt-soft);
-  --color-accent: var(--wt-ink);
-  --color-status-completed: var(--wt-ink);
-  --color-status-warning: var(--wt-ink);
-  --color-status-errored: var(--wt-red-ink);
-  color: var(--wt-ink);
-}
-.wt-oldpaper .wt-nightbox {
-  --color-primary-white: var(--wt-on-dark);
-}
-.wt-oldpaper form input {
-  border-color: var(--wt-ink);
-}
-.wt-oldpaper form input::placeholder {
-  color: var(--wt-soft);
-  opacity: 1;
-}
-.wt-oldpaper form button:disabled {
-  background: none;
-  color: var(--wt-soft);
-  opacity: 1;
-}
-.wt-more {
-  padding-bottom: 8px;
-}
-.wt-more-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.wt-more-list li {
-  border-bottom: 1px solid rgb(11 10 8 / 0.18);
-}
-.wt-more-item {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  width: 100%;
-  min-height: 52px;
-  padding: 8px 4px;
-  border: 0;
-  background: none;
-  color: var(--wt-ink);
-  font: 700 var(--wt-t3) / 1.3 var(--wt-font-ui);
-  text-align: left;
-  cursor: pointer;
-}
-.wt-more-item:hover {
-  background: var(--wt-paper2);
-}
-.wt-more-item > span {
-  flex: 1;
-}
-.wt-more-item small {
-  display: block;
-  font: 400 var(--wt-t2) / 1.4 var(--wt-font-ui);
-  color: var(--wt-soft);
-}
-.wt-more-log {
-  display: grid;
-  gap: 12px;
-  margin-top: 26px;
 }
 .wt-log {
   display: grid;
@@ -789,7 +702,7 @@
     min-width: 44px;
     min-height: 44px;
   }
-  :is(.wt-library, .wt-oldpaper, .wt-share-top) :is(button, [role='tab'], label:has(input[type='radio'], input[type='checkbox'])) {
+  :is(.wt-library, .wt-share-top) :is(button, [role='tab'], label:has(input[type='radio'], input[type='checkbox'])) {
     min-width: 44px;
     min-height: 44px;
   }

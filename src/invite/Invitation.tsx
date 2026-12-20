@@ -1,10 +1,11 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { renderSVG } from 'uqr';
 import { roomTitle } from '../join/roomTitle';
 import { Button, cx, Icon, Kicker, Rules, Stamp, Title } from '../ui';
 import type { IconName } from '../ui';
-import { copyText, INSTAGRAM_MESSAGES, inviteText, inviteWays, shareInvite } from './inviteModel';
+import { INSTAGRAM_MESSAGES, inviteText, inviteWays, shareInvite } from './inviteModel';
 import type { Invite } from './inviteModel';
+import { useSendInvite } from './useSendInvite';
 import './invite.css';
 
 type InvitationProps = {
@@ -23,21 +24,12 @@ type InvitationProps = {
   onPutAway?: () => void;
 };
 
-const COPIED_MS = 2000;
-
 /** Every way to hand the link over: the card copies it, the rest is one row below. */
 function Invitation({ invite, seed, owner, ground, heading = false, onSent, onNotice, onPutAway }: InvitationProps) {
   const { code, link, from } = invite;
-  const [copied, setCopied] = useState(false);
-  // Counts the refusals, so each one selects the link again.
-  const [refused, setRefused] = useState(0);
+  const { copied, refused, copy, share } = useSendInvite(invite, onSent);
   const [more, setMore] = useState<'qr' | 'ways' | null>(null);
   const linkField = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (!copied) return;
-    const timer = window.setTimeout(() => setCopied(false), COPIED_MS);
-    return () => window.clearTimeout(timer);
-  }, [copied]);
   useLayoutEffect(() => {
     if (refused === 0) return;
     linkField.current?.focus();
@@ -46,21 +38,6 @@ function Invitation({ invite, seed, owner, ground, heading = false, onSent, onNo
   const qr = useMemo(() => (more === 'qr' ? renderSVG(link, { border: 2, whiteColor: '#fffdf7', blackColor: '#0b0a08' }) : ''), [more, link]);
   const ways = inviteWays(invite);
 
-  const copy = async (text = link): Promise<boolean> => {
-    const ok = await copyText(text);
-    if (ok) {
-      setCopied(true);
-      setRefused(0);
-      onSent?.();
-    } else setRefused((times) => times + 1);
-    return ok;
-  };
-  /** The phone's own sheet, which has everything installed on it; without one, a copy. */
-  const share = async () => {
-    const how = await shareInvite(invite);
-    if (how === 'sent') onSent?.();
-    else if (how === 'no-sheet') await copy();
-  };
   const instagram = async () => {
     const how = await shareInvite(invite);
     if (how === 'sent') return onSent?.();
