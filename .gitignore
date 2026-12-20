@@ -23,3 +23,6 @@ playwright-report/
 verification/
 review/
 src/ui/gallery/
+
+# Working notes, not part of the app
+research/
