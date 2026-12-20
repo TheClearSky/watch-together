@@ -1,26 +1,33 @@
-/* Tailwind entry for watch-together — the same arrangement as Nodestra:
- * Tailwind v4 through `@tailwindcss/vite`, no config file, tokens in `@theme`,
- * class scanning scoped to `src/`. The palette is the "stage" of Nodestra's
- * homepage: warm near-blacks, ivory text, a gold accent (2026-10-03: "see the
- * style of react-blender-nodes-sound homepage and use that instead"). The
- * token NAMES stay Nodestra's so code reads the same across the two apps. */
+/* Tailwind entry for watch-together: Tailwind v4 through `@tailwindcss/vite`, no
+ * config file, class scanning scoped to `src/`. The design tokens (night, paper,
+ * ink, one gold, the type ladder) live in `ui/tokens.css`, the component CSS in
+ * `ui/ui.css`. */
 @import 'tailwindcss' source('.');
+@import '@fontsource/shippori-mincho-b1/latin-800.css';
+@import '@fontsource/barlow-condensed/latin-600.css';
+@import '@fontsource/barlow-condensed/latin-700.css';
+@import '@fontsource/barlow-condensed/latin-800.css';
+@import './ui/tokens.css';
+@import './ui/ui.css';
 
+/* The old token names, pointed at the new palette until the last component that
+ * uses them is rebuilt. Status colours have no hue any more: state is said in
+ * words and marks, never by green, yellow or red alone. */
 @theme static {
-  --color-primary-white: #f4ead8;
-  --color-primary-black: #0c0807;
-  --color-secondary-black: #140d0b;
-  --color-primary-dark-gray: #1d1411;
-  --color-secondary-dark-gray: #33251e;
-  --color-primary-gray: #4a372d;
-  --color-secondary-light-gray: #7d6a5c;
-  --color-primary-light-gray: #a8957f;
+  --color-primary-white: #f4f1e8;
+  --color-primary-black: #05041a;
+  --color-secondary-black: #0a0826;
+  --color-primary-dark-gray: #100e30;
+  --color-secondary-dark-gray: #2b2945;
+  --color-primary-gray: #6b6880;
+  --color-secondary-light-gray: #8f8ca3;
+  --color-primary-light-gray: #c9c6d6;
 
   /* Gold; text ON it is dark (text-primary-black). */
-  --color-accent: #e9d3a8;
-  --color-status-completed: #2ecc71;
-  --color-status-warning: #f1c40f;
-  --color-status-errored: #e74c3c;
+  --color-accent: #e3c46f;
+  --color-status-completed: #f4f1e8;
+  --color-status-warning: #e3c46f;
+  --color-status-errored: #f4f1e8;
 }
 
 @layer base {
@@ -31,14 +38,11 @@
     height: 100%;
   }
 
-  /* Scrollbars on the stage: thin, a translucent gold thumb, no track —
-   * everywhere (app, the folder library's panels, its portaled menus). */
+  /* Scrollbars: thin, the dark control edge on night, everywhere (app, the
+   * folder library's panels, its portaled menus). */
   * {
     scrollbar-width: thin;
-    scrollbar-color: rgb(233 211 168 / 0.22) transparent;
-  }
-  *:hover {
-    scrollbar-color: rgb(233 211 168 / 0.38) transparent;
+    scrollbar-color: var(--wt-edge-dark) var(--wt-night);
   }
   /* Safari (no scrollbar-color yet). Chrome ignores these once
    * scrollbar-color is set. */
@@ -48,48 +52,66 @@
   }
   ::-webkit-scrollbar-track,
   ::-webkit-scrollbar-corner {
-    background: transparent;
+    background: var(--wt-night);
   }
   ::-webkit-scrollbar-thumb {
     border: 3px solid transparent;
-    border-radius: 999px;
-    background: rgb(233 211 168 / 0.22) padding-box;
-  }
-  ::-webkit-scrollbar-thumb:hover {
-    background: rgb(233 211 168 / 0.45) padding-box;
+    border-radius: 2px;
+    background: var(--wt-edge-dark) padding-box;
   }
 
   body {
     margin: 0;
-    background: var(--color-primary-black);
-    color: var(--color-primary-white);
-    font-family:
-      system-ui,
-      -apple-system,
-      'Segoe UI',
-      Roboto,
-      sans-serif;
+    background: var(--wt-night);
   }
 }
 
 /* The folder library's public tokens (easy-folder-management-ui): set at the
  * root and UNLAYERED, so they beat the library's layered defaults and reach
- * its portaled menus and dialogs too. Slot classes live in src/theme/stageTheme.ts. */
+ * its portaled menus and dialogs too. Panels are night; whatever opens over the
+ * page (menus, dialogs, toasts) is paper: `theme/stageTheme.ts` puts `.efm-paper`
+ * on those, which swaps the same tokens for that subtree. */
 :root {
-  --efm-surface: #140d0b;
-  --efm-surface-raised: #1d1411;
-  --efm-surface-sunken: #0c0807;
-  --efm-border: #33251e;
-  --efm-hover: #2a1d17;
-  --efm-control: #4a372d;
-  --efm-fg: #f4ead8;
-  --efm-fg-muted: #a8957f;
-  --efm-fg-disabled: #7d6a5c;
-  --efm-accent: #e9d3a8;
-  --efm-on-accent: #1a100d;
-  --efm-selection: rgb(233 211 168 / 0.16);
-  --efm-warning: #f1c40f;
-  --efm-danger: #e74c3c;
-  --efm-success: #2ecc71;
-  --efm-overlay: rgb(5 2 2 / 0.72);
+  --efm-surface: var(--wt-night);
+  --efm-surface-raised: var(--wt-night2);
+  --efm-surface-sunken: var(--wt-night0);
+  --efm-border: #2b2945;
+  --efm-hover: #16133a;
+  --efm-control: var(--wt-edge-dark);
+  --efm-fg: var(--wt-on-dark);
+  --efm-fg-muted: var(--wt-muted);
+  --efm-fg-disabled: #8f8ca3;
+  --efm-accent: var(--wt-gold-text);
+  --efm-on-accent: var(--wt-on-gold);
+  --efm-focus: var(--wt-crystal);
+  --efm-selection: rgb(201 198 214 / 0.16);
+  --efm-warning: var(--wt-gold-text);
+  --efm-danger: var(--wt-on-dark);
+  --efm-success: var(--wt-on-dark);
+  --efm-overlay: var(--wt-veil);
+}
+.efm-paper {
+  --efm-surface: var(--wt-paper);
+  --efm-surface-raised: var(--wt-paper);
+  --efm-surface-sunken: var(--wt-paper-shade);
+  --efm-border: rgb(11 10 8 / 0.18);
+  --efm-hover: var(--wt-paper2);
+  --efm-control: var(--wt-ink);
+  --efm-fg: var(--wt-ink);
+  --efm-fg-muted: var(--wt-soft);
+  --efm-fg-disabled: #67636f;
+  --efm-accent: var(--wt-ink);
+  --efm-on-accent: var(--wt-paper);
+  --efm-focus: var(--wt-ink);
+  --efm-selection: rgb(11 10 8 / 0.1);
+  --efm-warning: var(--wt-ink);
+  --efm-danger: var(--wt-red-ink);
+  --efm-success: var(--wt-ink);
+  color: var(--wt-ink);
+  background-image: var(--wt-grain);
+  scrollbar-color: var(--wt-edge-dark) var(--wt-paper-shade);
+}
+.wt-ui .efm-paper:focus-visible,
+.wt-ui .efm-paper :focus-visible {
+  outline-color: var(--wt-ink);
 }

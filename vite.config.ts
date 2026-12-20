@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath, URL } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
@@ -68,7 +68,16 @@ function bundledLicenses(): Plugin {
     generateBundle(_options, bundle) {
       const roots = new Set<string>();
       for (const output of Object.values(bundle)) {
-        if (output.type !== 'chunk') continue;
+        if (output.type !== 'chunk') {
+          // CSS-only packages (the fonts) have no module in any chunk: find
+          // them through the files the CSS pulled in.
+          for (const name of output.originalFileNames ?? []) {
+            if (!name.replaceAll('\\', '/').includes('node_modules/')) continue;
+            const root = packageRoot(isAbsolute(name) ? name : join(fileURLToPath(new URL('.', import.meta.url)), name));
+            if (root) roots.add(root);
+          }
+          continue;
+        }
         for (const id of Object.keys(output.modules)) {
           const normalized = id.replaceAll('\\', '/');
           // Anything that is not this app's own source: node_modules, and

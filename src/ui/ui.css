@@ -1,0 +1,1360 @@
+/* The component CSS that utilities express badly: paper, printed rules, numerals, stamps, seals. Every class
+ * carries the `wt-` prefix so nothing collides with the app's Tailwind utilities or the folder library's `efm:`
+ * classes. Reads the `--wt-*` tokens from `tokens.css`.
+ *
+ * Tailwind's preflight is NOT the design's reset: it makes svg `display:block` and makes buttons inherit
+ * letter-spacing. Every rule below sets those explicitly, so a primitive looks the same with or without it.
+ *
+ * MOTION: the resting CSS is the end state. Every animation lives inside
+ * `@media (prefers-reduced-motion: no-preference)` and runs only when a component adds its class on a state
+ * change (a title printed, a numeral risen, the remote handed over). Under reduced motion nothing runs.
+ */
+
+@property --wt-fill {
+  syntax: '<percentage>';
+  inherits: false;
+  initial-value: 0%;
+}
+@property --wt-left {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 1;
+}
+
+/* ---- the base type of a redesigned root (on <body>) -------------------------------------------- */
+.wt-ui {
+  font-family: var(--wt-font-ui);
+  font-size: var(--wt-t3);
+  line-height: 1.45;
+  color: var(--wt-on-dark);
+  -webkit-font-smoothing: antialiased;
+  font-variant-numeric: tabular-nums;
+}
+.wt-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* ---- focus: crystal on dark, ink on paper ------------------------------------------------------------- */
+.wt-ui :focus {
+  outline: none;
+}
+.wt-ui :focus-visible {
+  outline: 2px solid var(--wt-crystal);
+  outline-offset: 2px;
+}
+.wt-ui .wt-paper :focus-visible,
+.wt-ui .wt-on-paper:focus-visible {
+  outline-color: var(--wt-ink);
+}
+.wt-ui .wt-btn--gold:focus-visible {
+  outline-color: var(--wt-crystal);
+}
+
+/* ---- paper: grain + 100deg light fall-off + a 4-step diagonal edge, in four bodies ------------------- */
+.wt-paper {
+  position: relative;
+  color: var(--wt-ink);
+  background: var(--wt-grain), linear-gradient(100deg, var(--wt-paper-lit) 0%, var(--wt-paper) 45%, var(--wt-paper-shade) 100%);
+  box-shadow: var(--wt-edge-card);
+}
+.wt-paper--slip {
+  box-shadow: var(--wt-edge-slip);
+}
+.wt-paper--band {
+  box-shadow: var(--wt-edge-band);
+}
+.wt-paper--flat {
+  box-shadow: none;
+}
+/* an ink plate inside paper: text goes back to the dark-ground colours */
+.wt-on-ink {
+  background: var(--wt-ink);
+  color: var(--wt-on-dark);
+}
+
+/* ---- printed rules: double rules printed ON the card, inset, never flush to its edge ------------------- */
+.wt-rules {
+  position: absolute;
+  left: var(--wt-rules-x, 28px);
+  right: var(--wt-rules-x, 28px);
+  height: 6px;
+  box-sizing: border-box;
+  pointer-events: none;
+  border: 0 solid var(--wt-ink);
+  border-top-width: 2px;
+  border-bottom-width: 1px;
+}
+.wt-rules--top {
+  top: var(--wt-rules-y, 18px);
+}
+.wt-rules--bot {
+  bottom: var(--wt-rules-y, 18px);
+  border-top-width: 1px;
+  border-bottom-width: 2px;
+}
+/* a full-bleed band keeps only its top rule, edge to edge */
+.wt-rules--full {
+  left: 0;
+  right: 0;
+}
+.wt-hair {
+  height: 0;
+  border-top: 1px solid var(--wt-ink);
+}
+/* the printed diamond between names and statements */
+.wt-dia {
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  background: var(--wt-ink);
+  transform: rotate(45deg);
+  margin: 0 12px 2px;
+  flex: none;
+}
+.wt-dia--tight {
+  margin: 0 4px;
+}
+.wt-dia--dark {
+  background: var(--wt-on-dark);
+}
+
+/* ---- kickers and labels -------------------------------------------------------------------------------- */
+.wt-kicker {
+  font: 800 var(--wt-t1) / 1 var(--wt-font-label);
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--wt-muted);
+  margin: 0;
+}
+.wt-paper .wt-kicker,
+.wt-kicker--paper {
+  color: var(--wt-kick-paper);
+}
+.wt-on-ink .wt-kicker,
+.wt-paper .wt-on-ink .wt-kicker,
+.wt-kicker--dark {
+  color: var(--wt-muted);
+}
+.wt-phone .wt-kicker {
+  letter-spacing: 0.2em;
+}
+@media (max-width: 767px) {
+  .wt-kicker {
+    letter-spacing: 0.2em;
+  }
+}
+.wt-label {
+  font: 700 var(--wt-t2) / 1 var(--wt-font-label);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+/* YOU / ON STREAM / role marks under a name */
+.wt-mark {
+  font: 600 var(--wt-t1) / 1 var(--wt-font-label);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--wt-soft);
+  white-space: nowrap;
+}
+
+/* ---- titles: Shippori 800, squeezed .76 at >= 40 px, .86 at 22-39 px, never below 22 px --------------- */
+.wt-title {
+  display: inline-block;
+  margin: 0;
+  font-family: var(--wt-font-display);
+  font-weight: 800;
+  line-height: 1.12;
+  white-space: nowrap;
+  transform-origin: 0 50%;
+}
+.wt-title--t22 {
+  font-size: var(--wt-t22);
+}
+.wt-title--t4 {
+  font-size: var(--wt-t4);
+}
+.wt-title--t5 {
+  font-size: var(--wt-t5);
+}
+.wt-title--t6 {
+  font-size: var(--wt-t6);
+}
+.wt-title--t7 {
+  font-size: var(--wt-t7);
+}
+/* static squeezes (Title sets the factor itself from the computed size; these are for plain markup) */
+.wt-sq76 {
+  transform: scaleX(0.76);
+}
+.wt-sq86 {
+  transform: scaleX(0.86);
+}
+/* the print wipe: the end state has NO clip (fill-mode backwards), so descenders are never cut */
+@keyframes wt-print {
+  from {
+    clip-path: inset(-25% 100% -35% 0);
+  }
+  to {
+    clip-path: inset(-25% -3% -35% 0);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .wt-print {
+    animation: wt-print 0.42s steps(7, end) var(--wt-print-delay, 0s) backwards;
+  }
+}
+
+/* ---- the numeral: ONE element, outline + a rising fill measured in its box ----------------------------
+ * --wt-to: the resting fill (0%..100%); aria-hidden, the meaning lives in the kicker beside it. */
+.wt-num {
+  --wt-num-ink: var(--wt-ink);
+  --wt-to: 100%;
+  --wt-fill: var(--wt-to);
+  display: inline-block;
+  font-family: var(--wt-font-display);
+  font-weight: 800;
+  line-height: 1;
+  padding: 0.02em 0.04em 0.08em;
+  color: transparent;
+  -webkit-text-stroke: 1.5px var(--wt-num-ink);
+  background: linear-gradient(0deg, var(--wt-num-ink) 0 var(--wt-fill), transparent var(--wt-fill));
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+.wt-num--tight {
+  padding: 0;
+}
+/* gold numeral: only on an ink strap or on black */
+.wt-num--gold {
+  --wt-num-ink: var(--wt-gold-text);
+}
+.wt-num--t22 {
+  font-size: var(--wt-t22);
+}
+.wt-num--t5 {
+  font-size: var(--wt-t5);
+}
+.wt-num--t6 {
+  font-size: var(--wt-t6);
+}
+.wt-num--t7 {
+  font-size: var(--wt-t7);
+}
+@keyframes wt-fill {
+  from {
+    --wt-fill: 0%;
+  }
+  to {
+    --wt-fill: var(--wt-to);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .wt-num--rise {
+    animation: wt-fill 1.2s var(--wt-rise-delay, 0s) cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+}
+
+/* ---- icons: 14 / 20 / 24 only ----------------------------------------------------------------------- */
+.wt-ic {
+  display: inline-block;
+  vertical-align: middle;
+  overflow: visible;
+  width: 20px;
+  height: 20px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.wt-ic--14 {
+  width: 14px;
+  height: 14px;
+}
+.wt-ic--24 {
+  width: 24px;
+  height: 24px;
+}
+
+/* ---- buttons -------------------------------------------------------------------------------------- */
+.wt-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 2px;
+  font: 700 var(--wt-t3) / 1 var(--wt-font-ui);
+  letter-spacing: normal;
+  text-transform: none;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.wt-phone .wt-btn {
+  min-height: 44px;
+}
+/* the ONE gold primary per screen, on dark only */
+.wt-btn--gold {
+  min-height: 48px;
+  padding: 0 28px;
+  background: var(--wt-gold-text);
+  color: var(--wt-on-gold);
+  box-shadow: inset 0 0 0 3px var(--wt-gold-text), inset 0 0 0 4px rgba(11, 10, 8, 0.55);
+}
+.wt-btn--dark {
+  background: var(--wt-night);
+  color: var(--wt-on-dark);
+  box-shadow: inset 0 0 0 1px var(--wt-edge-dark);
+}
+/* the primary on paper */
+.wt-btn--ink {
+  background: var(--wt-ink);
+  color: var(--wt-paper);
+}
+.wt-btn--line {
+  background: transparent;
+  color: var(--wt-ink);
+  box-shadow: inset 0 0 0 1.5px var(--wt-edge-paper);
+}
+/* destructive confirm plate */
+.wt-btn--wax {
+  background: var(--wt-wax);
+  color: #fff;
+}
+/* disabled keeps 4.5:1+ and says why beside it */
+.wt-btn[disabled],
+.wt-btn[aria-disabled='true'] {
+  opacity: 1;
+  cursor: default;
+}
+.wt-btn .wt-ic {
+  flex: none;
+}
+.wt-btn--sm {
+  min-height: 32px;
+  padding: 0 12px;
+  font-size: var(--wt-t2);
+}
+.wt-btn--cap {
+  font: 700 var(--wt-t2) / 1 var(--wt-font-label);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.wt-phone .wt-btn--cap {
+  font-size: var(--wt-t3);
+}
+/* the 24 px in-line button of the line of names (`.cr .btn.sm`); a 40 px hit area through ::before (R3) */
+.wt-btn.wt-btn--xs {
+  min-height: 24px;
+  height: 24px;
+  padding: 0 10px;
+  font-size: var(--wt-t1);
+  letter-spacing: 0.16em;
+}
+.wt-btn--xs::before {
+  content: '';
+  position: absolute;
+  inset: -8px -2px;
+}
+
+/* text actions: an underlined word, on paper or on dark */
+.wt-act,
+.wt-act-dark {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  font: 600 var(--wt-t2) / 1.3 var(--wt-font-ui);
+  letter-spacing: normal;
+  text-transform: none;
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+.wt-act {
+  color: var(--wt-ink);
+  text-decoration: underline 1px rgba(11, 10, 8, 0.45);
+}
+.wt-act--danger {
+  color: var(--wt-red-ink);
+  font-weight: 700;
+  text-decoration-color: rgba(142, 27, 27, 0.5);
+}
+.wt-act-dark {
+  color: var(--wt-on-dark);
+  text-decoration: underline 1px rgba(244, 241, 232, 0.45);
+}
+.wt-act.wt-act--cap,
+.wt-act-dark.wt-act--cap {
+  font: 700 var(--wt-t2) / 1.3 var(--wt-font-label);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.wt-act .wt-ic,
+.wt-act-dark .wt-ic {
+  vertical-align: -3px;
+  margin-right: 4px;
+}
+
+/* ---- fields --------------------------------------------------------------------------------------------- */
+.wt-field,
+.wt-field-paper {
+  min-width: 0;
+  height: 44px;
+  font: 400 var(--wt-t3) / normal var(--wt-font-ui);
+  letter-spacing: normal;
+  outline: 0;
+}
+.wt-field {
+  padding: 0 14px;
+  border: 0;
+  border-radius: 2px;
+  background: var(--wt-night);
+  color: var(--wt-on-dark);
+  box-shadow: inset 0 0 0 1px var(--wt-edge-dark);
+}
+.wt-field::placeholder {
+  color: var(--wt-muted);
+  opacity: 1;
+}
+.wt-field-paper {
+  padding: 0 2px;
+  border: 0;
+  border-bottom: 1px solid var(--wt-ink);
+  border-radius: 0;
+  background: transparent;
+  color: var(--wt-ink);
+}
+.wt-field-paper::placeholder {
+  color: var(--wt-soft);
+  opacity: 1;
+}
+
+/* ---- tabs on paper: the active tab gets a crimson swash ------------------------------------------------
+ * The design's tab buttons kept the browser's button reset (no letter-spacing, no case change): the band
+ * writes its tabs in capitals, the sheet in sentence case. */
+.wt-tabs {
+  display: flex;
+  align-items: center;
+  gap: 26px;
+  margin: 0;
+  padding: 0;
+  font: 700 var(--wt-t2) / 1 var(--wt-font-label);
+}
+.wt-tabs--band {
+  gap: 20px;
+}
+.wt-tabs--strip {
+  gap: 18px;
+}
+.wt-tabs--sheet {
+  position: relative;
+  gap: 22px;
+  padding-bottom: 6px;
+  border-bottom: 2px solid var(--wt-ink);
+}
+.wt-tabs--sheet::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -5px;
+  border-top: 1px solid var(--wt-ink);
+}
+.wt-tab {
+  position: relative;
+  padding: 6px 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  font: inherit;
+  letter-spacing: normal;
+  text-transform: none;
+  white-space: nowrap;
+  color: var(--wt-soft);
+}
+.wt-tab:hover {
+  text-decoration: underline 1px var(--wt-ink);
+  text-underline-offset: 6px;
+}
+.wt-tab--on {
+  color: var(--wt-ink);
+}
+.wt-tab--on::after {
+  content: '';
+  position: absolute;
+  left: -3px;
+  right: -3px;
+  bottom: -4px;
+  height: 3px;
+  background: var(--wt-crimson);
+  transform: skewX(-12deg);
+}
+.wt-tabs--strip .wt-tab--on::after {
+  bottom: -2px;
+}
+/* the circled `?` */
+.wt-tab--q {
+  width: 24px;
+  height: 24px;
+  margin-top: -4px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--wt-ink);
+  color: var(--wt-ink);
+  letter-spacing: 0;
+  font-size: var(--wt-t2);
+}
+.wt-tabs--strip .wt-tab--q {
+  width: auto;
+  height: auto;
+  margin-top: 0;
+  display: inline;
+  padding: 6px 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.wt-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 15px;
+  height: 15px;
+  margin-left: 5px;
+  padding: 0 3px;
+  background: var(--wt-ink);
+  color: var(--wt-paper);
+  font: 800 var(--wt-t1) / 1 var(--wt-font-label);
+  letter-spacing: 0.04em;
+  vertical-align: 1px;
+}
+
+/* ---- plates: an ink plate with a paper hairline, Barlow caps; the night label plate --------------- */
+.wt-plate {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 2px;
+  background: var(--wt-ink);
+  color: var(--wt-paper);
+  box-shadow: inset 0 0 0 1px var(--wt-paper);
+  font: 700 var(--wt-t2) / 1 var(--wt-font-label);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.wt-plate--sm {
+  height: 24px;
+  padding: 0 10px;
+  font-size: var(--wt-t1);
+}
+.wt-plate--night {
+  height: auto;
+  padding: 9px 14px;
+  border-radius: 0;
+  background: var(--wt-night);
+  color: var(--wt-paper);
+  box-shadow: inset 0 0 0 1px var(--wt-edge-dark);
+  font: 700 var(--wt-t2) / 1 var(--wt-font-ui);
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+/* ---- the postage stamp: the one avatar ------------------------------------------------------------------
+ * A perforated paper stamp, an ink plate inside, the initial in Shippori. Owner = a paper hairline printed
+ * inside the plate; at the door = an unprinted (hollow) plate. The saved avatar seed picks one of six
+ * engraved patterns printed on the plate around a clear cartouche, so NEW FACE visibly changes the stamp. */
+.wt-pstw {
+  display: inline-flex;
+  flex: none;
+  vertical-align: middle;
+  filter: drop-shadow(0 0 0.6px rgba(11, 10, 8, 0.75)) drop-shadow(0 1px 1px rgba(11, 10, 8, 0.3));
+}
+.wt-pst {
+  --wt-pitch: 3px;
+  display: grid;
+  box-sizing: border-box;
+  width: 25px;
+  height: 30px;
+  padding: 2.5px;
+  background: var(--wt-paper-white);
+  -webkit-mask: radial-gradient(circle, #0000 1.25px, #000 1.45px) -2.5px -2.5px / 5px 5px, linear-gradient(#000 0 0) content-box;
+  mask: radial-gradient(circle, #0000 1.25px, #000 1.45px) -2.5px -2.5px / 5px 5px, linear-gradient(#000 0 0) content-box;
+}
+.wt-pst-i {
+  --wt-plate-line: rgba(244, 241, 232, 0.3);
+  --wt-plate: none;
+  display: grid;
+  place-items: center;
+  padding-top: 1px;
+  /* the cartouche: a clear ink oval behind the initial, then the engraving, then the plate's ink */
+  background: radial-gradient(ellipse 46% 40% at 50% 52%, var(--wt-ink) 62%, transparent 100%), var(--wt-plate), var(--wt-ink);
+  color: var(--wt-paper);
+  font: 800 var(--wt-t2) / 1 var(--wt-font-display);
+}
+.wt-pst--owner .wt-pst-i {
+  box-shadow: inset 0 0 0 1px var(--wt-ink), inset 0 0 0 2px var(--wt-paper);
+}
+.wt-pst--hollow .wt-pst-i {
+  background: var(--wt-paper-white);
+  color: var(--wt-ink);
+  box-shadow: inset 0 0 0 1.5px var(--wt-ink);
+}
+/* no initial to print (an empty or emoji-only name): the printed diamond */
+.wt-pst-d {
+  display: block;
+  width: 0.36em;
+  height: 0.36em;
+  background: currentColor;
+  rotate: 45deg;
+}
+/* xs 20x25: the line of names */
+.wt-pstw--xs .wt-pst {
+  width: 20px;
+  height: 25px;
+  padding: 2.5px;
+}
+.wt-pstw--xs .wt-pst-i {
+  font-size: var(--wt-t1);
+}
+.wt-pstw--xs .wt-pst--hollow .wt-pst-i {
+  box-shadow: inset 0 0 0 1px var(--wt-ink);
+}
+.wt-pstw--xs .wt-pst--owner .wt-pst-i {
+  box-shadow: inset 0 0 0 1px var(--wt-ink), inset 0 0 0 1.5px var(--wt-paper);
+}
+/* md 40x45: person cards, cast rows */
+.wt-pstw--md .wt-pst {
+  --wt-pitch: 4px;
+  width: 40px;
+  height: 45px;
+  padding: 3.5px;
+  -webkit-mask: radial-gradient(circle, #0000 1.6px, #000 1.8px) -2.5px -2.5px / 5px 5px, linear-gradient(#000 0 0) content-box;
+  mask: radial-gradient(circle, #0000 1.6px, #000 1.8px) -2.5px -2.5px / 5px 5px, linear-gradient(#000 0 0) content-box;
+}
+.wt-pstw--md .wt-pst-i {
+  font-size: var(--wt-t22);
+}
+.wt-pstw--md .wt-pst--owner .wt-pst-i {
+  box-shadow: inset 0 0 0 2px var(--wt-ink), inset 0 0 0 3px var(--wt-paper);
+}
+/* lg 50x60: the invitation */
+.wt-pstw--lg .wt-pst {
+  --wt-pitch: 4px;
+  width: 50px;
+  height: 60px;
+  padding: 4px;
+  -webkit-mask: radial-gradient(circle, #0000 1.7px, #000 1.9px) -2.5px -2.5px / 5px 5px, linear-gradient(#000 0 0) content-box;
+  mask: radial-gradient(circle, #0000 1.7px, #000 1.9px) -2.5px -2.5px / 5px 5px, linear-gradient(#000 0 0) content-box;
+}
+.wt-pstw--lg .wt-pst-i {
+  font-size: var(--wt-t5);
+}
+.wt-pstw--lg .wt-pst--owner .wt-pst-i {
+  box-shadow: inset 0 0 0 3px var(--wt-ink), inset 0 0 0 4px var(--wt-paper);
+}
+/* the six engraved plates (one line colour, one pitch per size; the cartouche keeps the initial clear) */
+.wt-pst-i[data-plate='lines'] {
+  --wt-plate: repeating-linear-gradient(0deg, var(--wt-plate-line) 0 1px, transparent 1px var(--wt-pitch));
+}
+.wt-pst-i[data-plate='hatch'] {
+  --wt-plate: repeating-linear-gradient(45deg, var(--wt-plate-line) 0 1px, transparent 1px var(--wt-pitch));
+}
+.wt-pst-i[data-plate='crosshatch'] {
+  --wt-plate: repeating-linear-gradient(45deg, var(--wt-plate-line) 0 1px, transparent 1px var(--wt-pitch)),
+    repeating-linear-gradient(-45deg, var(--wt-plate-line) 0 1px, transparent 1px var(--wt-pitch));
+}
+.wt-pst-i[data-plate='rings'] {
+  --wt-plate: repeating-radial-gradient(
+    circle at 50% 52%,
+    transparent 0 calc(var(--wt-pitch) - 1px),
+    var(--wt-plate-line) calc(var(--wt-pitch) - 1px) var(--wt-pitch)
+  );
+}
+.wt-pst-i[data-plate='rays'] {
+  --wt-plate: repeating-conic-gradient(from 0deg at 50% 52%, var(--wt-plate-line) 0 6deg, transparent 6deg 20deg);
+}
+.wt-pst-i[data-plate='guilloche'] {
+  --wt-plate: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='8' height='4' viewBox='0 0 8 4'><path d='M0 2C1 .2 3 .2 4 2S7 3.8 8 2' fill='none' stroke='rgba(244,241,232,.34)' stroke-width='.8'/><path d='M0 2C1 3.8 3 3.8 4 2S7 .2 8 2' fill='none' stroke='rgba(244,241,232,.2)' stroke-width='.6'/></svg>")
+    0 0 / 8px 4px;
+}
+
+/* ---- the REMOTE mark: engraved billing ----------------------------------------------
+ * No box. The holder's NAME is engraved: Shippori caps over a thick-thin rule broken by a diamond, with
+ * HAS THE REMOTE in tracked Barlow beside it (a playbill credit). Only RemoteMark.tsx uses these classes. */
+.wt-rm {
+  --wt-rm-rule: var(--wt-ink);
+  --wt-rm-ground: var(--wt-paper);
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 13px;
+  vertical-align: middle;
+}
+.wt-rm-name {
+  position: relative;
+  /* flex, not inline-block: no line-box strut, so the box (and the rule under it) hugs the name's own type */
+  display: inline-flex;
+  align-items: baseline;
+}
+.wt-rm-name::before {
+  content: '';
+  position: absolute;
+  left: -3px;
+  right: -3px;
+  bottom: -6px;
+  height: 3px;
+  box-sizing: border-box;
+  border-bottom: 1px solid var(--wt-rm-rule);
+  box-shadow: inset 0 2px 0 var(--wt-rm-rule);
+  transform-origin: 0 50%;
+}
+.wt-rm-name::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -6.5px;
+  width: 5px;
+  height: 5px;
+  margin-left: -2.5px;
+  background: var(--wt-rm-rule);
+  rotate: 45deg;
+  box-shadow: 0 0 0 2px var(--wt-rm-ground);
+}
+.wt-rm-credit {
+  display: inline-flex;
+  flex: none;
+}
+.wt-rm-k {
+  font: 700 var(--wt-t1) / 1 var(--wt-font-label);
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--wt-kick-paper);
+  padding-top: 1px;
+}
+/* line (the band, the remote screen's lines) and strip (the folded 40 px strip): the name becomes Shippori caps */
+.wt-rm--line .wt-rm-name,
+.wt-rm--strip .wt-rm-name,
+.wt-rm--dark-line .wt-rm-name {
+  font: 800 var(--wt-t3) / 1 var(--wt-font-display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  padding-top: 1px;
+  color: var(--wt-ink);
+}
+/* the name element the line of names passes in keeps none of its own label type (beats `.names > b`-style rules) */
+.wt-rm.wt-rm--line .wt-rm-name > *,
+.wt-rm.wt-rm--strip .wt-rm-name > *,
+.wt-rm.wt-rm--dark-line .wt-rm-name > * {
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  color: inherit;
+}
+/* card (the room's card, People): the name keeps the card's type; the credit sets in two lines beside it */
+.wt-rm--card {
+  align-items: flex-start;
+  gap: 8px;
+}
+.wt-rm--card .wt-rm-name::before {
+  bottom: -3px;
+}
+.wt-rm--card .wt-rm-name::after {
+  bottom: -4px;
+  width: 4px;
+  height: 4px;
+  margin-left: -2px;
+}
+.wt-rm--card .wt-rm-credit {
+  /* set beside the name, out of the card's flow (the card's role line stays where it was) */
+  position: absolute;
+  left: 100%;
+  top: 0;
+  margin-left: 11px;
+  flex-direction: column;
+  gap: 3px;
+}
+.wt-rm--card .wt-rm-k {
+  letter-spacing: 0.18em;
+}
+/* cast (the phone's cast rows): the name keeps the row's type */
+.wt-rm--cast {
+  gap: 15px;
+}
+.wt-rm--cast .wt-rm-credit {
+  padding-top: 6px; /* centred, then 3 px low: on the name's x-height */
+}
+/* dark-line (the phone remote line, the bar): paper name, a gold rule on night, muted credit */
+.wt-rm--dark-line {
+  --wt-rm-rule: var(--wt-gold);
+  --wt-rm-ground: var(--wt-night);
+}
+.wt-rm--dark-line .wt-rm-name {
+  color: var(--wt-on-dark);
+}
+.wt-rm--dark-line .wt-rm-k {
+  color: var(--wt-muted);
+}
+/* chat (a system line): the sentence already says "the remote"; only the name is engraved, smaller */
+.wt-rm--chat {
+  gap: 0;
+  vertical-align: baseline;
+}
+.wt-rm--chat .wt-rm-name {
+  font-weight: 700;
+  color: var(--wt-ink);
+}
+.wt-rm--chat .wt-rm-name::before {
+  left: -2px;
+  right: -2px;
+  bottom: -4px;
+  height: 2px;
+  border-bottom: 0;
+  box-shadow: inset 0 2px 0 var(--wt-rm-rule);
+}
+.wt-rm--chat .wt-rm-name::after {
+  bottom: -5px;
+  width: 4px;
+  height: 4px;
+  margin-left: -2px;
+}
+/* the hand-over: the rule draws under the new holder, the diamond sets, then the credit */
+@keyframes wt-rm-rule {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes wt-rm-dia {
+  from {
+    scale: 0;
+  }
+  70% {
+    scale: 1.1;
+  }
+}
+@keyframes wt-rm-set {
+  from {
+    opacity: 0;
+    transform: translateX(-8px);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .wt-rm--handover .wt-rm-name::before {
+    animation: wt-rm-rule 0.5s cubic-bezier(0.215, 0.61, 0.355, 1) both;
+  }
+  .wt-rm--handover .wt-rm-name::after {
+    animation: wt-rm-dia 0.24s 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+  .wt-rm--handover .wt-rm-credit {
+    animation: wt-rm-set 0.36s 0.5s cubic-bezier(0.215, 0.61, 0.355, 1) both;
+  }
+}
+
+/* =============================================================================================================
+ * The behaviour primitives (Popover, Menu, Sheet, LowerThird, ExpiryRule, HoldSeal). Same rules as above:
+ * the resting CSS is the end state; every animation is inside `prefers-reduced-motion: no-preference`; timings
+ * and curves are the design's.
+ * ============================================================================================================= */
+
+/* the ink icon button on paper (a close ✕): 40 px, 44 on a coarse pointer */
+.wt-ib-ink {
+  width: 40px;
+  height: 40px;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: none;
+  color: var(--wt-ink);
+  cursor: pointer;
+}
+.wt-ib-ink:focus-visible {
+  outline: 2px solid var(--wt-ink);
+  outline-offset: -2px;
+}
+
+/* containers that take focus only programmatically (so their name is read) draw no ring */
+.wt-pop:focus,
+.wt-menu:focus,
+.wt-sheet:focus {
+  outline: none;
+}
+
+/* ---- ExpiryRule: the burning rule -----------------------------------------------------------------
+ * scaleX = the share of the window left (--wt-left, set from the clock). `line`: m:ss and a 44 px rule (`.lt`);
+ * `edge`: a 3 px rule along the foot of a lower third (`.lower .trk`). Burn = the design's `a-burn`. */
+.wt-exp {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.wt-exp-t {
+  font: 700 var(--wt-t2) / 1 var(--wt-font-label);
+  letter-spacing: 0.1em;
+  color: var(--wt-ink);
+  white-space: nowrap;
+}
+.wt-exp-trk {
+  display: block;
+  width: 44px;
+  height: 2px;
+  background: rgba(11, 10, 8, 0.18);
+}
+.wt-exp-rule {
+  display: block;
+  height: 100%;
+  background: var(--wt-ink);
+  transform-origin: 0 50%;
+  transform: scaleX(var(--wt-left, 1));
+}
+.wt-exp--edge {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: block;
+}
+.wt-exp--edge .wt-exp-trk {
+  width: auto;
+  height: 3px;
+  background: rgba(11, 10, 8, 0.14);
+}
+@keyframes wt-burn {
+  from {
+    transform: scaleX(1);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* between clock ticks the rule glides (under reduced motion it steps once a second) */
+  .wt-exp-rule {
+    transition: transform 1s linear;
+  }
+  .wt-exp--burn .wt-exp-rule {
+    animation: wt-burn 1.6s var(--wt-burn-delay, 0s) cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  }
+}
+
+/* ---- LowerThird : a request rising above the strip ------------------------------------- */
+.wt-lower-zone {
+  position: absolute;
+  left: 24px;
+  bottom: var(--wt-lower-above, 56px);
+  z-index: 4;
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 10px;
+}
+.wt-lower {
+  position: relative;
+  box-sizing: border-box;
+  width: 432px;
+  height: 66px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 2px 14px 0 14px;
+  box-shadow: inset 0 1px 0 var(--wt-paper-white), 0 0 0 1px rgba(0, 0, 0, 0.6), 0 16px 30px -10px rgba(0, 0, 0, 0.95);
+}
+.wt-lower::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 5px;
+  box-sizing: border-box;
+  border-top: 2px solid var(--wt-ink);
+  border-bottom: 1px solid var(--wt-ink);
+}
+.wt-lower-w {
+  flex: 1;
+  min-width: 0;
+  padding-top: 4px;
+}
+.wt-lower-n {
+  margin: 3px 0 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 800 var(--wt-t4) / 1.15 var(--wt-font-display);
+  color: var(--wt-ink);
+}
+.wt-lower-c {
+  width: 64px;
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 2px;
+}
+.wt-lower .wt-btn {
+  margin-top: 4px;
+}
+/* +N waiting behind it, on its edge */
+.wt-lower-more {
+  position: absolute;
+  right: 10px;
+  top: -9px;
+  height: 18px;
+  padding: 0 6px;
+  background: var(--wt-ink);
+  color: var(--wt-paper);
+  font: 800 var(--wt-t1) / 18px var(--wt-font-label);
+  letter-spacing: 0.08em;
+}
+@keyframes wt-rise {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .wt-lower--rise {
+    animation: wt-rise 0.34s cubic-bezier(0.215, 0.61, 0.355, 1) both;
+  }
+}
+/* the phone's lower third (`.plt`): over the film's foot, 44 px buttons */
+.wt-phone .wt-lower-zone {
+  left: 8px;
+  right: 8px;
+}
+.wt-phone .wt-lower {
+  width: auto;
+  height: 62px;
+  gap: 8px;
+  padding: 2px 10px 0;
+}
+.wt-phone .wt-lower .wt-btn {
+  min-height: 44px;
+  height: 44px;
+  padding: 0 10px;
+  font-size: var(--wt-t2);
+}
+@media (max-width: 767px) {
+  .wt-lower-zone {
+    left: 8px;
+    right: 8px;
+  }
+  .wt-lower {
+    width: auto;
+    height: 62px;
+    gap: 8px;
+    padding: 2px 10px 0;
+  }
+}
+
+/* ---- Popover : paper set down off the strip, its tip on what opened it ------------------------- */
+.wt-pop {
+  z-index: 6;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  padding: 18px 18px 10px;
+  color: var(--wt-ink);
+  box-shadow: 0 0 0 1px var(--wt-ink), var(--wt-edge-slip), 0 24px 40px -12px rgba(0, 0, 0, 0.9);
+}
+.wt-pop-h {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 6px 0 0;
+  padding-bottom: 8px;
+}
+.wt-pop-tip {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  background: var(--wt-paper);
+  rotate: 45deg;
+}
+.wt-pop-tip--down {
+  bottom: -7px;
+  box-shadow: 1px 1px 0 var(--wt-ink);
+}
+.wt-pop-tip--up {
+  top: -7px;
+  box-shadow: -1px -1px 0 var(--wt-ink);
+}
+@keyframes wt-pop {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .wt-pop-in {
+    animation: wt-pop 0.25s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+}
+
+/* ---- Menu : flat paper, an ink hairline, t2 items, choices with the printed diamond ----------- */
+.wt-menu {
+  z-index: 6;
+  box-sizing: border-box;
+  min-width: 220px;
+  padding: 6px 0;
+  border-radius: 2px;
+  background: var(--wt-paper);
+  color: var(--wt-ink);
+  box-shadow: 0 0 0 1px var(--wt-ink), 0 12px 24px -8px rgba(0, 0, 0, 0.7);
+}
+.wt-mi {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 5px 12px;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  font: 600 var(--wt-t2) / 1.3 var(--wt-font-ui);
+  letter-spacing: normal;
+  text-transform: none;
+  text-align: left;
+  color: var(--wt-ink);
+}
+.wt-mi:hover {
+  background: var(--wt-paper2);
+}
+.wt-mi:focus-visible,
+.wt-ui .wt-mi:focus-visible {
+  outline: 2px solid var(--wt-ink);
+  outline-offset: -2px;
+}
+.wt-mi[aria-disabled='true'] {
+  cursor: default;
+  background: none;
+}
+.wt-mi .wt-ic {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+.wt-mi--opt {
+  padding-left: 36px;
+}
+.wt-mi--on {
+  font-weight: 800;
+}
+.wt-mi--on::before {
+  content: '';
+  flex: none;
+  width: 5px;
+  height: 5px;
+  margin-left: -18px;
+  margin-right: 9px;
+  background: var(--wt-ink);
+  rotate: 45deg;
+}
+.wt-mi--red {
+  color: var(--wt-red-ink);
+  font-weight: 700;
+}
+.wt-mi-hr {
+  display: block;
+  height: 0;
+  margin: 4px 0;
+  border-top: 1px solid rgba(11, 10, 8, 0.18);
+}
+
+/* ---- Sheet : paper from the right over the night veil ------------------------------- */
+.wt-sheet-root {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+}
+.wt-sheet-root--in {
+  position: absolute;
+}
+.wt-veil {
+  position: absolute;
+  inset: 0;
+  background: var(--wt-veil);
+}
+.wt-sheet {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 660px;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 30px 40px 0;
+  box-shadow: -1px 0 0 #d6d3cc, -2px 0 0 #b9b8bd, -24px 0 48px -12px rgba(0, 0, 0, 0.85);
+}
+.wt-sheet-h {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 6px;
+}
+.wt-sheet-h .wt-kicker {
+  flex: 1;
+}
+@keyframes wt-sheet-in {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .wt-sheet {
+    animation: wt-sheet-in 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+}
+.wt-phone .wt-sheet {
+  width: 100%;
+  padding: 24px 16px 0;
+}
+@media (max-width: 767px) {
+  .wt-sheet {
+    width: 100%;
+    padding: 24px 16px 0;
+  }
+}
+
+/* ---- HoldSeal : a wax seal held until the crimson ring closes -------------- */
+.wt-seal {
+  display: inline-flex;
+  align-items: center;
+  gap: 16px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--wt-ink);
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
+}
+.wt-seal[aria-disabled='true'] {
+  cursor: default;
+}
+.wt-wax {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: var(--wt-seal-size, 52px);
+  height: var(--wt-seal-size, 52px);
+}
+.wt-wax-b {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: var(--wt-wax);
+  filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.35));
+}
+.wt-wax::after {
+  content: '';
+  position: absolute;
+  inset: 18%;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22), inset 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+.wt-wax-l {
+  position: relative;
+  z-index: 1;
+  font: 800 var(--wt-t22) / 1 var(--wt-font-display);
+  color: var(--wt-paper);
+}
+.wt-wax .wt-wax-i {
+  position: relative;
+  z-index: 1;
+  color: #fff;
+}
+.wt-hold {
+  position: absolute;
+  inset: -9px;
+  width: calc(100% + 18px);
+  height: calc(100% + 18px);
+  rotate: -90deg;
+  fill: none;
+  stroke: var(--wt-crimson);
+  stroke-width: 3;
+  stroke-linecap: round;
+  opacity: 0;
+}
+.wt-seal--ring .wt-hold {
+  opacity: 1;
+}
+.wt-hold circle {
+  stroke-dasharray: var(--wt-ring, 0) 100;
+}
+.wt-seal-t {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.wt-seal-t b {
+  font: 700 var(--wt-t3) / 1.2 var(--wt-font-ui);
+}
+.wt-seal-t .wt-kicker {
+  white-space: normal;
+  line-height: 1.45;
+  max-width: 210px;
+}
+@keyframes wt-ring {
+  from {
+    stroke-dasharray: 0 100;
+  }
+  to {
+    stroke-dasharray: 100 100;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .wt-seal--holding .wt-hold circle {
+    animation: wt-ring var(--wt-hold-ms, 0.6s) linear both;
+  }
+}
+
+/* ---- coarse pointers: every target of these primitives is 44 px at least ----------------------------------- */
+@media (pointer: coarse) {
+  .wt-ib-ink {
+    width: 44px;
+    height: 44px;
+  }
+  .wt-mi {
+    min-height: 44px;
+  }
+  .wt-seal {
+    min-height: 44px;
+  }
+  .wt-lower .wt-btn {
+    min-height: 44px;
+  }
+}
+.wt-phone .wt-ib-ink {
+  width: 44px;
+  height: 44px;
+}
+.wt-phone .wt-mi {
+  min-height: 44px;
+}
