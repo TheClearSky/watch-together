@@ -47,11 +47,11 @@ function SharesSection({
                     Go to tab
                   </button>
                   {share.controller && (
-                    <button type='button' className={SMALL_BUTTON} onClick={() => shares.grantControl(share.shareId, null)}>
+                    <button type='button' data-wt='take-back' className={SMALL_BUTTON} onClick={() => shares.grantControl(share.shareId, null)}>
                       Take back control from {nameOf(share.controller)}
                     </button>
                   )}
-                  <button type='button' className={`${SMALL_BUTTON} text-status-errored`} onClick={() => shares.stopShare(share.shareId)}>
+                  <button type='button' data-wt='panel-share-stop' className={`${SMALL_BUTTON} text-status-errored`} onClick={() => shares.stopShare(share.shareId)}>
                     Stop sharing
                   </button>
                 </div>
@@ -63,11 +63,12 @@ function SharesSection({
                 {share.controlRequests.map((request) => (
                   <div key={request.memberId} className='flex items-center gap-2 rounded bg-status-warning/10 px-2 py-1'>
                     <span className='flex-1'>✋ {request.name} asks for control</span>
-                    <button type='button' className={SMALL_BUTTON} onClick={() => shares.denyControl(share.shareId, request.memberId)}>
+                    <button type='button' data-wt='control-no' className={SMALL_BUTTON} onClick={() => shares.denyControl(share.shareId, request.memberId)}>
                       No
                     </button>
                     <button
                       type='button'
+                      data-wt='control-allow'
                       className={`${SMALL_BUTTON} bg-accent text-primary-black`}
                       onClick={() => shares.grantControl(share.shareId, request.memberId)}
                     >
@@ -95,7 +96,7 @@ function SharesSection({
                   <span className='text-primary-light-gray'> — {share.sharerName}</span>
                   {share.lost && <span className='text-status-warning'> (reconnecting)</span>}
                 </span>
-                <button type='button' className={`${SMALL_BUTTON} bg-accent text-primary-black`} onClick={() => onWatch(share.shareId)}>
+                <button type='button' data-wt='watch' className={`${SMALL_BUTTON} bg-accent text-primary-black`} onClick={() => onWatch(share.shareId)}>
                   Watch
                 </button>
               </li>
@@ -153,6 +154,7 @@ function ChatSection({ chat, seedOf }: { chat: RoomChat; seedOf?(memberId: strin
         }}
       >
         <input
+          data-wt='message'
           aria-label='Message'
           value={text}
           maxLength={2000}
@@ -160,7 +162,7 @@ function ChatSection({ chat, seedOf }: { chat: RoomChat; seedOf?(memberId: strin
           placeholder='Message the room'
           className='min-w-0 flex-1 rounded border border-secondary-dark-gray bg-primary-black px-2 py-1.5 outline-none focus:border-accent pointer-coarse:py-2.5'
         />
-        <button type='submit' className={`${SMALL_BUTTON} bg-accent text-primary-black`} disabled={!text.trim()}>
+        <button type='submit' data-wt='send' className={`${SMALL_BUTTON} bg-accent text-primary-black`} disabled={!text.trim()}>
           Send
         </button>
       </form>

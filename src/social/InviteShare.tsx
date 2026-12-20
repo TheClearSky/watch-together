@@ -117,6 +117,7 @@ function InviteShare({ code, link, from, onNotice, compact = false }: InviteShar
         <input
           readOnly
           ref={linkInput}
+          data-wt='invite-link'
           aria-label='Invite link'
           value={link}
           onFocus={(event) => event.currentTarget.select()}
@@ -124,6 +125,7 @@ function InviteShare({ code, link, from, onNotice, compact = false }: InviteShar
         />
         <button
           type='button'
+          data-wt='invite-copy'
           onClick={() => void copy()}
           className='cursor-pointer rounded-full border border-[#e9d3a8]/25 bg-black/35 px-4 text-[13px] text-[#e9d3a8] transition-colors hover:bg-black/60 pointer-coarse:px-5'
         >

@@ -518,6 +518,7 @@ function App() {
             <span>✋ {name} asks to control your shared video</span>
             <button
               type="button"
+              data-wt="control-no"
               className="cursor-pointer rounded px-2 py-0.5 text-[12px] underline-offset-2 hover:underline"
               onClick={() => shares.denyControl(shareId, memberId)}
             >
@@ -586,12 +587,13 @@ function App() {
     if (share) {
       return (
         <span className="flex items-center gap-1">
-          <span className="rounded bg-status-errored/80 px-1.5 py-0.5 text-[11px] text-white pointer-coarse:text-[13px]">
+          <span data-wt="sharing" className="rounded bg-wax px-1.5 py-0.5 text-[11px] text-white pointer-coarse:text-[13px]">
             📡 Sharing
             {share.streamViewers > 0 ? ` · ${share.streamViewers}` : ""}
           </span>
           <button
             type="button"
+            data-wt="share-stop"
             aria-label="Stop sharing"
             className="h-9 cursor-pointer rounded px-2 text-[13px] hover:bg-white/10 pointer-coarse:h-11"
             onClick={() => shares?.stopShare(share.shareId)}
@@ -604,6 +606,7 @@ function App() {
     return (
       <button
         type="button"
+        data-wt="share"
         aria-label="Share with the room"
         title={
           roomStatus === "in-room"
@@ -739,6 +742,7 @@ function App() {
                 ))}
               <button
                 type="button"
+                data-wt="save-copy"
                 aria-label="Save a copy"
                 title={
                   downloads.canSave()
@@ -931,6 +935,7 @@ function App() {
             <button
               type="button"
               className={TOOLBAR_BUTTON}
+              data-wt="library"
               aria-pressed={sidebarVisible}
               aria-label="Library"
               onClick={() =>
@@ -944,6 +949,7 @@ function App() {
             <button
               type="button"
               className={TOOLBAR_BUTTON}
+              data-wt="welcome"
               aria-pressed={snapshot.tabs.active === "welcome:"}
               aria-label="Welcome"
               onClick={() => void workspace.openTab("welcome:")}
@@ -953,6 +959,7 @@ function App() {
             <button
               type="button"
               className={TOOLBAR_BUTTON}
+              data-wt="open-video"
               aria-label="Open a video file"
               onClick={openVideoFile}
             >
@@ -965,6 +972,7 @@ function App() {
             <button
               type="button"
               className={`${TOOLBAR_BUTTON} relative`}
+              data-wt="room"
               aria-pressed={roomPanelOpen}
               aria-label={
                 roomStatus === "in-room"
@@ -1004,6 +1012,7 @@ function App() {
                 chatSnapshot.unread > 0 &&
                 !roomPanelOpen && (
                   <span
+                    data-wt="unread"
                     aria-label={`${chatSnapshot.unread} unread messages`}
                     className="absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1 text-[11px] font-bold text-primary-black"
                   >
@@ -1026,6 +1035,7 @@ function App() {
                 {sidebar}
                 <button
                   type="button"
+                  data-wt="library-close"
                   aria-label="Close library"
                   className="flex-1 cursor-default bg-black/50"
                   onClick={() => setDrawerOpen(false)}
@@ -1092,6 +1102,7 @@ function App() {
               />
               <div
                 id="content"
+                data-wt="content"
                 role="tabpanel"
                 className="relative min-h-0 flex-1"
               >
