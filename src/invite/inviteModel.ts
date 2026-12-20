@@ -10,7 +10,7 @@ type Invite = {
 const canNativeShare = () => typeof navigator !== 'undefined' && typeof navigator.share === 'function';
 
 function inviteMessage({ code, from }: Invite): string {
-  return `🍿 ${from ? `${from} invited you to` : 'Join'} a watch party on watch-together — room ${code}`;
+  return `${from ? `${from} invited you to` : 'Join'} a watch party on watch-together — room ${code}`;
 }
 
 /** The message with the link under it, for whatever takes plain text. */
@@ -28,7 +28,7 @@ function inviteWays(invite: Invite): Record<InviteWay, string> {
     whatsapp: `https://wa.me/?text=${text}`,
     telegram: `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(inviteMessage(invite))}`,
     facebook: `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(queryLink)}`,
-    email: `mailto:?subject=${encodeURIComponent('Watch party tonight? 🍿')}&body=${text}`,
+    email: `mailto:?subject=${encodeURIComponent('Watch party tonight?')}&body=${text}`,
     text: `sms:?&body=${text}`,
   };
 }
