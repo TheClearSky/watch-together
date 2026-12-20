@@ -5,13 +5,13 @@
  *
  * Small drift is corrected by playing slightly faster or slower, which is
  * inaudible; only a large drift seeks, because a seek re-buffers and
- * stutters. Thresholds follow research/2026-10-01/R2 (R12, from Syncplay,
- * Jellyfin SyncPlay, movienight and watchparty): ignore ≤ 0.10 s (and once
+ * stutters. Thresholds follow what Syncplay, Jellyfin SyncPlay,
+ * movienight and watchparty do: ignore ≤ 0.10 s (and once
  * nudging, keep going until ≤ 0.04 s — hysteresis, so the rate does not
  * flap at the edge), nudge proportionally up to ±5 % below 1 s, seek above,
  * then hold off seeking again for 2 s while the seek lands.
  *
- * Dry run (plan §7): sharer {playing, t: 600.000, at: 52 500, rate 1};
+ * An example: sharer {playing, t: 600.000, at: 52 500, rate 1};
  * our now 10 600 + offset 42 000 = sharer-now 52 600 → expected 600.100;
  * our position 599.700 → drift −0.400 s → within (0.10, 1.0] → nudge
  * clamp(−0.4 / 4, ±0.05) = −0.05 → rate 1.05; as the drift shrinks the nudge
@@ -128,5 +128,5 @@ function decideCorrection(input: {
   return { kind: 'none', drift, playbackRate: sharer.rate };
 }
 
-export { DEFAULT_TUNING, decideCorrection, expectedPosition };
+export { decideCorrection, expectedPosition };
 export type { Correction, DriftTuning, SharerState };

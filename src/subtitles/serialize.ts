@@ -1,6 +1,6 @@
 /**
  * Subtitle tracks and fonts over the room's data channel, for stream-mode
- * viewers (they render locally, timed to the sharer's clock — R3).
+ * viewers (they render locally, timed to the sharer's clock).
  *
  * The channel's message limit is 64 KiB, so everything big travels in
  * chunks whose `data` string is at most 48 KiB AS ENCODED IN JSON (headroom
@@ -257,15 +257,12 @@ export {
   fontChunks,
   fontManifest,
   fontManifestSchema,
-  fromBase64,
   MAX_CHUNK_BYTES,
   parseSerializedTrack,
   payloadChunkSchema,
-  serializedTrackSchema,
   serializeTrack,
   sha256Hex,
   splitPayload,
-  toBase64,
   trackChunks,
   verifiedFont,
 };

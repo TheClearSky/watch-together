@@ -6,7 +6,7 @@ import type { ByteReader } from '../types';
 /**
  * The single authority for "how long is it?" and "what byte serves time t?",
  * layering the available knowledge so neither the scrubber nor a seek can ever
- * dead-end (the gap that left the player stuck in the review):
+ * dead-end (which would leave the player stuck):
  *   duration = exact mfra  ?? provisional (bitrate × size, refined as we stream)
  *   byteForTime = exact tfra byte (RAP) ?? cached point ?? refined RAP-snapped estimate
  * Every (time,byte) learned from streaming or a prior seek is cached, so repeat
@@ -40,7 +40,7 @@ export class SeekModel {
    * The furthest time a seek can actually REACH. For the exact index this is the
    * video track's last fragment — which can be earlier than the (max-over-tracks)
    * scrubber duration when a bad mux has a longer audio tail, so a seek into that
-   * tail clamps to the last video fragment instead of stalling (F16).
+   * tail clamps to the last video fragment instead of stalling.
    */
   get seekableEnd(): number {
     if (this.#index && this.#index.seekPoints.length) return this.#index.seekPoints[this.#index.seekPoints.length - 1].timeSeconds;

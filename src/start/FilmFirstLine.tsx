@@ -65,5 +65,5 @@ function FilmFirstLine({ words, onWay }: { words: FilmWords; onWay(way: FilmWay)
   );
 }
 
-export { FilmFirstLine, filmWords, WAY_WORDS };
+export { FilmFirstLine, filmWords };
 export type { FilmWay, FilmWords };

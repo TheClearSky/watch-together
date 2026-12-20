@@ -74,7 +74,7 @@ const sameBytes = (a: Uint8Array, b: Uint8Array) => Buffer.compare(a, b) === 0;
 
 describe('font chunking', () => {
   it('36 KiB raw → exactly 48 KiB base64 per chunk; round-trips byte for byte', () => {
-    const font = fontBytes(286_620); // arialbd_3.ttf's size in the Slime file
+    const font = fontBytes(286_620); // the size of an ordinary bold font
     const chunks = chunkFont(font);
     expect(FONT_CHUNK_BYTES * 4 / 3).toBe(MAX_CHUNK_BYTES);
     expect(chunks).toHaveLength(Math.ceil(286_620 / FONT_CHUNK_BYTES));

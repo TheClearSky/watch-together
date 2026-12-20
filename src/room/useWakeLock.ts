@@ -1,9 +1,9 @@
 import { useEffect } from 'react';
 
 /**
- * Keep the screen awake while `active` (2026-10-03: a room made on a phone
- * vanished — the screen locked, the browser suspended the page, and nobody
- * was left to let people in). A room lives only in the browsers of the
+ * Keep the screen awake while `active`: a room made on a phone would vanish
+ * when the screen locks (the browser suspends the page, and nobody is left to
+ * let people in). A room lives only in the browsers of the
  * people in it, so on phones the page asks for a Screen Wake Lock while in a
  * room, and asks again whenever it becomes visible (the browser drops the
  * lock when the page is hidden). Unsupported browsers: no-op.

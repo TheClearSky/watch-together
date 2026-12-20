@@ -134,6 +134,7 @@ function Stage({ stage, mode, page, band, films, invite, room, remoteWith, chat,
   const spot = leaf !== null ? 'leaf' : keyboard === 'low' ? 'top' : zoneSpot({ sheet: open, band: band !== null, folded, wide, popover: setDown || (dockUp && wide), under });
   const zone = useRef<HTMLDivElement>(null);
   const aim = useAim(zone, folded);
+  const scroller = useRef<HTMLElement>(null);
   useEffect(() => {
     root?.style.setProperty('--wt-page-y', '0px');
   }, [root, bare, page]);
@@ -175,7 +176,7 @@ function Stage({ stage, mode, page, band, films, invite, room, remoteWith, chat,
         onDropFiles(event.dataTransfer);
       }}
     >
-      {!band && <FrontDoor inert={behind} films={films.films.length} filmsRef={filmsTab} onSheet={stage.openSheet} />}
+      {!band && <FrontDoor inert={behind} films={films.films.length} filmsRef={filmsTab} onSheet={stage.openSheet} onReach={() => scroller.current?.scrollTo(0, 0)} />}
       <div
         id='content'
         data-wt='content'
@@ -186,7 +187,9 @@ function Stage({ stage, mode, page, band, films, invite, room, remoteWith, chat,
         onPointerDown={stage.onFilmDown}
         onScrollCapture={(event) => {
           // The front row belongs to the top of the page and goes up with it.
-          if (!band && event.target instanceof HTMLElement) root?.style.setProperty('--wt-page-y', `${event.target.scrollTop}px`);
+          if (band || !(event.target instanceof HTMLElement)) return;
+          scroller.current = event.target;
+          root?.style.setProperty('--wt-page-y', `${event.target.scrollTop}px`);
         }}
       >
         {children}

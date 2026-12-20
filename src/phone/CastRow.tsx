@@ -1,4 +1,4 @@
-import { avatarSeed } from '../social/Avatar';
+import { avatarSeed } from '../social/seed';
 import type { Person } from '../sheet/peopleModel';
 import { roleOf } from '../sheet/peopleModel';
 import { cx, RemoteMark, Stamp, Title } from '../ui';

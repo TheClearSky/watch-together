@@ -98,5 +98,5 @@ function noteWords(note: ShareNote, { name, title }: { name: string; title: stri
   }
 }
 
-export { endingWords, LONG_S, noteWords, streamWait };
+export { endingWords, noteWords, streamWait };
 export type { Ending, ShareNote, StreamFacts, StreamWait };

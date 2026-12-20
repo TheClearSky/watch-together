@@ -1,7 +1,6 @@
 /**
- * Mocked network simulations (2026-12-12 review: "stops working when I switch
- * wifi <-> mobile data", "joined while sharing, saw nothing", "a broken stream
- * never reconnects"). In-memory WebRTC + in-memory relay bus, with the
+ * Mocked network simulations: switching between wifi and mobile data, joining
+ * while a film is shown, a broken stream that has to come back. In-memory WebRTC + in-memory relay bus, with the
  * network's sim controls: kill a direct path silently, heal it, drop it,
  * re-form it, take a member's relay socket offline.
  */
@@ -78,74 +77,74 @@ const chatCount = (m: Member, text: string) => messagesOf(m.chat.getSnapshot().l
 describe('resilience simulations', () => {
   it('a silently dead direct path loses nothing: the bus carries on at once, and the healed path takes over again', async () => {
     const world = await makeWorld({ direct: true });
-    const deepak = await world.add('Deepak');
+    const dev = await world.add('Dev');
     const asha = await world.add('Asha');
-    await admitted(deepak, asha);
-    await until(() => asha.session.isDirect(deepak.id) && deepak.session.isDirect(asha.id), 'direct both ways', 6000);
+    await admitted(dev, asha);
+    await until(() => asha.session.isDirect(dev.id) && dev.session.isDirect(asha.id), 'direct both ways', 6000);
 
-    deepak.chat.send('before');
+    dev.chat.send('before');
     await until(() => chatCount(asha, 'before') === 1, 'before arrives');
 
     // The phone switches networks: the direct path dies, nobody knows yet.
-    world.net.sim.kill(deepak.selfId(), asha.selfId());
-    deepak.chat.send('during'); // sent BEFORE the death is detected
+    world.net.sim.kill(dev.selfId(), asha.selfId());
+    dev.chat.send('during'); // sent BEFORE the death is detected
     await until(() => chatCount(asha, 'during') === 1, 'message sent into the dead path still arrives (bus copy)', 2000);
 
     // Within the health window the member falls back to the bus.
-    await until(() => !asha.session.isDirect(deepak.id), 'Asha sees the direct path as dead', 2000);
-    expect(asha.session.routeTo(deepak.id)).toEqual(['bus:' + deepak.id]);
-    expect(asha.session.getSnapshot().online.has(deepak.id)).toBe(true);
+    await until(() => !asha.session.isDirect(dev.id), 'Asha sees the direct path as dead', 2000);
+    expect(asha.session.routeTo(dev.id)).toEqual(['bus:' + dev.id]);
+    expect(asha.session.getSnapshot().online.has(dev.id)).toBe(true);
     asha.chat.send('reply over bus');
-    await until(() => chatCount(deepak, 'reply over bus') === 1, 'replies flow over the bus');
+    await until(() => chatCount(dev, 'reply over bus') === 1, 'replies flow over the bus');
 
     // The path heals: direct again, bus peer gone, nothing doubled.
-    world.net.sim.heal(deepak.selfId(), asha.selfId());
-    await until(() => asha.session.isDirect(deepak.id) && deepak.session.isDirect(asha.id), 'direct again', 2000);
-    await until(() => !asha.session.peersOfMember(deepak.id).some((p) => p.startsWith('bus:')), 'bus peer dropped');
-    deepak.chat.send('after');
+    world.net.sim.heal(dev.selfId(), asha.selfId());
+    await until(() => asha.session.isDirect(dev.id) && dev.session.isDirect(asha.id), 'direct again', 2000);
+    await until(() => !asha.session.peersOfMember(dev.id).some((p) => p.startsWith('bus:')), 'bus peer dropped');
+    dev.chat.send('after');
     await until(() => chatCount(asha, 'after') === 1, 'after arrives');
     await sleep(200);
     for (const text of ['before', 'during', 'after']) expect(chatCount(asha, text)).toBe(1);
-    expect(chatCount(deepak, 'reply over bus')).toBe(1);
-    await deepak.session.leave();
+    expect(chatCount(dev, 'reply over bus')).toBe(1);
+    await dev.session.leave();
     await asha.session.leave();
   }, 20000);
 
   it('the stream comes back by itself after the direct connection drops and re-forms', async () => {
     const world = await makeWorld({ direct: true });
-    const deepak = await world.add('Deepak');
+    const dev = await world.add('Dev');
     const asha = await world.add('Asha');
-    await admitted(deepak, asha);
-    await until(() => asha.session.isDirect(deepak.id), 'direct', 6000);
+    await admitted(dev, asha);
+    await until(() => asha.session.isDirect(dev.id), 'direct', 6000);
     const video = capturableVideo();
-    const shareId = deepak.shares.startShare({ tabId: 'file:x', title: 'film.mp4', element: video as unknown as HTMLVideoElement, file: null })!;
+    const shareId = dev.shares.startShare({ tabId: 'file:x', title: 'film.mp4', element: video as unknown as HTMLVideoElement, file: null })!;
     await until(() => asha.shares.view(shareId)?.streamable === true, 'share seen');
     asha.shares.watchStream(shareId);
     await until(() => asha.shares.getSnapshot().streams.has(shareId), 'stream arrives');
     const sentBefore = world.wire.log.added.length;
 
-    world.net.sim.drop(deepak.selfId(), asha.selfId());
+    world.net.sim.drop(dev.selfId(), asha.selfId());
     await until(() => !asha.shares.getSnapshot().streams.has(shareId), 'dead stream removed');
     // The share itself stays (state keeps coming over the bus).
     await sleep(600);
     expect(asha.shares.view(shareId)?.ended).toBe(false);
     expect(asha.shares.view(shareId)?.lost).toBe(false);
 
-    await world.net.sim.reconnect(deepak.selfId(), asha.selfId());
+    await world.net.sim.reconnect(dev.selfId(), asha.selfId());
     await until(() => asha.shares.getSnapshot().streams.has(shareId), 'stream back after the connection re-forms', 4000);
     expect(world.wire.log.added.length).toBeGreaterThan(sentBefore);
-    await deepak.session.leave();
+    await dev.session.leave();
     await asha.session.leave();
   }, 20000);
 
   it('Reconnect sends the viewer a NEW stream object (a reused one arrives empty in Chrome)', async () => {
     const world = await makeWorld({ direct: true });
-    const deepak = await world.add('Deepak');
+    const dev = await world.add('Dev');
     const asha = await world.add('Asha');
-    await admitted(deepak, asha);
-    await until(() => asha.session.isDirect(deepak.id), 'direct', 6000);
+    await admitted(dev, asha);
+    await until(() => asha.session.isDirect(dev.id), 'direct', 6000);
     const video = capturableVideo();
-    const shareId = deepak.shares.startShare({ tabId: 'file:x', title: 'film.mp4', element: video as unknown as HTMLVideoElement, file: null })!;
+    const shareId = dev.shares.startShare({ tabId: 'file:x', title: 'film.mp4', element: video as unknown as HTMLVideoElement, file: null })!;
     await until(() => asha.shares.view(shareId)?.streamable === true, 'share seen');
     asha.shares.watchStream(shareId);
     await until(() => asha.shares.getSnapshot().streams.has(shareId), 'stream arrives');
@@ -161,37 +160,37 @@ describe('resilience simulations', () => {
     // The viewer's stream carries the share's live tracks.
     const latest = asha.shares.getSnapshot().streams.get(shareId)!;
     expect(latest.getVideoTracks()[0].readyState).toBe('live');
-    await deepak.session.leave();
+    await dev.session.leave();
     await asha.session.leave();
   }, 20000);
 
   it('a stream over a silently dead path is dropped and comes back when the path heals', async () => {
     const world = await makeWorld({ direct: true });
-    const deepak = await world.add('Deepak');
+    const dev = await world.add('Dev');
     const asha = await world.add('Asha');
-    await admitted(deepak, asha);
-    await until(() => asha.session.isDirect(deepak.id), 'direct', 6000);
-    const shareId = deepak.shares.startShare({ tabId: 'file:x', title: 'film.mp4', element: capturableVideo() as unknown as HTMLVideoElement, file: null })!;
+    await admitted(dev, asha);
+    await until(() => asha.session.isDirect(dev.id), 'direct', 6000);
+    const shareId = dev.shares.startShare({ tabId: 'file:x', title: 'film.mp4', element: capturableVideo() as unknown as HTMLVideoElement, file: null })!;
     await until(() => asha.shares.view(shareId)?.streamable === true, 'share seen');
     asha.shares.watchStream(shareId);
     await until(() => asha.shares.getSnapshot().streams.has(shareId), 'stream arrives');
 
-    world.net.sim.kill(deepak.selfId(), asha.selfId());
+    world.net.sim.kill(dev.selfId(), asha.selfId());
     await until(() => !asha.shares.getSnapshot().streams.has(shareId), 'stream dropped once the path is known dead', 2000);
-    world.net.sim.heal(deepak.selfId(), asha.selfId());
+    world.net.sim.heal(dev.selfId(), asha.selfId());
     await until(() => asha.shares.getSnapshot().streams.has(shareId), 'stream back after healing', 4000);
-    await deepak.session.leave();
+    await dev.session.leave();
     await asha.session.leave();
   }, 20000);
 
   it('a late joiner over the bus sees a running share even when its announces are lost', async () => {
     const world = await makeWorld({ direct: false });
-    const deepak = await world.add('Deepak');
+    const dev = await world.add('Dev');
     const asha = await world.add('Asha');
-    // Lose the first two announces Deepak sends (start + newcomer greeting).
+    // Lose the first two announces Dev sends (start + newcomer greeting).
     let dropped = 0;
-    const internals = deepak.shares as unknown as { send(message: { t: string }, target?: unknown): void };
-    const realSend = internals.send.bind(deepak.shares);
+    const internals = dev.shares as unknown as { send(message: { t: string }, target?: unknown): void };
+    const realSend = internals.send.bind(dev.shares);
     internals.send = (message, target) => {
       if (message.t === 'announce' && dropped < 2) {
         dropped += 1;
@@ -199,24 +198,24 @@ describe('resilience simulations', () => {
       }
       realSend(message, target);
     };
-    const code = await deepak.session.create();
-    const shareId = deepak.shares.startShare({ tabId: 'file:x', title: 'late.mp4', element: capturableVideo() as unknown as HTMLVideoElement, file: null })!;
+    const code = await dev.session.create();
+    const shareId = dev.shares.startShare({ tabId: 'file:x', title: 'late.mp4', element: capturableVideo() as unknown as HTMLVideoElement, file: null })!;
     await asha.session.join(code);
-    await until(() => deepak.session.getSnapshot().requests.length === 1, 'request', 6000);
-    await deepak.session.approve(asha.id);
+    await until(() => dev.session.getSnapshot().requests.length === 1, 'request', 6000);
+    await dev.session.approve(asha.id);
     await until(() => asha.session.getSnapshot().status.kind === 'in-room', 'in', 6000);
     await until(() => asha.shares.view(shareId)?.title === 'late.mp4', 'Asha learns the share by asking', 6000);
     expect(dropped).toBe(2);
-    await deepak.session.leave();
+    await dev.session.leave();
     await asha.session.leave();
   }, 20000);
 
   it('a viewer who reloads (same person, new page, no goodbye) gets the running share again', async () => {
     const world = await makeWorld({ direct: false });
-    const deepak = await world.add('Deepak');
+    const dev = await world.add('Dev');
     const asha = await world.add('Asha');
-    const code = await admitted(deepak, asha);
-    const shareId = deepak.shares.startShare({ tabId: 'file:x', title: 'film.mp4', element: capturableVideo() as unknown as HTMLVideoElement, file: null })!;
+    const code = await admitted(dev, asha);
+    const shareId = dev.shares.startShare({ tabId: 'file:x', title: 'film.mp4', element: capturableVideo() as unknown as HTMLVideoElement, file: null })!;
     await until(() => asha.shares.view(shareId) !== undefined, 'share seen');
     // The page goes away without a goodbye (its socket simply dies)…
     world.bus.setOffline(1, true);
@@ -225,42 +224,42 @@ describe('resilience simulations', () => {
     await again.session.join(code);
     await until(() => again.session.getSnapshot().status.kind === 'in-room', 'back in the room', 6000);
     await until(() => again.shares.view(shareId)?.title === 'film.mp4', 'the new page sees the share', 6000);
-    await deepak.session.leave();
+    await dev.session.leave();
     await again.session.leave();
   }, 20000);
 
   it('a sharer that goes quiet shows as lost, ends after the grace, and comes back when it is heard again', async () => {
     const world = await makeWorld({ direct: false });
-    const deepak = await world.add('Deepak');
+    const dev = await world.add('Dev');
     const asha = await world.add('Asha');
-    await admitted(deepak, asha);
-    const shareId = deepak.shares.startShare({ tabId: 'file:x', title: 'film.mp4', element: capturableVideo() as unknown as HTMLVideoElement, file: null })!;
+    await admitted(dev, asha);
+    const shareId = dev.shares.startShare({ tabId: 'file:x', title: 'film.mp4', element: capturableVideo() as unknown as HTMLVideoElement, file: null })!;
     await until(() => asha.shares.view(shareId)?.state != null, 'state flowing');
-    world.bus.setOffline(0, true); // Deepak's socket dies
+    world.bus.setOffline(0, true); // Dev's socket dies
     await until(() => asha.shares.view(shareId)?.lost === true, 'lost after silence', 3000);
     await until(() => asha.shares.view(shareId)?.ended === true, 'ended after the grace', 3000);
     world.bus.setOffline(0, false);
     await until(() => asha.shares.view(shareId)?.ended === false && asha.shares.view(shareId)?.lost === false, 'back when heard again', 4000);
-    await deepak.session.leave();
+    await dev.session.leave();
     await asha.session.leave();
   }, 20000);
 
   it('a stream request over the bus (no media path) is ignored, and a real end stays ended', async () => {
     const world = await makeWorld({ direct: false });
-    const deepak = await world.add('Deepak');
+    const dev = await world.add('Dev');
     const asha = await world.add('Asha');
-    await admitted(deepak, asha);
-    const shareId = deepak.shares.startShare({ tabId: 'file:x', title: 'film.mp4', element: capturableVideo() as unknown as HTMLVideoElement, file: null })!;
+    await admitted(dev, asha);
+    const shareId = dev.shares.startShare({ tabId: 'file:x', title: 'film.mp4', element: capturableVideo() as unknown as HTMLVideoElement, file: null })!;
     await until(() => asha.shares.view(shareId) !== undefined, 'share seen');
     asha.shares.watchStream(shareId);
     await sleep(400);
     expect(world.wire.log.added).toHaveLength(0);
-    expect(deepak.shares.isStreamingTo(shareId, 'bus:' + asha.id)).toBe(false);
-    deepak.shares.stopShare(shareId);
+    expect(dev.shares.isStreamingTo(shareId, 'bus:' + asha.id)).toBe(false);
+    dev.shares.stopShare(shareId);
     await until(() => asha.shares.view(shareId)?.ended === true, 'ended');
     await sleep(300);
     expect(asha.shares.view(shareId)?.ended).toBe(true);
-    await deepak.session.leave();
+    await dev.session.leave();
     await asha.session.leave();
   }, 20000);
 });

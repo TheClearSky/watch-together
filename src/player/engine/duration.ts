@@ -6,7 +6,7 @@ import type { ByteReader } from './types';
  * For a fragmented MP4 whose header carries no total duration, recover BOTH the
  * real duration AND a time→byte seek table from the movie-fragment random-access
  * index (`mfra`/`tfra`) at the end of the file — FFmpeg's "read the last moof"
- * trick, two small reads, no full scan (D-MSE-2a). The seek table is what makes
+ * trick, two small reads, no full scan. The seek table is what makes
  * far-seeking land correctly: mp4box.seek() alone only knows fragments it has
  * already parsed, so without this a jump to 2:00:00 returns a junk byte offset.
  */
@@ -27,7 +27,7 @@ type TrackInfo = { trackId: number; timescale: number; handler: string | null };
 export async function computeDurationAndIndex(read: ByteReader, size: number, head: Uint8Array): Promise<DurationIndex | null> {
   if (size < 16) return null;
   const tracks = readTracks(head);
-  const trex = readTrexDefaults(head); // movie-extends default_sample_duration per track (F30)
+  const trex = readTrexDefaults(head); // movie-extends default_sample_duration per track
 
   const mfraSize = await readMfraSize(read, size);
   if (mfraSize === null) return null;
@@ -190,7 +190,7 @@ function parseTfra(buf: Uint8Array, box: Box): Tfra {
   const declared = view.getUint32(p + 12);
   p += 16;
   // Never trust the declared count: clamp to what the box can actually hold, so a
-  // malformed/hostile mfra can't drive reads past the buffer (A5/F7).
+  // malformed/hostile mfra can't drive reads past the buffer.
   const count = Math.min(declared, Math.max(0, Math.floor((boxEnd - p) / stride)));
   const entries: Tfra['entries'] = [];
   for (let i = 0; i < count; i++) {

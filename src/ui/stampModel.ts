@@ -2,9 +2,9 @@
  * The postage stamp's data: the initial printed on the plate, and the engraved plate a person's
  * saved avatar seed picks. Pure helpers; Stamp.tsx draws them.
  *
- * The seed is today's avatar seed (0-65535, `social/Avatar.tsx`), which already travels with the name in the
- * protocol's `avatar` field: no protocol change. Without a picked seed the plate comes from the member id, the
- * same way today's faces do, so everyone sees the same stamp for the same person.
+ * The seed (0-65535, `social/seed.ts`) travels with the name in the
+ * protocol's `avatar` field. Without a picked seed the plate comes from the member id, so
+ * everyone sees the same stamp for the same person.
  */
 
 /** The six engraved plates, in seed order. Ids are FROZEN once shipped: a saved seed must keep its plate. */
@@ -17,7 +17,7 @@ export function plateForSeed(seed: number): Plate {
   return PLATES[whole % PLATES.length];
 }
 
-/** FNV-1a over UTF-16 units into 0-65535: the same hash `social/Avatar.tsx` uses for a member's default face. */
+/** FNV-1a over UTF-16 units into 0-65535: the hash behind everybody's default stamp. */
 export function seedFromId(text: string): number {
   let hash = 2166136261;
   for (let index = 0; index < text.length; index += 1) {
@@ -63,9 +63,9 @@ const LETTER_OR_DIGIT = /[\p{L}\p{N}]/u;
 const EMOJI = /\p{Extended_Pictographic}|\u{FE0F}|\u{20E3}/u;
 
 /**
- * The initial printed on a stamp: the first letter or digit of the name, as one whole grapheme (so `दीपक` gives
- * `दी`, a decomposed `É` stays one mark), upper-cased where the script has case. Emoji, symbols and punctuation are
- * skipped (no emoji on the stamp, V-2): `🎬 Ravi` gives `R`. An empty, emoji-only or symbol-only name gives `null`,
+ * The initial printed on a stamp: the first letter or digit of the name, as one whole grapheme (so `मीरा` gives
+ * `मी`, a decomposed `É` stays one mark), upper-cased where the script has case. Emoji, symbols and punctuation are
+ * skipped (no emoji on the stamp): `🎬 Ravi` gives `R`. An empty, emoji-only or symbol-only name gives `null`,
  * and the stamp prints its diamond instead.
  */
 export function initialOf(name: string | null | undefined): string | null {

@@ -1,6 +1,6 @@
 /**
- * Field report (2026-12-12): a phone joining a share was told there was no
- * direct path and to add its own copy, and then the stream started anyway.
+ * A phone joining a share could be told that there is no direct path and to
+ * add its own copy, and then the stream started anyway.
  * While the room is still trying, the words must say so and never sound final.
  */
 import { describe, expect, it } from 'vitest';

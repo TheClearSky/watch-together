@@ -34,8 +34,3 @@ export function Rules({ edge = 'both', x, y, full = false }: RulesProps) {
 export function Diamond({ tight = false, dark = false, className }: { tight?: boolean; dark?: boolean; className?: string }) {
   return <i className={cx('wt-dia', tight && 'wt-dia--tight', dark && 'wt-dia--dark', className)} aria-hidden="true" />;
 }
-
-/** The one hairline on paper (17.5:1). */
-export function Hair({ className, style }: { className?: string; style?: CSSProperties }) {
-  return <i className={cx('wt-hair', className)} style={{ display: 'block', ...style }} aria-hidden="true" />;
-}

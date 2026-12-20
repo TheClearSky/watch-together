@@ -7,7 +7,7 @@ const fileOf = (bytes: Uint8Array<ArrayBuffer>, name = 'ep02.mkv') => new File([
 describe('fingerprint', () => {
   it('samples start, middle and end of a large file; a small one whole', () => {
     expect(sampleRanges(10)).toEqual([[0, 10]]);
-    const size = 1_475_686_557; // the real Slime S4 ep02 .mkv
+    const size = 1_475_686_557; // an ordinary episode
     const [first, middle, last] = sampleRanges(size);
     expect(first).toEqual([0, SAMPLE_BYTES]);
     expect(middle[1] - middle[0]).toBe(SAMPLE_BYTES);
@@ -17,7 +17,7 @@ describe('fingerprint', () => {
   it('identical bytes → same fingerprint, regardless of name', async () => {
     const bytes = new Uint8Array(5 * SAMPLE_BYTES).map((_, index) => index % 251);
     const a = await fingerprintOf(fileOf(bytes, 'ep02.mkv'));
-    const b = await fingerprintOf(fileOf(bytes, 'Slime - 02.mkv'));
+    const b = await fingerprintOf(fileOf(bytes, 'Harbour - 02.mkv'));
     expect(a.sampleHash).toMatch(/^[0-9a-f]{64}$/);
     expect(sameFile(a, b)).toBe(true);
   });

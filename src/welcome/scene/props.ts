@@ -333,7 +333,7 @@ export async function makeFilmStrip(path: StripPath, width: number, anisotropy: 
 
 // ── popcorn bucket ──────────────────────────────────────────────────────
 
-export const BUCKET = { height: 1.05, bottom: 0.3, top: 0.46 };
+const BUCKET = { height: 1.05, bottom: 0.3, top: 0.46 };
 
 export async function makeBucket(anisotropy: number) {
   const group = new THREE.Group();

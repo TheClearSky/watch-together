@@ -1,7 +1,7 @@
 /**
  * Local-copy mode: keep MY `<video>` (my own identical file) in step with the
  * sharer, four times a second, using the measured clock offset and the
- * sharer's last state (driftController.ts, thresholds from research R12).
+ * sharer's last state (driftController.ts).
  */
 import { useEffect, useRef } from 'react';
 import type { ClockEstimate } from '@theclearsky/easy-peer-room';

@@ -3,7 +3,7 @@
  * press outside close it; only one is open at a time (`popoverStore.ts`: the caller passes `open` from
  * `usePopover(id)`). It stands `gap` px off an EDGE (the strip / the band) and points at the ANCHOR (the tab).
  *
- * It renders in a portal: into `container` (the stage root, so it stays inside fullscreen, B13), positioned
+ * It renders in a portal: into `container` (the stage root, so it stays inside fullscreen), positioned
  * absolutely within it; or, by default, into document.body, fixed to the viewport. Placement is re-measured on
  * resize and scroll.
  *

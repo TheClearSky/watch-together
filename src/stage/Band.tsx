@@ -174,13 +174,19 @@ function Band({ view, folded, ref, anchors, sheet, onSheet, credsRef, requests, 
             <span className='wt-cred-n'>
               {inRoom ? <LineOfNames context='line' people={view.people} holder={view.holder} onTakeBack={view.onTakeBack} onAll={() => onSheet('people')} /> : null}
               {view.people.length < 2 && !view.returning && (
-                <>
-                  {inRoom && <Diamond tight />}
-                  <Kicker as='span'>
-                    Nobody yet
-                    {inRoom && <span className='wt-cred-wide'> · The invitation is ready</span>}
-                  </Kicker>
-                </>
+                inRoom ? (
+                  // As much of it as there is room for: a name is never cut for it.
+                  <span className='wt-cred-tail'>
+                    <i />
+                    <span className='wt-cred-bit'>
+                      <Diamond tight />
+                      <Kicker as='span'>Nobody yet</Kicker>
+                    </span>
+                    <Kicker as='span'>&nbsp;· The invitation is ready</Kicker>
+                  </span>
+                ) : (
+                  <Kicker as='span'>Nobody yet</Kicker>
+                )
               )}
               {view.alone && <Alone alone={view.alone} />}
             </span>

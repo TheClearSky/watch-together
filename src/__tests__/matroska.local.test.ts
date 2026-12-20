@@ -1,8 +1,7 @@
 /**
  * Opt-in check against a REAL file (not in CI): `WT_LOCAL_MKV=<path> npx
- * vitest run matroska.local`. Expected values were measured on 2026-10-01 with
- * `matroska-subtitles@3.3.2` (the reference parser) on the Slime S4 ep02 file
- * in Repos/ (research/2026-10-01/R3-subtitles.md).
+ * vitest run matroska.local`. Expected values are those of
+ * `matroska-subtitles@3.3.2` (the reference parser) for one particular file.
  */
 import { open } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';

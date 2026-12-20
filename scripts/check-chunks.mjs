@@ -1,8 +1,8 @@
 // Fails the build when the production bundles import each other in a circle.
 //
-// 2026-10-03: hand-made vendor chunks (react / library / p2p) imported each
-// other circularly; the dev server (no bundling) and every test were fine, but
-// the deployed site crashed on load with "Cannot access 'lt' before
+// Hand-made vendor chunks (react / library / p2p) can import each other
+// circularly: the dev server (no bundling) and every test are fine with it, but
+// the built site crashes on load with "Cannot access 'lt' before
 // initialization". This walks the STATIC imports between the emitted chunks
 // (dynamic import() is lazy and cannot cause that) and reports any cycle.
 import { readdirSync, readFileSync } from 'node:fs';

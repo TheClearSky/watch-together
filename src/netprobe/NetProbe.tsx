@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import type { ProbeReport, Tone } from '@theclearsky/easy-peer-room';
 import { runBurst, runProbe, STUN_SERVERS, verdictLines } from '@theclearsky/easy-peer-room';
+import { Button, Field, Kicker, Title } from '../ui';
 
 /**
- * Hidden page: `…/watch-together/?netprobe`. Measures this network's NAT so we
- * know which serverless trick (birthday spray, port prediction, IPv6) can link
- * two strict networks. Run it on every network that matters, then "Copy all".
+ * The page `…/watch-together/?netprobe` (linked from the room's card). Measures
+ * this network's NAT: that decides which way (IPv6, port prediction, many ports
+ * at once) can link it directly to another strict network.
  */
 
 const STORE_KEY = 'wt-netprobe-v1';
@@ -28,17 +29,10 @@ function saveReports(reports: ProbeReport[]) {
   }
 }
 
-const TONE_CLASS: Record<Tone, string> = {
-  good: 'border-status-completed/50 bg-status-completed/10',
-  warn: 'border-status-warning/50 bg-status-warning/10',
-  bad: 'border-status-errored/50 bg-status-errored/10',
-  info: 'border-secondary-dark-gray bg-secondary-black',
-};
-const TONE_ICON: Record<Tone, string> = { good: '✅', warn: '⚠️', bad: '⛔', info: 'ℹ️' };
+/** How a finding stands, in a word: never by colour alone. */
+const TONE_WORD: Record<Tone, string> = { good: 'Good', warn: 'Careful', bad: 'In the way', info: 'To know' };
 
-const BUTTON =
-  'rounded-md border border-secondary-dark-gray px-3 py-2 text-[14px] hover:bg-primary-dark-gray disabled:cursor-not-allowed disabled:opacity-50';
-const PRIMARY = 'rounded-md bg-accent px-4 py-2 text-[15px] font-semibold text-primary-black disabled:opacity-50';
+const BOX = 'border border-edge-dark bg-night2 p-4';
 
 async function copyText(text: string): Promise<boolean> {
   try {
@@ -101,56 +95,59 @@ function NetProbe() {
   };
 
   return (
-    <main className='min-h-dvh bg-primary-black px-4 py-6 text-primary-white'>
-      <div className='mx-auto flex max-w-2xl flex-col gap-5'>
+    <main className='min-h-dvh bg-night px-4 py-8 text-t3 text-on-dark'>
+      <div className='mx-auto flex max-w-2xl flex-col gap-7'>
         <header className='flex flex-col gap-2'>
-          <a href={import.meta.env.BASE_URL} className='text-[13px] text-primary-light-gray hover:text-accent'>
-            ← back to watch-together
+          <a href={import.meta.env.BASE_URL} className='wt-act-dark self-start'>
+            Back to watch-together
           </a>
-          <h1 className='text-[24px] font-semibold'>Network check</h1>
-          <p className='text-[14px] text-primary-light-gray'>
-            Measures how this network hands out public ports, so we know which trick can link it directly to another
+          <Title as='h1' size='t5'>
+            Network check
+          </Title>
+          <p className='text-muted'>
+            Measures how this network hands out public ports. That decides how it can be linked directly to another
             network. It only talks to public STUN servers (Twilio, Google, Cloudflare). Real IP addresses are never stored;
             they show as ip1, ip2. Takes about 20 seconds.
           </p>
         </header>
 
-        <section className='flex flex-col gap-3 rounded-lg border border-secondary-dark-gray bg-secondary-black p-4'>
-          <label className='flex flex-col gap-1 text-[14px]'>
+        <section className={`flex flex-col gap-3 ${BOX}`}>
+          <label className='flex flex-col gap-2'>
             Name this network
-            <input
-              className='rounded-md border border-secondary-dark-gray bg-primary-black px-3 py-2 text-[15px] text-primary-white'
-              placeholder='e.g. Jio mobile data, cafe wifi, home wifi'
+            <Field
+              placeholder='Home wifi, mobile data, the café'
               value={label}
               onChange={(event) => setLabel(event.target.value)}
               disabled={busy}
             />
           </label>
           <div className='flex flex-wrap items-center gap-3'>
-            <button type='button' className={PRIMARY} disabled={busy} onClick={() => void run()}>
+            <Button variant='gold' disabled={busy} onClick={() => void run()}>
               {busy ? 'Checking…' : 'Run check'}
-            </button>
-            {progress && <span className='text-[13px] text-primary-light-gray'>{progress}</span>}
+            </Button>
+            <span role='status' className='text-muted'>
+              {progress}
+            </span>
           </div>
         </section>
 
         {current && (
           <section className='flex flex-col gap-3'>
-            <h2 className='text-[18px] font-semibold'>
-              {current.label} <span className='text-[13px] font-normal text-primary-light-gray'>{new Date(current.at).toLocaleString()}</span>
-            </h2>
+            <div>
+              <h2 className='text-t4 font-bold'>{current.label}</h2>
+              <p className='text-t2 text-muted'>{new Date(current.at).toLocaleString()}</p>
+            </div>
             {verdictLines(current).map((line) => (
-              <div key={line.title} className={`rounded-lg border p-3 ${TONE_CLASS[line.tone]}`}>
-                <p className='font-semibold'>
-                  {TONE_ICON[line.tone]} {line.title}
-                </p>
-                <p className='text-[14px] text-primary-light-gray'>{line.body}</p>
+              <div key={line.title} className={BOX}>
+                <Kicker>{TONE_WORD[line.tone]}</Kicker>
+                <p className='mt-2 font-bold'>{line.title}</p>
+                <p className='text-muted'>{line.body}</p>
               </div>
             ))}
 
-            <details className='rounded-lg border border-secondary-dark-gray bg-secondary-black p-3 text-[13px]'>
+            <details className={BOX}>
               <summary className='cursor-pointer'>Numbers</summary>
-              <ul className='mt-2 flex flex-col gap-1 text-primary-light-gray'>
+              <ul className='mt-2 flex flex-col gap-1 break-words text-t2 text-muted'>
                 {current.servers.map((s) => (
                   <li key={s.url}>
                     {s.url}: {s.alive ? `answered${s.v4 ? ' (IPv4)' : ''}${s.v6 ? ' (IPv6)' : ''}` : 'no answer'}
@@ -174,54 +171,52 @@ function NetProbe() {
               </ul>
             </details>
 
-            <div className='flex flex-col gap-2 rounded-lg border border-secondary-dark-gray bg-secondary-black p-3'>
-              <p className='text-[14px]'>
-                Port capacity test (optional): how many public ports this browser and network will hold at once. The
-                birthday trick needs about 256 on the strict side.
+            <div className={`flex flex-col gap-3 ${BOX}`}>
+              <p>
+                Port capacity test (optional): how many public ports this browser and network will hold at once. To link
+                two strict networks, one of them has to hold about 256.
               </p>
               <div className='flex flex-wrap gap-2'>
                 {[64, 128, 256].map((n) => (
-                  <button key={n} type='button' className={BUTTON} disabled={busy} onClick={() => void burst(n)}>
+                  <Button key={n} variant='dark' disabled={busy} onClick={() => void burst(n)}>
                     Open {n}
-                  </button>
+                  </Button>
                 ))}
               </div>
             </div>
 
             <div className='flex flex-wrap gap-2'>
-              <button
-                type='button'
-                className={BUTTON}
+              <Button
+                variant='dark'
                 onClick={() => void copyText(JSON.stringify(current, null, 2)).then((ok) => ok && flash('this'))}
               >
-                {copied === 'this' ? 'Copied ✓' : 'Copy this report'}
-              </button>
+                {copied === 'this' ? 'Copied' : 'Copy this report'}
+              </Button>
             </div>
           </section>
         )}
 
         {reports.length > 0 && (
           <section className='flex flex-col gap-2'>
-            <h2 className='text-[16px] font-semibold'>All checks on this device</h2>
-            <ul className='flex flex-col gap-1 text-[14px] text-primary-light-gray'>
+            <h2 className='text-t4 font-bold'>All checks on this device</h2>
+            <ul className='flex flex-col gap-1 text-muted'>
               {reports.map((r) => (
                 <li key={r.at}>
-                  <strong className='text-primary-white'>{r.label}</strong> — {summaryLine(r)}{' '}
-                  <span className='text-[12px]'>({new Date(r.at).toLocaleString()})</span>
+                  <strong className='text-on-dark'>{r.label}</strong> — {summaryLine(r)}{' '}
+                  <span className='text-t2'>({new Date(r.at).toLocaleString()})</span>
                 </li>
               ))}
             </ul>
             <div className='flex flex-wrap gap-2'>
-              <button
-                type='button'
-                className={BUTTON}
+              <Button
+                variant='dark'
                 onClick={() => void copyText(JSON.stringify(reports, null, 2)).then((ok) => ok && flash('all'))}
               >
-                {copied === 'all' ? 'Copied ✓' : 'Copy all reports'}
-              </button>
-              <button type='button' className={BUTTON} disabled={busy} onClick={() => update([])}>
+                {copied === 'all' ? 'Copied' : 'Copy all reports'}
+              </Button>
+              <Button variant='act-dark' disabled={busy} onClick={() => update([])}>
                 Clear
-              </button>
+              </Button>
             </div>
           </section>
         )}

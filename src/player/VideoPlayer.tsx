@@ -171,8 +171,8 @@ function VideoPlayer(props: VideoPlayerProps) {
   // Shows a "Seeking…" spinner so the wait reads as loading, not a stuck player.
   const [buffering, setBuffering] = useState(false);
   // If metadata is slow/stuck, surface the video element's own state so a
-  // stuck phone shows numbers instead of a black box (2026-10-04 field report:
-  // an hour, play pressed, still black, --:--).
+  // stuck phone shows numbers instead of a black box
+  // that never says why it stays black.
   const [loadDiag, setLoadDiag] = useState<string | null>(null);
   const [speed, setSpeed] = useState(1);
   const [error, setError] = useState<string | null>(null);
@@ -259,7 +259,7 @@ function VideoPlayer(props: VideoPlayerProps) {
   useEffect(() => {
     setMetadataLoaded(false);
     setError(null);
-    setBuffering(false); // a new source isn't mid-seek (L1)
+    setBuffering(false); // a new source isn't mid-seek
   }, [url]);
 
   // Wire the MSE source to the element (seeking/buffering); native is a no-op.

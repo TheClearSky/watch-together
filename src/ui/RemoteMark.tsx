@@ -35,7 +35,7 @@ export interface RemoteMarkProps {
   className?: string;
 }
 
-export const REMOTE_LABEL = 'has the remote';
+const REMOTE_LABEL = 'has the remote';
 
 export function RemoteMark({ context, holder, children, note, className }: RemoteMarkProps) {
   // React's "adjust state when a prop changes" pattern: the hand-over class is set in the same render that first

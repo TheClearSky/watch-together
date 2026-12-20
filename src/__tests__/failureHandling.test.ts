@@ -1,9 +1,6 @@
 /**
- * Step 3 of the 2026-12-12 review fixes: failures are shown, never swallowed.
- * - UI-8: a chat line sent while nobody is reachable is marked and sent again.
- *
- * (UI-3, UI-9 and UI-2 — the room and identity parts — moved to
- * @theclearsky/easy-peer-room with the room code.)
+ * Failures are shown, never swallowed: a chat line sent while nobody is
+ * reachable is marked and sent again.
  */
 import { describe, expect, it } from 'vitest';
 import { createEphemeralIdentity, createMemoryNetwork, RoomSession } from '@theclearsky/easy-peer-room';
@@ -13,7 +10,7 @@ import { until } from './helpers/simulation';
 
 describe('chat while nobody is reachable', () => {
   it('keeps the text when not connected at all', async () => {
-    const session = new RoomSession({ identity: await createEphemeralIdentity(), join: createMemoryNetwork().join, name: 'Deepak' });
+    const session = new RoomSession({ identity: await createEphemeralIdentity(), join: createMemoryNetwork().join, name: 'Dev' });
     const chat = new RoomChat(session);
     expect(chat.send('hello?')).toBe(false);
     expect(chat.getSnapshot().lines).toHaveLength(0);
@@ -21,7 +18,7 @@ describe('chat while nobody is reachable', () => {
 
   it('marks a line sent into silence and sends it again when someone is back', async () => {
     const net = createMemoryNetwork();
-    const owner = new RoomSession({ identity: await createEphemeralIdentity(), join: net.join, name: 'Deepak', heartbeatMs: 40, healthMs: 200 });
+    const owner = new RoomSession({ identity: await createEphemeralIdentity(), join: net.join, name: 'Dev', heartbeatMs: 40, healthMs: 200 });
     const guest = new RoomSession({ identity: await createEphemeralIdentity(), join: net.join, name: 'Asha', heartbeatMs: 40, healthMs: 200 });
     const ownerChat = new RoomChat(owner);
     const guestChat = new RoomChat(guest);

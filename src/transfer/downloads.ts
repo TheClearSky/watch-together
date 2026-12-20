@@ -1,15 +1,14 @@
 /**
- * "Save a copy" of someone's shared video (Q7: "offer downloading from player
- * which sends a request to the streamer, creating local copy").
+ * "Save a copy" of someone's shared video: ask them, and it is sent.
  *
  *   viewer ── download request ──► sharer: "Asha wants a copy (1.4 GB) [Send]"
  *          ◄── answer {name, size} ──
  *   both open a NEGOTIATED data channel with the agreed id on their existing
- *   RTCPeerConnection (it cannot clobber Trystero's own channel — R2 R1),
+ *   RTCPeerConnection (it cannot clobber Trystero's own channel),
  *   then fileTransfer.ts moves the bytes, verified block by block.
  *
  * The copy goes into the viewer's LIBRARY: the linked folder (upgraded to
- * read & write on first use — ruling D3) or, without a folder, the in-browser
+ * read & write on first use) or, without a folder, the in-browser
  * library (OPFS-backed for videos). It is written as `<name>.part` (hidden by
  * the app's policy) and renamed when complete, so a half-finished copy never
  * looks like a video. A copy that stops half-way is thrown away: asking again

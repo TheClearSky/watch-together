@@ -18,7 +18,7 @@ import { readerForFile } from '../types';
  * duration). Only a few MB are read before playback; a bounded window keeps memory
  * flat. INVARIANT: any failure — a read rejection, an unsupported shape, a stall,
  * an unresolvable seek — routes through `#fail` to the 'error' event, so the caller
- * always falls back to native and the file always plays (D-MSE-3a).
+ * always falls back to native and the file always plays.
  */
 
 const HEAD = 2 * 1024 * 1024;
@@ -73,13 +73,13 @@ export class MseSource implements PlaybackSource {
       }
     });
     this.#videoReady = new Promise<void>((resolve) => (this.#resolveVideo = resolve));
-    this.#disposer.add(() => this.#resolveVideo()); // wake a parked #onSourceOpen on dispose (L5)
+    this.#disposer.add(() => this.#resolveVideo()); // wake a parked #onSourceOpen on dispose
     this.#disposer.add(() => this.#progress()); // clear a pending stall watchdog on dispose
     this.#ms.addEventListener('sourceopen', () => void this.#guard('sourceopen', () => this.#onSourceOpen()), { once: true });
   }
 
   attach(video: HTMLVideoElement): void {
-    if (this.#video) return; // idempotent across elements (M6)
+    if (this.#video) return; // idempotent across elements
     this.#video = video;
     this.#resolveVideo();
   }
@@ -118,7 +118,7 @@ export class MseSource implements PlaybackSource {
     if (this.#disposed) return;
     let moov = walkBoxes(head).find((b) => b.type === 'moov');
     if (moov && moov.start + moov.size > head.length) {
-      head = new Uint8Array(await read(0, moov.start + moov.size)); // moov beyond the 2 MB head (D3)
+      head = new Uint8Array(await read(0, moov.start + moov.size)); // moov beyond the 2 MB head
       moov = walkBoxes(head).find((b) => b.type === 'moov');
     }
     const mime = codecMime(head);
@@ -130,7 +130,7 @@ export class MseSource implements PlaybackSource {
     this.#seek = new SeekModel({ read, size: this.#size, moovEnd: this.#moovEnd, trackId: this.#trackId, timescale: this.#timescale });
     this.#seek.onBetterIndex(() => this.#maybeRedriveSeek(true));
 
-    // Prove the raw-append shape on the first fragment before committing (R2).
+    // Prove the raw-append shape on the first fragment before committing.
     const firstFrag = new Uint8Array(await read(this.#moovEnd, Math.min(this.#moovEnd + FIRST_FRAGMENT, this.#size)));
     if (this.#disposed) return;
     const check = canRawAppend(firstFrag, this.#moovEnd);
@@ -217,7 +217,7 @@ export class MseSource implements PlaybackSource {
     } catch (err) {
       if ((err as DOMException).name === 'QuotaExceededError') {
         const v = this.#video;
-        const safe = v ? Math.max(0, v.currentTime - 1) : 0; // evict even near the start (F14)
+        const safe = v ? Math.max(0, v.currentTime - 1) : 0; // evict even near the start
         try {
           if (safe > 0) sb.remove(0, safe);
         } catch {
@@ -318,7 +318,7 @@ export class MseSource implements PlaybackSource {
         if (byte === null) {
           // Not unresolvable — just not ready yet (no duration/index). Defer and
           // serve it once streaming yields a provisional duration or the mfra lands;
-          // the stall watchdog is the backstop if that never happens (A2/F5/F28).
+          // the stall watchdog is the backstop if that never happens.
           this.#deferredSeek = true;
           this.#diag({ phase: 'seek-deferred', detail: { target } });
           return;
@@ -339,7 +339,7 @@ export class MseSource implements PlaybackSource {
     }
   }
 
-  // ── stall watchdog (universal backstop for every "stuck" path, incl. A3) ──
+  // ── stall watchdog (universal backstop for every "stuck" path) ──
   #armWatchdog(): void {
     if (this.#disposed || this.#stallTimer) return;
     this.#stallMark = this.#highestBufferedEnd();

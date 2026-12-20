@@ -4,7 +4,7 @@ import { activeCues, assTime, buildAssScript, eventsReadyHeader, eventsToCues, p
 
 const HEADER = [
   '[Script Info]',
-  'Title: Slime',
+  'Title: Harbour',
   'ScriptType: v4.00+',
   '',
   '[V4+ Styles]',

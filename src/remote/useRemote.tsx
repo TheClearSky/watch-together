@@ -5,7 +5,7 @@ import { remoteAsk } from '../requests/kinds';
 import type { Line } from '../requests/line';
 import type { Ask } from '../requests/model';
 import type { ShareController, ShareSnapshot } from '../share/shareController';
-import { avatarSeed } from '../social/Avatar';
+import { avatarSeed } from '../social/seed';
 import { RemoteAsk } from './RemoteAsk';
 import type { RemoteFacts } from './remoteModel';
 import { cameBack, givenLine, remoteLine } from './remoteModel';

@@ -4,7 +4,7 @@ import { decideCorrection, expectedPosition } from '../sync/driftController';
 describe('drift controller', () => {
   const sharer = { playing: true, t: 600, at: 52_500, rate: 1 };
 
-  it('reproduces the plan dry run: −0.4 s behind → play 5% faster', () => {
+  it('follows the example in driftController.ts: −0.4 s behind → play 5% faster', () => {
     expect(expectedPosition(sharer, 52_600)).toBeCloseTo(600.1, 6);
     const correction = decideCorrection({ sharer, remoteNow: 52_600, position: 599.7, playing: true });
     expect(correction.kind).toBe('nudge');

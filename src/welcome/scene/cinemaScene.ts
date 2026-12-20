@@ -635,7 +635,7 @@ export async function createCinemaScene(canvas: HTMLCanvasElement, options: Cine
     glide = null;
     controls.target.copy(autoTarget);
     canvas.style.cursor = 'grabbing';
-    if (options.reducedMotion) start();
+    if (options.reducedMotion) start(); // frames are drawn while the hand is on it, and only then
   };
   const onHandEnd = () => {
     handHeld = false;
@@ -643,7 +643,6 @@ export async function createCinemaScene(canvas: HTMLCanvasElement, options: Cine
     canvas.style.cursor = 'grab';
   };
   controls.addEventListener('start', onHandStart);
-  if (options.reducedMotion) controls.addEventListener('change', () => renderNow());
   controls.addEventListener('end', onHandEnd);
   /** Gliding back to the automatic path: from where. */
   let glide: { from: THREE.Vector3; fromTarget: THREE.Vector3; start: number } | null = null;
