@@ -60,6 +60,14 @@ const PROGRESS_MS = 400;
 /** While the same viewer also watches the stream, leave room for the video. */
 const SHARED_LINK_LIMIT = 6 * 1024 * 1024;
 
+/**
+ * The ids our channels use. Older Chromium (Chrome 147, for one) takes ids only
+ * up to 1023, and a page of an earlier version of this app only from 1000 to
+ * 65000: so 1000 to 1023, and higher ones only while all of those are in use.
+ */
+const LOW_IDS = { from: 1000, count: 24 };
+const HIGH_IDS = { from: 1024, count: 63_000 };
+
 function newId(): string {
   return Math.random().toString(36).slice(2, 12);
 }
@@ -98,6 +106,14 @@ class Downloads {
   private readonly unlisten: () => void;
   private readonly unwatch: () => void;
   private readonly timers = new Map<string, ReturnType<typeof setTimeout>>();
+  /** Where the search for the next channel id starts: an id just used is tried last. */
+  private nextChannel = 0;
+  /**
+   * Channels of asks that came to nothing, by connection, for a later ask.
+   * Not closed: Chromium 147 never gives back the id of a channel that only
+   * one side had opened.
+   */
+  private readonly spare = new WeakMap<object, Map<number, RTCDataChannel>>();
 
   constructor(
     private readonly session: RoomSession,
@@ -191,7 +207,7 @@ class Downloads {
           return;
         }
         void this.transport?.send('download', { t: 'cancel', id }, transfer.peerId);
-        transfer.channel?.close();
+        this.keepChannel(transfer);
         this.update(id, { status: 'unanswered' });
       }, this.waitMs),
     );
@@ -204,7 +220,7 @@ class Downloads {
       if (transfer.direction === 'out') {
         if (!this.shares.fileForShare(transfer.shareId)) this.decline(transfer.id);
       } else if (this.shares.view(transfer.shareId)?.ended !== false) {
-        transfer.channel?.close();
+        this.keepChannel(transfer);
         this.update(transfer.id, { status: 'failed', error: `${transfer.peerName} stopped showing the film.` });
       }
     }
@@ -255,18 +271,53 @@ class Downloads {
     const direct = this.media?.getPeers() ?? {};
     const peerId = this.session.routeTo(view.sharer).find((peer) => peer in direct);
     const id = newId();
-    const channelId = 1000 + Math.floor(Math.random() * 60000);
-    const channel = peerId ? openChannel(this.media, peerId, channelId) : null;
-    if (!peerId || !channel) return fail(`A copy needs a direct connection to ${view.sharerName}, and there is none right now.`);
+    const opened = peerId ? this.openFreeChannel(peerId, view.sharer) : null;
+    if (!peerId || !opened) return fail(`A copy needs a direct connection to ${view.sharerName}, and there is none right now.`);
     this.transfers.set(id, {
       ...this.blank(id, 'in', shareId, view.sharer, view.sharerName, view.title, view.fingerprint?.size ?? 0, 'asking'),
-      channel,
+      ...opened,
       peerId,
-      channelId,
     });
     this.waitForAnswer(id);
     this.emit();
-    void this.transport?.send('download', { t: 'request', id, shareId, channelId }, peerId);
+    void this.transport?.send('download', { t: 'request', id, shareId, channelId: opened.channelId }, peerId);
+  }
+
+  /**
+   * A channel for my ask. An id is refused while the connection still uses it.
+   * Two people may ask each other at the same moment, so one of them takes even
+   * ids and the other odd ones.
+   */
+  private openFreeChannel(peerId: string, member: string): { channel: RTCDataChannel; channelId: number } | null {
+    const odd = this.session.me < member ? 0 : 1;
+    const half = LOW_IDS.count / 2;
+    for (let tried = 0; tried < half; tried += 1) {
+      const channelId = LOW_IDS.from + 2 * (this.nextChannel++ % half) + odd;
+      const channel = this.takeSpare(peerId, channelId) ?? openChannel(this.media, peerId, channelId);
+      if (channel) return { channel, channelId };
+    }
+    const channelId = HIGH_IDS.from + 2 * Math.floor(Math.random() * (HIGH_IDS.count / 2)) + odd;
+    const channel = openChannel(this.media, peerId, channelId);
+    return channel && { channel, channelId };
+  }
+
+  private takeSpare(peerId: string, channelId: number): RTCDataChannel | null {
+    const connection = this.media?.getPeers()[peerId];
+    const kept = connection && this.spare.get(connection);
+    const channel = kept?.get(channelId);
+    if (!kept || !channel) return null;
+    kept.delete(channelId);
+    // Closed: they had said yes just as I took the ask back.
+    return channel.readyState === 'open' || channel.readyState === 'connecting' ? channel : null;
+  }
+
+  /** My ask came to nothing: its channel is kept for a later one. */
+  private keepChannel({ channel, peerId, channelId }: { channel?: RTCDataChannel; peerId?: string; channelId?: number }) {
+    if (!channel || !peerId || channelId === undefined) return;
+    const connection = this.media?.getPeers()[peerId];
+    if (!connection) return channel.close();
+    if (!this.spare.has(connection)) this.spare.set(connection, new Map());
+    this.spare.get(connection)!.set(channelId, channel);
   }
 
   private blank(
@@ -383,9 +434,12 @@ class Downloads {
     if (!transfer || (transfer.status !== 'asking' && transfer.status !== 'transferring')) return;
     if (transfer.direction === 'out' && transfer.status === 'asking') return this.decline(id);
     void this.transport?.send('download', { t: 'cancel', id }, transfer.peerId);
+    if (transfer.status === 'asking') {
+      this.keepChannel(transfer);
+      return this.forget(id);
+    }
     transfer.abort?.abort();
     transfer.channel?.close();
-    if (transfer.status === 'asking') this.forget(id);
   }
 
   // ── messages ────────────────────────────────────────────────────────────
@@ -417,7 +471,7 @@ class Downloads {
       // Too late: it was taken back, or its time had run out.
       if (transfer.status !== 'asking' || transfer.direction !== 'in') return;
       if (!message.accept) {
-        transfer.channel?.close();
+        this.keepChannel(transfer);
         // Past its time it is the other page's clock that said no.
         this.update(message.id, { status: Date.now() - transfer.since >= this.waitMs ? 'unanswered' : 'declined' });
       } else {

@@ -22,8 +22,10 @@ type Handler = (data: unknown, peerId: string) => void;
 type Listeners = { transport(room: unknown): void; peerGone(peerId: string): void };
 
 /** Dev shows a film, Asha watches it. */
-async function world({ waitMs = 400, direct = true, oldSharer = false, file = FILM } = {}) {
+async function world({ waitMs = 400, direct = true, oldSharer = false, file = FILM, topId = 65534, busy = [] as number[], both = false } = {}) {
   const channels = new Map<number, { sender: FakeChannel; receiver: FakeChannel }>();
+  /** Every channel id asked for, by page: as in a browser, one in use or above `topId` is refused. */
+  const used = { dev: new Set(busy), asha: new Set(busy) };
   const handlers: Record<string, Handler> = {};
   const net = { direct };
   const view = { sharer: 'dev', sharerName: 'Dev', title: 'film.mp4', fingerprint: { size: file.size }, ended: false };
@@ -31,24 +33,21 @@ async function world({ waitMs = 400, direct = true, oldSharer = false, file = FI
   const page = (me: 'dev' | 'asha') => {
     const other = me === 'dev' ? 'asha' : 'dev';
     let listeners: Listeners;
+    const connection = {
+      createDataChannel: (_label: string, { id }: { id: number }) => {
+        if (id > topId || used[me].has(id)) throw new DOMException('no such channel', 'OperationError');
+        used[me].add(id);
+        if (!channels.has(id)) channels.set(id, channelPair());
+        return channels.get(id)![me === 'dev' ? 'sender' : 'receiver'];
+      },
+    };
     const transport = {
       on: (_name: string, handler: Handler) => (handlers[me] = handler),
       send: (_name: string, data: unknown) => void setTimeout(() => handlers[other]?.(data, `${me}-peer`)),
-      media: {
-        getPeers: () =>
-          net.direct
-            ? {
-                [`${other}-peer`]: {
-                  createDataChannel: (_label: string, { id }: { id: number }) => {
-                    if (!channels.has(id)) channels.set(id, channelPair());
-                    return channels.get(id)![me === 'dev' ? 'sender' : 'receiver'];
-                  },
-                },
-              }
-            : {},
-      },
+      media: { getPeers: () => (net.direct ? { [`${other}-peer`]: connection } : {}) },
     };
     const session = {
+      me,
       listen: (given: Listeners) => {
         listeners = given;
         return () => {};
@@ -62,8 +61,8 @@ async function world({ waitMs = 400, direct = true, oldSharer = false, file = FI
         onShares.add(listener);
         return () => onShares.delete(listener);
       },
-      view: () => (me === 'asha' ? view : undefined),
-      fileForShare: () => (me === 'dev' && !view.ended ? file : null),
+      view: () => (me === 'asha' ? view : both ? { ...view, sharer: 'asha', sharerName: 'Asha' } : undefined),
+      fileForShare: () => ((me === 'dev' || both) && !view.ended ? file : null),
       isStreamingTo: () => false,
     } as unknown as ShareController;
     const library = new FileLibrary({ store: createMemoryStore(), policy: videoPolicy });
@@ -74,7 +73,7 @@ async function world({ waitMs = 400, direct = true, oldSharer = false, file = FI
   };
   const [dev, asha] = [page('dev'), page('asha')];
   await Promise.all([dev.library.init(), asha.library.init()]);
-  return { dev, asha, net, stop: () => ((view.ended = true), onShares.forEach((listener) => listener())) };
+  return { dev, asha, net, used, stop: () => ((view.ended = true), onShares.forEach((listener) => listener())) };
 }
 
 async function asked(options?: Parameters<typeof world>[0]) {
@@ -190,5 +189,65 @@ describe('asking for a copy', { timeout: 20_000 }, () => {
     dev.downloads.accept(dev.last()!.id);
     expect(dev.last()).toMatchObject({ status: 'failed', error: expect.stringMatching(/Asha/) });
     await until(() => asha.last()?.status === 'declined', 'told');
+  });
+
+  // Chromium allowed channel ids only up to 1023 until 2026.
+  it('a browser that has only the low channel ids gets its copy too', async () => {
+    const { dev, asha } = await asked({ topId: 1023 });
+    dev.downloads.accept(dev.last()!.id);
+    await until(() => asha.last()?.status === 'done', 'copied');
+  });
+
+  it('ids still in use are passed over', async () => {
+    const free = 1013;
+    const low = Array.from({ length: 24 }, (_, index) => 1000 + index);
+    for (const one of [free, free - 1]) {
+      const { asha } = await world({ topId: 1023, busy: low.filter((id) => id !== one) });
+      await asha.downloads.request('s');
+      // One of the two belongs to the other page's asks.
+      if (asha.last()?.status === 'asking') return;
+    }
+    throw new Error('no free id was found');
+  });
+
+  it('with every low id in use, a browser that has more still asks', async () => {
+    const { asha, used } = await world({ busy: Array.from({ length: 24 }, (_, index) => 1000 + index) });
+    await asha.downloads.request('s');
+    expect(asha.last()?.status).toBe('asking');
+    const id = Math.max(...used.asha);
+    expect(id).toBeGreaterThan(1023);
+    expect(id).toBeLessThanOrEqual(65000); // what the other page takes
+  });
+
+  // Chromium 147 never gives back the id of a channel that only one side had opened.
+  it('asked thirty times without a yes, the next ask still works', async () => {
+    const { dev, asha } = await world({ topId: 1023, waitMs: 5000 });
+    const ask = async () => {
+      await asha.downloads.request('s');
+      expect(asha.last()?.status).toBe('asking');
+      await until(() => dev.last()?.status === 'asking', 'asked');
+    };
+    for (let round = 0; round < 30; round += 1) {
+      await ask();
+      if (round % 2) dev.downloads.decline(dev.last()!.id);
+      else asha.downloads.cancel(asha.last()!.id);
+      await until(() => asha.last()?.status !== 'asking' && dev.last() === undefined, 'over');
+    }
+    await ask();
+    dev.downloads.accept(dev.last()!.id);
+    await until(() => asha.last()?.status === 'done', 'copied');
+  });
+
+  it('both ask each other at once: two channels, two copies', async () => {
+    for (let round = 0; round < 12; round += 1) {
+      const { dev, asha } = await world({ topId: 1023, both: true, waitMs: 5000 });
+      await Promise.all([dev.downloads.request('s'), asha.downloads.request('s')]);
+      const out = (page: typeof dev) => page.downloads.getSnapshot().find(({ direction }) => direction === 'out');
+      await until(() => !!out(dev) && !!out(asha), 'both asks arrive');
+      dev.downloads.accept(out(dev)!.id);
+      asha.downloads.accept(out(asha)!.id);
+      const all = () => [...dev.downloads.getSnapshot(), ...asha.downloads.getSnapshot()];
+      await until(() => all().length === 4 && all().every(({ status }) => status === 'done'), 'both copied');
+    }
   });
 });
